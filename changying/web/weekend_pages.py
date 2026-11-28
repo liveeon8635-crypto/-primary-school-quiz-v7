@@ -40,8 +40,27 @@ var root=document.getElementById('app'),TOKEN='';
 function api(path,opts){
   opts=opts||{};opts.headers=Object.assign({Authorization:'Bearer '+TOKEN},opts.headers||{});opts.cache='no-store';
   if(opts.json!==undefined){opts.method=opts.method||'POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(opts.json);delete opts.json}
-  return fetch(path,opts).then(function(r){return r.json().catch(function(){return {}}).then(function(d){
-    if(!r.ok){var e=new Error((d&&d.detail&&typeof d.detail==='string'&&d.detail)||('请求失败（'+r.status+'）'));e.status=r.status;throw e}return d})});
+  var method=String(opts.method||'GET').toUpperCase(),canRetry=(method==='GET'||method==='HEAD');
+  function attempt(n){
+    return fetch(path,opts).then(function(r){
+      if(canRetry&&(r.status===502||r.status===503||r.status===504)&&n<2){
+        return new Promise(function(res){setTimeout(res,n===0?600:1500)}).then(function(){return attempt(n+1)});
+      }
+      return r.json().catch(function(){return {}}).then(function(d){
+        if(!r.ok){
+          var fallback=(r.status===502||r.status===503||r.status===504)?'服务正在短暂恢复中，请稍候点重试':('请求失败（'+r.status+'）');
+          var e=new Error((d&&d.detail&&typeof d.detail==='string'&&d.detail)||fallback);e.status=r.status;throw e;
+        }
+        return d;
+      });
+    },function(err){
+      if(canRetry&&n<2){
+        return new Promise(function(res){setTimeout(res,n===0?600:1500)}).then(function(){return attempt(n+1)});
+      }
+      throw err;
+    });
+  }
+  return attempt(0);
 }
 function chooseWeekendClass(save){
   var overlay=el('div',{class:'card',role:'dialog','aria-label':'选择上课班级',style:'position:fixed;inset:10vh 10vw;z-index:10000;overflow:auto;background:white;box-shadow:0 0 0 100vmax #0008'}),out=el('div'),feedback=el('div',{role:'status'});
