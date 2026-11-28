@@ -61,8 +61,10 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "teacher_weekend_class", "page": "/v1/weekend", "title": "周末课上课：控制页、大屏、作答与预批进度"},
         {"id": "teacher_weekend_report", "page": "/v1/weekend", "title": "周末课课后：学情反馈与纸质备用"},
         {"id": "teacher_knowledge_map", "page": "/v1/math-star-map", "title": "三科知识地图：全班薄弱与待温习热力榜、分层派发与私房题"},
+        {"id": "teacher_textbook_map", "page": "/v1/knowledge-map", "title": "教材知识地图：建本校草稿、分档并发布"},
         {"id": "teacher_knowledge_class", "page": "/v1/math-star-map", "title": "任务追踪与学生明细：强制重刷、自动验收与逐生排查"},
         {"id": "teacher_exam_prep", "page": "/v1/math-sprints", "title": "三科应试专项：限时提速诊断、题目预览与专项派发"},
+        {"id": "teacher_exam_goal", "page": "/v1/exam-prep", "title": "考试提分：考试目标、模拟卷、专项练习和家长报告"},
         {"id": "teacher_kp_cards", "page": "/v1/knowledge", "title": "知识点讲解卡片"},
         {"id": "hub", "page": "/v1/tool", "title": "全部功能与关系"},
     ],
@@ -172,6 +174,8 @@ STEP_RELATIONSHIPS: dict[str, dict[str, str]] = {
     "audit": {"who": "管理员查看", "creates": "无新增业务事实", "visible_to": "管理员", "other_role_sees": "普通用户只看到自身功能结果", "communication_tip": "审计用于追溯谁在什么时候做了什么", "next": "定位问题"},
     "system": {"who": "管理员", "creates": "系统级设置", "visible_to": "管理员", "other_role_sees": "设置会影响可用功能，但不应改写历史学习事实", "communication_tip": "系统设置和教学数据是两个边界", "next": "持续治理"},
     "account": {"who": "当前用户", "creates": "账号偏好/安全操作", "visible_to": "账号本人", "other_role_sees": "其他角色不应直接看到账号安全信息", "communication_tip": "身份切换和账号退出要区分", "next": "返回角色主线"},
+    "teacher_textbook_map": {"who": "教师", "creates": "本校教材知识地图草稿、题目分档与发布版本", "visible_to": "教师；发布后对应年级学生可见", "other_role_sees": "学生只能做已发布地图中的诊断和小测；家长看不到老师的草稿", "communication_tip": "从工作台的全部功能进入教材知识地图；先核对教材目录，挑选并审核题目、分档，再由老师发布。三科星图是另一套练习入口，不会替老师发布教材地图。", "next": "学生做诊断，老师核对首答与薄弱点"},
+    "teacher_exam_goal": {"who": "教师", "creates": "考试目标、模拟卷、专项练习、再测卷及报告草稿", "visible_to": "教师；布置后学生可做卷，报告发布后关联家长可见", "other_role_sees": "学生做老师布置的模拟卷与专项；家长只看到已发布报告", "communication_tip": "从工作台的全部功能进入考试提分；先选班级和考试范围，备足已审核题目才发卷；再测后老师核对报告再发布。三科限时冲刺是另一套专项入口。", "next": "学生作答，再测后老师核对并发布家长报告"},
 }
 
 STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 课次导航中青绿色表示有课件，文字另分待审／已审；按钮上的“当前”文字表示选中，浅灰表示暂无课件。各学科共用标识，有课件不等于可以开课。"

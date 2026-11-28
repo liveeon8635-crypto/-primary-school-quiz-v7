@@ -142,6 +142,6 @@ def test_pages_show_the_record_read_only_in_the_existing_screens():
     assert "function knowledgeCard(" in page and "function knowledgeView(" in page and "knowledge:'AI 辅助记录'" in page
     assert "innerHTML" not in page and "eval(" not in page
     classic = inject_v1_classic_unified("<html><head></head><body><div id=page></div></body></html>")
-    band = classic.split("cy-hw-know", 1)[1].split("setInterval(ensure,1300)", 1)[0]
+    band = classic.split("var ID='cy-hw-know'", 1)[1].split("onPageTick(ensure);", 1)[0]
     assert "/student/homework/knowledge" in band and "/homework-knowledge" in band
     assert "innerHTML" not in band and "POST" not in band and "PUT" not in band and "DELETE" not in band   # read-only

@@ -154,7 +154,7 @@ with TestClient(app) as client:
                  "正在导入预置草稿", "导入失败：", "kmRevealNode", "kmImportLive"):
         assert text in page, text
     ws = client.get("/v1/workspace").text
-    assert "/v1/knowledge-map" in ws and "/knowledge-map/config" in ws
+    assert "km.href='/v1/knowledge-map'" in ws and "fetch('/knowledge-map/config'" in ws
 print("OK")
 '''
 

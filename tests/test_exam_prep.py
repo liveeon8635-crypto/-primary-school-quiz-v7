@@ -179,7 +179,8 @@ with TestClient(app) as client:
         db.commit()
     for path in ("/v1/exam-prep", "/v1/exam-paper", "/v1/exam-report"):
         assert client.get(path).status_code == 200, path
-    assert "href='/v1/exam-prep'" in client.get("/v1/workspace").text
+    workspace = client.get("/v1/workspace").text
+    assert "exam.href='/v1/exam-prep'" in workspace and "fetch('/knowledge-map/config'" in workspace
     assert "student-exam-papers" in client.get("/classic?legacy=1&unified=1&page=syncLearning").text
     assert "cy-exr-band" in client.get("/classic?legacy=1&unified=1&page=childProgress").text
     d = client.post("/teacher/knowledge-maps", headers=th, json={"template": "rj2026-g5-math-up"}).json()

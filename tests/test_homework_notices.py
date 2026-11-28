@@ -651,7 +651,7 @@ def test_entry_points_live_in_existing_screens_not_a_floating_button():
     assert 'data-homework-entry' in shell and "/homework/config" in shell and "page=papers" in shell
     classic = inject_v1_classic_unified("<html><head></head><body><div id=page></div></body></html>")
     assert "cy-hw-band" in classic and "/student/homework/today" in classic
-    band = classic.split("cy-hw-band", 1)[1].split("setInterval(ensure,1200)", 1)[0]
+    band = classic.split("var BAND='cy-hw-band'", 1)[1].split("onPageTick(ensure);", 1)[0]
     assert "innerHTML" not in band and "POST" not in band  # read-only: ticking items happens on /v1/homework
     assert "cy-homework-entry" not in shell and "cy-homework-entry" not in classic
 
