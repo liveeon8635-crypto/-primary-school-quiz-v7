@@ -11,13 +11,13 @@ def test_unified_top_hydrates_from_existing_v1_session():
     assert "validateSavedSession" in html
 
 
-def test_unified_top_only_posts_to_bounded_auth_handoff_and_adds_no_business_writes():
+def test_unified_top_only_posts_to_bounded_auth_handoff_and_explicit_wrongbook_action():
     html = inject_v1_classic_unified("<html><body></body></html>")
     assert "password" not in html.lower().replace("mustchangepassword", "")
-    # One early consume in the head guard and one fallback inside consumeV1Handoff,
-    # both against the same bounded endpoint.
-    assert html.count("method:'POST'") == 2
+    # Two auth consumes and one student-triggered wrongbook acknowledgement.
+    assert html.count("method:'POST'") == 3
     assert html.count("fetch('/v1/auth-handoff/consume',{method:'POST'") == 2
+    assert html.count("/master',{method:'POST'") == 1
     assert "method:'PUT'" not in html
     assert "method:'PATCH'" not in html
     assert "method:'DELETE'" not in html

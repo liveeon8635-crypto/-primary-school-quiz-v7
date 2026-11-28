@@ -98,6 +98,14 @@ main:not(.cy-ws-view-all)>#cy-ws-all{display:none}
           ?'<b>语文知识地图与四大板块专项</b><i>›</i><small>点亮 16 个语文核心考点，练习听写、古诗默写、现代文阅读与微写作</small>'
           :'<b>语文知识地图与四大板块专项</b><i>›</i><small>查看全班 16 语文考点点亮进度、基础/古诗文/阅读/微写作分级段位与积分</small>';
         ea.after(ca);
+        if(curRole==='teacher'){
+          const km=document.createElement('a');km.className='cy-ws-row';km.href='/v1/knowledge-map';km.hidden=true;
+          km.innerHTML='<b>教材知识地图</b><i>›</i><small>按教材整理知识点、分档题目，经老师审核后发布给学生</small>';
+          const exam=document.createElement('a');exam.className='cy-ws-row';exam.href='/v1/exam-prep';exam.hidden=true;
+          exam.innerHTML='<b>考试提分</b><i>›</i><small>建立考试目标、发模拟卷与专项练习，核对后发布家长报告</small>';
+          ca.after(km);km.after(exam);
+          fetch('/knowledge-map/config',{cache:'no-store'}).then(r=>{if(r.ok){km.hidden=false;exam.hidden=false}}).catch(()=>{});
+        }
       }
       main.insertBefore(all,main.firstChild);
     }

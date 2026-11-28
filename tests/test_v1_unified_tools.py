@@ -76,7 +76,7 @@ def test_live_role_entries_explain_progress_and_keep_mobile_actions_tappable():
         classic = client.get('/classic?legacy=1&unified=1&from=v1&page=classes')
     assert shell.status_code == hub.status_code == classic.status_code == 200
     assert '.top-actions .btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 9px;min-height:44px' in shell.text
-    assert '<a class="btn" href="/signup"' in shell.text
+    assert '<a class="btn" id="signupLink" href="/signup"' in shell.text
     assert '办理进度请看功能页中的待审核、已发布等提示' in hub.text
     assert '暂时无法打开功能，请重试；如果仍无法打开，请返回首页重新登录。' in hub.text
     assert '选择功能后，请到功能页面查看待审核、已发布等实际进度' in classic.text
@@ -137,7 +137,7 @@ def test_v1_header_is_horizontal_ribbon_banner_with_expanded_brand():
     assert '<animateMotion dur="18s"' in html and '<image href="data:image/webp;base64,' in html
     # Fixed header, 15% taller than before (88px -> 101px).
     assert 'position:fixed;left:0;right:0;top:0;z-index:50' in html and '.top{height:101px' in html
-    assert '<a class="brand" href="/v1"><span>长缨辅学<small>学生连续发展档案 · V1</small></span></a>' in html
+    assert '<a class="brand" id="brandLink" href="/v1"><span>长缨辅学<small>学生连续发展档案 · V1</small></span></a>' in html
     assert '<span class="mark">长</span>' not in html
 
 

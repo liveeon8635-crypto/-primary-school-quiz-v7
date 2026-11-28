@@ -69,6 +69,7 @@ def _signup(client, **overrides):
         "password": PASSWORD,
         "workspace_name": f"李老师工作室{tag}",
         "contact": "13800000000",
+        "agreed_terms": True,
         "challenge_id": challenge_id,
         "challenge_answer": answer,
     }
@@ -173,7 +174,11 @@ def test_signup_creates_a_working_personal_workspace(client):
 
 def test_signup_rejects_bad_input_and_replay(client):
     challenge_id, answer = _challenge(client)
-    base = {"name": "王老师", "username": f"t{uuid.uuid4().hex[:8]}", "password": PASSWORD, "workspace_name": f"王老师工作室{uuid.uuid4().hex[:6]}", "challenge_id": challenge_id, "challenge_answer": answer}
+    base = {"name": "王老师", "username": f"t{uuid.uuid4().hex[:8]}", "password": PASSWORD, "workspace_name": f"王老师工作室{uuid.uuid4().hex[:6]}", "agreed_terms": True, "challenge_id": challenge_id, "challenge_answer": answer}
+
+    # Terms consent is required before consuming the arithmetic challenge.
+    r = client.post("/signup", json={**base, "agreed_terms": False})
+    assert r.status_code == 400 and "用户协议" in r.json()["detail"]
 
     # Wrong captcha answer.
     r = client.post("/signup", json={**base, "challenge_answer": "999"})
