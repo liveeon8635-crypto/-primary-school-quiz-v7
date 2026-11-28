@@ -4692,18 +4692,52 @@ class PersonalSignupBody(BaseModel):
     password:str=""
     workspace_name:str=""
     contact:str=""
+    invite_code:str=""
+    agreed_terms:bool=False
     challenge_id:str=""
     challenge_answer:str=""
+
+class PersonalRecoverPasswordBody(BaseModel):
+    username:str=""
+    recovery_code:str=""
+    new_password:str=""
+
+def _active_signup_invite_codes():
+    raw = os.getenv("PERSONAL_SIGNUP_INVITE_CODE", "")
+    return {c.strip() for c in raw.split(",") if c.strip()}
+
+def _signup_global_day_max():
+    try:
+        return max(1, min(int(os.getenv("SIGNUP_GLOBAL_DAY_MAX", "50") or 50), 10000))
+    except Exception:
+        return 50
 
 SIGNUP_USERNAME_PATTERN=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,39}$")
 
 @app.get("/signup/challenge")
 def personal_signup_challenge():
-    _signup_require_enabled();return _signup_challenge_new()
+    _signup_require_enabled()
+    out=_signup_challenge_new()
+    out["inviteRequired"]=bool(_active_signup_invite_codes())
+    return out
 
 @app.post("/signup")
 def personal_signup(b:PersonalSignupBody,request:Request,db:Session=Depends(get_db)):
-    _signup_require_enabled();_signup_rate_check(request);_signup_challenge_check(b.challenge_id,b.challenge_answer)
+    _signup_require_enabled();_signup_rate_check(request)
+    if not b.agreed_terms:raise HTTPException(400,"请先阅读并同意《用户协议》与《隐私政策》")
+    codes=_active_signup_invite_codes()
+    if codes and (b.invite_code or "").strip() not in codes:
+        raise HTTPException(403,"内测邀请码无效或已停用")
+    _signup_challenge_check(b.challenge_id,b.challenge_answer)
+    today_start=datetime.utcnow().replace(hour=0,minute=0,second=0,microsecond=0)
+    today_cnt=db.scalar(
+        select(func.count())
+        .select_from(SchoolSubscription)
+        .join(CommercialCustomer, CommercialCustomer.school_id==SchoolSubscription.school_id)
+        .where(CommercialCustomer.source=="signup", SchoolSubscription.started_at>=today_start)
+    ) or 0
+    if int(today_cnt)>=_signup_global_day_max():
+        raise HTTPException(429,"今日公开注册名额已满，请明日再试或联系运营获取专属邀请码")
     name=(b.name or "").strip();username=(b.username or "").strip();password=b.password or ""
     workspace=(b.workspace_name or "").strip() or (name+"的工作室" if name else "")
     contact=(b.contact or "").strip()[:200]
@@ -4719,7 +4753,50 @@ def personal_signup(b:PersonalSignupBody,request:Request,db:Session=Depends(get_
         school_code=f"{school_code[:26]}-{secrets.token_hex(2)}"
     body=OperatorSchoolCreateBody(school_name=workspace,school_code=school_code,admin_name=name,admin_username=username,admin_password=password,individual=True,plan_code="free",status="active",contact_name=name,contact_value=contact,source="signup",note="个人免费版自助注册")
     created=operator_create_school(body,True,db)
-    return {"ok":True,"username":created["temporaryCredential"]["username"],"workspaceName":workspace,"loginURL":"/v1","next":"用账号登录后先改密码，再添加学生、填写 AI Key"}
+    new_user=db.scalar(select(User).where(User.username==created["temporaryCredential"]["username"]))
+    recovery_code=""
+    if new_user is not None:
+        sec=security_for(db,new_user);sec.must_change_password=False;db.commit()
+        from changying.services import personal_recovery as _pr
+        recovery_code=_pr.issue_recovery_code(db,int(new_user.id))
+    return {"ok":True,"username":created["temporaryCredential"]["username"],"workspaceName":workspace,"recoveryCode":recovery_code,"loginURL":"/v1","next":"注册成功，可直接登录使用；请妥善保存安全恢复码以备忘记密码时自助重置"}
+
+@app.post("/signup/recover-password")
+def personal_recover_password(b:PersonalRecoverPasswordBody,request:Request,db:Session=Depends(get_db)):
+    _signup_require_enabled();_signup_rate_check(request)
+    uname=(b.username or "").strip();code=(b.recovery_code or "").strip();new_pw=b.new_password or ""
+    if not uname or not code:raise HTTPException(400,"请填写账号与安全恢复码")
+    if not password_ok(new_pw):raise HTTPException(400,"新密码至少8位，并同时包含字母和数字")
+    user=db.scalar(select(User).where(User.username==uname,User.active==True))
+    if not user or not is_individual_school(db,user.school_id):
+        raise HTTPException(400,"账号或安全恢复码不正确")
+    from changying.services import personal_recovery as _pr
+    next_code=_pr.verify_and_rotate_recovery_code(db,int(user.id),code)
+    if not next_code:raise HTTPException(400,"账号或安全恢复码不正确")
+    user.password_hash=hash_password(new_pw)
+    sec=security_for(db,user);sec.must_change_password=False;sec.failed_login_count=0;sec.locked_until=None;sec.password_changed_at=datetime.utcnow()
+    audit(db,user,"user.recover_password",f"username={uname}")
+    db.commit()
+    return {"ok":True,"recoveryCode":next_code,"next":"密码已重置，请使用新密码登录，并保存新的安全恢复码"}
+
+@app.get("/operator/personal-signup/stats")
+def operator_personal_signup_stats(_ok:bool=Depends(commercial_operator),db:Session=Depends(get_db)):
+    today_start=datetime.utcnow().replace(hour=0,minute=0,second=0,microsecond=0)
+    total_ind=db.scalar(select(func.count()).select_from(School).where(School.individual==True)) or 0
+    total_signup=db.scalar(select(func.count()).select_from(CommercialCustomer).where(CommercialCustomer.source=="signup")) or 0
+    today_signup=db.scalar(
+        select(func.count())
+        .select_from(SchoolSubscription)
+        .join(CommercialCustomer, CommercialCustomer.school_id==SchoolSubscription.school_id)
+        .where(CommercialCustomer.source=="signup", SchoolSubscription.started_at>=today_start)
+    ) or 0
+    return {
+        "totalPersonalWorkspaces":int(total_ind),
+        "totalSelfSignups":int(total_signup),
+        "todaySignups":int(today_signup),
+        "globalDayMax":_signup_global_day_max(),
+        "inviteRequired":bool(_active_signup_invite_codes()),
+    }
 
 SIGNUP_HTML = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -4753,18 +4830,29 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
 <label>密码</label><input name="password" type="password" required placeholder="至少 8 位，含字母和数字">
 <label>工作室名称</label><input name="workspace_name" maxlength="120" required placeholder="例如：李老师数学工作室">
 <label>手机或邮箱（选填，方便找回）</label><input name="contact" maxlength="200">
+<div id="inviteWrap" hidden><label>内测邀请码</label><input name="invite_code" maxlength="64" placeholder="请输入内测邀请码"></div>
 <label>验证题：<span id="q">加载中…</span></label><input name="challenge_answer" inputmode="numeric" required>
+<label style="display:flex;align-items:flex-start;gap:8px;margin-top:14px;cursor:pointer"><input type="checkbox" name="agreed_terms" style="width:auto;margin-top:3px" required><span>我已阅读并同意 <a href="/legal/terms" target="_blank">《用户协议》</a> 与 <a href="/legal/privacy" target="_blank">《隐私政策》</a></span></label>
 <button type="submit" id="go">创建我的工作台</button>
 </form>
-<div class="note">注册后：先改密码 → 添加学生 → 在「AI 设置」填自己的 Key → 上一节课。</div>
+<div class="note">注册后即可直接登录 → 添加学生 → 在「AI 设置」填自己的 Key → 上一节课。</div>
+<p class="sub" style="margin-top:14px"><a href="#" id="toggleRecover">忘记密码？用安全恢复码自助重置</a></p>
+<form id="rf" hidden style="margin-top:10px;border-top:1px solid var(--line);padding-top:12px">
+<div id="rmsg" class="err" hidden></div>
+<label>登录账号</label><input name="r_username" required>
+<label>8 位安全恢复码</label><input name="r_code" required placeholder="注册时保存的 8 位恢复码">
+<label>新密码</label><input name="r_password" type="password" required placeholder="至少 8 位，含字母和数字">
+<button type="submit" id="rgo">重置密码</button>
+</form>
 </div>
 <div id="doneView" hidden>
 <h1>工作台已创建</h1>
-<p class="sub">记下账号，登录后先改密码。</p>
+<p class="sub">记下账号与安全恢复码，无需再改密即可直接登录。</p>
 <p class="line">账号：<code id="doneAccount"></code></p>
 <p class="line">工作室：<span id="doneWorkspace"></span></p>
+<p class="line">安全恢复码（请截图保存，用于忘记密码时重置）：<code id="doneRecovery"></code></p>
 <a class="btn" id="goLogin" href="/v1">去登录</a>
-<div class="note">登录后：先改密码 → 添加学生 → 在「AI 设置」填自己的 Key → 上一节课。</div>
+<div class="note">登录后：添加学生 → 在「AI 设置」填自己的 Key → 上一节课。</div>
 </div>
 </div></main>
 <script>
@@ -4783,10 +4871,23 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
   function loadChallenge(){
     fetch("/signup/challenge").then(function(r){return r.json()}).then(function(d){
       cid=d.challengeId;q.textContent=d.question;
+      var iw=document.getElementById("inviteWrap");if(iw)iw.hidden=!d.inviteRequired;
     }).catch(function(){q.textContent="加载失败，请刷新"});
   }
   function field(name){var el=form.elements[name];return el?el.value:"";}
   loadChallenge();
+  var rf=document.getElementById("rf"),tr=document.getElementById("toggleRecover"),rmsg=document.getElementById("rmsg");
+  if(tr&&rf){tr.onclick=function(e){e.preventDefault();rf.hidden=!rf.hidden}}
+  if(rf){rf.onsubmit=function(e){
+    e.preventDefault();rmsg.hidden=true;
+    fetch("/signup/recover-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:rf.elements["r_username"].value,recovery_code:rf.elements["r_code"].value,new_password:rf.elements["r_password"].value})})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,body:j}})})
+      .then(function(x){
+        rmsg.hidden=false;
+        if(x.ok){rmsg.className="ok";rmsg.textContent="密码已重置，请去登录。新恢复码："+x.body.recoveryCode}
+        else{rmsg.className="err";rmsg.textContent=(x.body&&x.body.detail)||"重置失败"}
+      }).catch(function(){rmsg.hidden=false;rmsg.className="err";rmsg.textContent="网络异常，请重试"});
+  }}
   form.onsubmit=function(e){
     e.preventDefault();
     btn.disabled=true;
@@ -4797,6 +4898,8 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
       password:field("password"),
       workspace_name:field("workspace_name"),
       contact:field("contact"),
+      invite_code:field("invite_code"),
+      agreed_terms:!!(form.elements["agreed_terms"]&&form.elements["agreed_terms"].checked),
       challenge_id:cid,
       challenge_answer:field("challenge_answer")
     };
@@ -4806,6 +4909,7 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
         if(x.ok){
           document.getElementById("doneAccount").textContent=x.body.username;
           document.getElementById("doneWorkspace").textContent=x.body.workspaceName;
+          var dr=document.getElementById("doneRecovery");if(dr)dr.textContent=x.body.recoveryCode||"";
           document.getElementById("formView").hidden=true;
           document.getElementById("doneView").hidden=false;
           window.scrollTo(0,0);
