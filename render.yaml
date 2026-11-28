@@ -11,7 +11,7 @@ services:
     plan: starter
     region: singapore
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 65
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
