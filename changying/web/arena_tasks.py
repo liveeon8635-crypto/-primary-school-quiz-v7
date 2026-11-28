@@ -18,6 +18,7 @@ from sqlalchemy import Column, DateTime, Integer, String, Table, Text, UniqueCon
 from changying.services import arena_grade_profiles as agp
 from changying.services import arena_points_core as pcore
 from changying.services import arena_review_and_custom as arc
+from changying.services import arena_semester as asem
 from changying.services import chinese_arena_points as capts
 from changying.services import chinese_builtin_map as cbm
 from changying.services import chinese_exam_sprints as ces
@@ -279,16 +280,34 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
     def ensure_all_tables(db: Any) -> None:
         arc.ensure_tables_on_session(db, *all_arena_tables)
 
+    def _is_teacher_scope(u: Any) -> bool:
+        acting_fn = getattr(implementation, "acting_role", None)
+        if callable(acting_fn):
+            return acting_fn(u, "teacher", "admin") == "teacher"
+        return getattr(u, "role", None) == "teacher"
+
+    def _owner_id(db: Any, u: Any) -> int:
+        owner_fn = getattr(implementation, "personal_owner_id", None)
+        if callable(owner_fn):
+            return int(owner_fn(db, u))
+        return int(u.id)
+
     def _teacher_classes(db: Any, u: Any) -> list[Any]:
         SchoolClass = getattr(implementation, "SchoolClass", None)
         if SchoolClass is None:
             return []
         q = select(SchoolClass).where(SchoolClass.school_id == u.school_id)
-        if u.role == "teacher":
-            q = q.where(SchoolClass.teacher_id == u.id)
+        if _is_teacher_scope(u):
+            q = q.where(SchoolClass.teacher_id == _owner_id(db, u))
         return list(db.scalars(q.order_by(SchoolClass.id)).all())
 
-    def _students_for_scope(db: Any, school_id: int, class_id: int) -> list[Any]:
+    def _students_for_scope(
+        db: Any,
+        school_id: int,
+        class_id: int,
+        *,
+        allowed_class_ids: list[int] | None = None,
+    ) -> list[Any]:
         User = implementation.User
         ClassStudent = getattr(implementation, "ClassStudent", None)
         if class_id and ClassStudent is not None:
@@ -300,6 +319,22 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
                     select(User).where(User.school_id == school_id, User.role == "student", User.id.in_(sids)).order_by(User.id)
                 ).all()
             )
+        if allowed_class_ids is not None:
+            if not allowed_class_ids or ClassStudent is None:
+                return []
+            sids = list({
+                int(x)
+                for x in db.scalars(
+                    select(ClassStudent.student_id).where(ClassStudent.class_id.in_(allowed_class_ids))
+                ).all()
+            })
+            if not sids:
+                return []
+            return list(
+                db.scalars(
+                    select(User).where(User.school_id == school_id, User.role == "student", User.id.in_(sids)).order_by(User.id)
+                ).all()
+            )[:120]
         return list(
             db.scalars(
                 select(User).where(User.school_id == school_id, User.role == "student").order_by(User.id)
@@ -514,6 +549,7 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
         subject: str = "数学",
         class_id: int = 0,
         grade: int | None = None,
+        semester: str | None = None,
         u: Any = Depends(current_user),
         db: Any = Depends(get_db),
     ):
@@ -522,18 +558,24 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             raise HTTPException(400, "不支持的学科")
         ensure_all_tables(db)
         classes = _teacher_classes(db, u)
+        teacher_scope = _is_teacher_scope(u)
+        owner_id = _owner_id(db, u)
         class_list = [{"id": int(c.id), "name": c.name, "grade": int(c.grade)} for c in classes]
         use_class_id = int(class_id)
-        if use_class_id and not any(c["id"] == use_class_id for c in class_list) and u.role == "teacher":
+        if use_class_id and not any(c["id"] == use_class_id for c in class_list) and teacher_scope:
             raise HTTPException(403, "无权查看该班级")
+        sel_cls = next((c for c in classes if int(c.id) == use_class_id), None) if use_class_id else None
+        if use_class_id and sel_cls is None:
+            SchoolClass = getattr(implementation, "SchoolClass", None)
+            if SchoolClass is not None:
+                sel_cls = db.scalar(
+                    select(SchoolClass).where(SchoolClass.id == use_class_id, SchoolClass.school_id == u.school_id)
+                )
+            if sel_cls is None:
+                raise HTTPException(404, "班级不存在")
         if grade is not None:
             active_grade = agp.clamp_arena_grade(grade, agp.DEFAULT_ARENA_GRADE, subject=subject)
         elif use_class_id:
-            sel_cls = next((c for c in classes if int(c.id) == use_class_id), None)
-            if sel_cls is None:
-                SchoolClass = getattr(implementation, "SchoolClass", None)
-                if SchoolClass is not None:
-                    sel_cls = db.scalar(select(SchoolClass).where(SchoolClass.id == use_class_id))
             cls_grade = getattr(sel_cls, "grade", None) if sel_cls is not None else None
             active_grade = (
                 agp.clamp_arena_grade(cls_grade, agp.DEFAULT_ARENA_GRADE, subject=subject)
@@ -543,9 +585,22 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
         else:
             active_grade = agp.DEFAULT_ARENA_GRADE
 
-        students = _students_for_scope(db, int(u.school_id), use_class_id)
+        students = _students_for_scope(
+            db,
+            int(u.school_id),
+            use_class_id,
+            allowed_class_ids=[int(c.id) for c in classes] if teacher_scope else None,
+        )
         sids = [int(s.id) for s in students]
         meta = _subject_meta(implementation, subject, grade=active_grade)
+        active_sem = asem.normalize_semester(semester)
+        all_nodes_ann = asem.annotate_nodes(meta["nodes"])
+        all_sprints_ann = asem.annotate_sequence(meta["sprints"])
+        meta = {
+            **meta,
+            "nodes": asem.filter_by_semester(all_nodes_ann, active_sem),
+            "sprints": asem.filter_by_semester(all_sprints_ann, active_sem),
+        }
         mastery_map, sprint_rank = _load_subject_maps(db, int(u.school_id), subject, sids)
         total_stu = len(students)
 
@@ -555,6 +610,8 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             t_tasks.c.subject == subject,
             t_tasks.c.status == "active",
         )
+        if teacher_scope:
+            aq = aq.where(t_tasks.c.teacher_id == owner_id)
         if use_class_id:
             aq = aq.where(t_tasks.c.class_id.in_([0, use_class_id]))
         active_tasks = db.execute(aq).all()
@@ -680,6 +737,7 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             "grade": active_grade,
             "availableGrades": agp.build_available_grades(active_grade, active_grade, subject=subject),
             "ageProfile": agp.get_age_interaction_profile(active_grade),
+            **asem.semester_meta(active_sem, all_nodes_ann),
             "classId": use_class_id,
             "classes": class_list,
             "studentCount": total_stu,
@@ -714,7 +772,30 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             target_title = sp["title"]
             goal_code = body.goal_code if body.goal_code in SPRINT_GOAL_CODES else "L2"
 
-        students = _students_for_scope(db, int(u.school_id), int(body.class_id))
+        classes = _teacher_classes(db, u)
+        teacher_scope = _is_teacher_scope(u)
+        owner_id = _owner_id(db, u)
+        use_class_id = int(body.class_id)
+        if use_class_id:
+            SchoolClass = getattr(implementation, "SchoolClass", None)
+            cls = (
+                db.scalar(
+                    select(SchoolClass).where(SchoolClass.id == use_class_id, SchoolClass.school_id == u.school_id)
+                )
+                if SchoolClass is not None
+                else None
+            )
+            if cls is None:
+                raise HTTPException(404, "班级不存在")
+            if teacher_scope and int(cls.teacher_id) != owner_id:
+                raise HTTPException(403, "无权向该班级派发任务")
+
+        students = _students_for_scope(
+            db,
+            int(u.school_id),
+            use_class_id,
+            allowed_class_ids=[int(c.id) for c in classes] if teacher_scope else None,
+        )
         if not students:
             raise HTTPException(400, "当前范围内没有可派发的学生")
         sids = [int(s.id) for s in students]
@@ -742,7 +823,7 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             insert(t_tasks).values(
                 school_id=int(u.school_id),
                 class_id=int(body.class_id),
-                teacher_id=int(u.id),
+                teacher_id=owner_id,
                 subject=body.subject,
                 task_kind=body.task_kind,
                 target_key=body.target_key,
@@ -789,6 +870,8 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
         need(u, "teacher", "admin")
         ensure_all_tables(db)
         q = select(t_tasks).where(t_tasks.c.school_id == u.school_id)
+        if _is_teacher_scope(u):
+            q = q.where(t_tasks.c.teacher_id == _owner_id(db, u))
         if subject in ("数学", "英语", "语文"):
             q = q.where(t_tasks.c.subject == subject)
         if class_id:
@@ -855,6 +938,8 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
         ).first()
         if row is None:
             raise HTTPException(404, "未找到该任务")
+        if _is_teacher_scope(u) and int(row.teacher_id) != _owner_id(db, u):
+            raise HTTPException(403, "无权关闭其他教师的任务")
         db.execute(update(t_tasks).where(t_tasks.c.id == row.id).values(status="closed"))
         db.commit()
         return {"id": int(row.id), "status": "closed"}
@@ -1161,11 +1246,13 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
     def parent_arena_summary(
         subject: str = "",
         grade: int | None = None,
+        semester: str | None = None,
         u: Any = Depends(current_user),
         db: Any = Depends(get_db),
     ):
         need(u, "parent")
         ensure_all_tables(db)
+        active_sem = asem.normalize_semester(semester)
         children = _parent_children(db, u)
         _, _, day_key = pcore.school_day_bounds_utc()
         subjs = [subject] if subject in ("数学", "英语", "语文") else ["数学", "英语", "语文"]
@@ -1216,6 +1303,8 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
             for sname in subjs:
                 subj_grade = agp.resolve_arena_grade(grade, child_grade, subject=sname)
                 grade_meta = _subject_meta(implementation, sname, grade=subj_grade)
+                all_subj_nodes = asem.annotate_nodes(grade_meta["nodes"])
+                grade_meta = {**grade_meta, "nodes": asem.filter_by_semester(all_subj_nodes, active_sem)}
                 all_meta = _subject_meta(implementation, sname)
                 m_map, s_rank = _load_subject_maps(db, int(u.school_id), sname, [sid])
                 lit_n = mastered_n = review_due_n = 0
@@ -1317,6 +1406,8 @@ def install_arena_tasks_views(implementation: Any) -> APIRouter:
                 "grade": active_grade,
                 "studentGrade": child_grade,
                 "availableGrades": agp.build_available_grades(active_grade, child_grade, subject=subject or None),
+                "semester": active_sem,
+                "availableSemesters": [{"semester": "", "label": "全学年", "active": not active_sem}, {"semester": "上册", "label": "上册", "active": active_sem == "上册"}, {"semester": "下册", "label": "下册", "active": active_sem == "下册"}],
                 "pointsBalance": points_balance,
                 "cheeredToday": cheered_today,
                 "reviewDueCount": total_review_due,

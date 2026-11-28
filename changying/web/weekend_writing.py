@@ -96,8 +96,12 @@ def install_weekend_writing(implementation):
         return lesson
 
     def class_context(db,u,sid):
+        acting_fn=getattr(implementation,'acting_role',None)
+        is_teacher=(acting_fn(u,'teacher')=='teacher') if callable(acting_fn) else (u.role=='teacher')
+        owner_fn=getattr(implementation,'personal_owner_id',None)
+        owner_id=owner_fn(db,u) if callable(owner_fn) else u.id
         row=db.execute(select(sessions).where(sessions.c.id==sid,sessions.c.school_id==u.school_id).with_for_update()).first()
-        if row is None or not (u.role=='teacher' and row.teacher_id==u.id or u.role=='student' and student_in_session(implementation,db,row,u.id)):
+        if row is None or not (is_teacher and row.teacher_id in (u.id,owner_id) or u.role=='student' and student_in_session(implementation,db,row,u.id)):
             raise HTTPException(404,'没有找到课堂')
         snapshot=db.execute(select(frozen).where(frozen.c.session_id==sid)).first()
         data=json.loads(snapshot.lesson_json) if snapshot else {}
@@ -294,7 +298,8 @@ def install_weekend_writing(implementation):
         from changying.services.weekend_stages import stages_for
         row,snapshot,data=class_context(db,u,sid)
         package=data['writingPackage'];state=data.get('writingState',{'revision':0,'open':[],'feedback':{}})
-        teacher=u.role=='teacher'
+        acting_fn=getattr(implementation,'acting_role',None)
+        teacher=(acting_fn(u,'teacher')=='teacher') if callable(acting_fn) else (u.role=='teacher')
         nodes=[{k:n.get(k) for k in ('id','kind','role','text','dataUrl','targets')} for n in package['nodes']
                if n['status']=='confirmed' and (teacher or n['id'] in state['open'])]
         payload=dict(title=package['title'],nodes=nodes,stages=stages_for('writing'),revision=state['revision'],open=state['open'],

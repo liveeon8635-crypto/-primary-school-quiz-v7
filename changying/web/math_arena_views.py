@@ -25,6 +25,8 @@ from sqlalchemy import Column, DateTime, Integer, String, Table, Text, UniqueCon
 
 from changying.services import arena_grade_profiles as agp
 from changying.services import arena_review_and_custom as arc
+from changying.services import arena_scope as ascope
+from changying.services import arena_semester as asem
 from changying.services import exam_sprints as es
 from changying.services import math_arena_points as mapts
 from changying.services import math_builtin_map as mbm
@@ -204,11 +206,21 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
         )
         return prev_st, next_st
 
-    def build_map_payload(db: Any, u: Any, grade: int | None = None) -> dict[str, Any]:
+    def build_map_payload(
+        db: Any, u: Any, grade: int | None = None, semester: str | None = None,
+    ) -> dict[str, Any]:
         ensure_tables(db)
         student_grade = agp.detect_user_grade(implementation, db, u)
         active_grade = agp.resolve_arena_grade(grade, student_grade, subject="数学")
         m = mbm.get_builtin_math_map(active_grade)
+        active_sem = asem.normalize_semester(semester)
+        all_nodes = asem.annotate_nodes(m["nodes"])
+        all_units = asem.annotate_groups(m["units"], "key", all_nodes)
+        m = {
+            **m,
+            "nodes": asem.filter_by_semester(all_nodes, active_sem),
+            "units": asem.filter_by_semester(all_units, active_sem),
+        }
         rows = db.execute(
             select(t_mastery).where(t_mastery.c.school_id == u.school_id, t_mastery.c.student_id == u.id)
         ).all()
@@ -256,6 +268,7 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
                 "name": n["name"],
                 "detail": n["detail"],
                 "prereqs": n["prereqs"],
+                "semester": n["semester"],
                 "light": st,
                 "reviewDue": rev["reviewDue"],
                 "daysSincePractice": rev["daysSincePractice"],
@@ -279,6 +292,7 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
             "studentGrade": student_grade,
             "availableGrades": agp.build_available_grades(active_grade, student_grade, subject="数学"),
             "ageProfile": agp.get_age_interaction_profile(active_grade),
+            **asem.semester_meta(active_sem, all_nodes),
             "textbookAgnostic": True,
             "summary": {
                 "totalNodes": len(nodes_out),
@@ -306,9 +320,12 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
         return HTMLResponse(math_sprints_page_html(), headers=NO_CACHE)
 
     @router.get("/student/math-star-map")
-    def get_star_map(grade: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_star_map(
+        grade: int | None = None, semester: str | None = None,
+        u: Any = Depends(current_user), db: Any = Depends(get_db),
+    ):
         need(u, "student")
-        return build_map_payload(db, u, grade=grade)
+        return build_map_payload(db, u, grade=grade, semester=semester)
 
     @router.post("/student/math-star-map/nodes/{key}/quiz")
     def start_node_quiz(key: str, u: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -471,7 +488,10 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
         }
 
     @router.get("/student/math-sprints")
-    def get_math_sprints(grade: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_math_sprints(
+        grade: int | None = None, semester: str | None = None,
+        u: Any = Depends(current_user), db: Any = Depends(get_db),
+    ):
         need(u, "student")
         ensure_tables(db)
         student_grade = agp.detect_user_grade(implementation, db, u)
@@ -514,6 +534,10 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
                 "bestScoreRate": best_rate,
                 "bestTier": best_tier if hist else None,
             })
+        active_sem = asem.normalize_semester(semester)
+        items = asem.annotate_sequence(items)
+        all_items = items
+        items = asem.filter_by_semester(items, active_sem)
 
         recent = []
         for r in rows[:8]:
@@ -536,6 +560,7 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
             "studentGrade": student_grade,
             "availableGrades": agp.build_available_grades(active_grade, student_grade, subject="数学"),
             "ageProfile": agp.get_age_interaction_profile(active_grade),
+            **asem.semester_meta(active_sem, all_items),
             "tiers": es.TIERS,
             "items": items,
             "recent": recent,
@@ -766,11 +791,8 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
     def teacher_arena_overview(u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher", "admin")
         ensure_tables(db)
-        User = implementation.User
-        students = db.scalars(
-            select(User).where(User.school_id == u.school_id, User.role == "student").order_by(User.id)
-        ).all()
-        items = [_summarize_student_arena(db, stu) for stu in students[:100]]
+        students = ascope.teacher_visible_students(implementation, db, u, limit=100)
+        items = [_summarize_student_arena(db, stu) for stu in students]
         return {
             "role": u.role,
             "totalNodes": len(mbm.MATH_G5_CORE_MAP["nodes"]),

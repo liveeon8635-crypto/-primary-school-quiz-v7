@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.math_arena_pages import ARENA_CSS
 from changying.web.v1_nezha_icons import AVATAR_PNG_B64
 from changying.web.weekend_pages import _page
@@ -69,7 +70,7 @@ ENGLISH_EXTRA_CSS = """<style>
 .ea-qbar-fill{height:100%;background:linear-gradient(90deg,#a8101c 0%,#e07a5f 100%);border-radius:999px;transition:width .25s linear}
 </style>"""
 
-COMMON_ENGLISH_JS = r"""
+COMMON_ENGLISH_JS = CY_SEMESTER_JS + r"""
 var EA_AUDIO_OBJ=null;
 var EA_LOW_GRADE_BRIDGED=false;
 function eaGetActiveGrade(){
@@ -97,17 +98,17 @@ function eaSetActiveGrade(g){
   if(n===1||n===2){EA_LOW_GRADE_BRIDGED=true;n=3}else{EA_LOW_GRADE_BRIDGED=false}
   window.__CY_ARENA_GRADE__=n;
   if(window.history&&window.history.replaceState){
-    var url=location.pathname+'?grade='+encodeURIComponent(n)+(location.hash||'');
+    var url=location.pathname+'?grade='+encodeURIComponent(n)+cySemAmp()+(location.hash||'');
     try{window.history.replaceState(null,'',url)}catch(_e){}
   }
 }
 function eaGradeQuery(){
   var g=eaGetActiveGrade();
-  return g?('?grade='+encodeURIComponent(g)):'';
+  return g?('?grade='+encodeURIComponent(g)+cySemAmp()):cySemQuery(false);
 }
 function eaGradeHref(path){
   var g=eaGetActiveGrade();
-  return g?(path+'?grade='+encodeURIComponent(g)):path;
+  return g?(path+'?grade='+encodeURIComponent(g)+cySemAmp()):(path+cySemQuery(false));
 }
 function eaRenderGradeBar(data,onSwitch){
   if(!data)return null;
@@ -135,8 +136,11 @@ function eaRenderGradeBar(data,onSwitch){
   });
   var prof=data.ageProfile||{};
   var badgeTxt=prof.tierLabel||prof.tierShortLabel||(curG+'年级适配模式');
+  var semBar=data.availableSemesters?cyRenderSemBar(data,function(){
+    if(onSwitch)onSwitch(curG);
+  }):null;
   var bar=el('div',{class:'ma-grade-bar'},
-    pills,
+    pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
   var advTxt=data.englishAdvanceNotice||(EA_LOW_GRADE_BRIDGED?'英语从三年级起正式开课，已为你自动定位到三年级（超前启蒙），可以从 26 个字母和自然拼读开始探索哦！':'');
   if(advTxt){
@@ -660,8 +664,7 @@ function emRenderMap(){
       el('div',{},
         el('div',{class:'ma-eyebrow',text:'小学'+gLabel+' · 通用英语知识地图'}),
         el('h2',{class:'ma-h1',text:d.title||('英语知识地图（'+gLabel+'）')}),
-        el('p',{class:'ma-sub',text:'按语音、词汇、语法、语篇四大知识点域闯关，每节点 5 题轻微测（不限时），答对 ≥ 80% 即点亮'})),
-      el('a',{class:'ma-btn ma-btn-ghost ma-btn-sm',href:eaGradeHref('/v1/english-sprints'),text:'去听说读写专项 ›'})),
+        el('p',{class:'ma-sub',text:'按语音、词汇、语法、语篇四大知识点域闯关，每节点 5 题轻微测（不限时），答对 ≥ 80% 即点亮'}))),
     el('div',{class:'ma-sum-meta'},
       el('span',{},'已点亮 ',el('b',{text:s.litNodes+'/'+s.totalNodes}),'（'+pct+'%）'),
       el('span',{},'精通 ',el('b',{text:String(s.masteredNodes)})),
