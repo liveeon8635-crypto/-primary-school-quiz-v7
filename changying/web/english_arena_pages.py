@@ -322,31 +322,45 @@ function eaAudioBox(q,opts){
   function doPlay(){
     if(maxPlays>0&&played>=maxPlays)return;
     eaStopAudio();
-    played+=1;
-    playState[q.id]=played;
     updateMeta(true);
-    var au=new Audio(q.audioUrl);
-    EA_AUDIO_OBJ=au;
-    try{au.playbackRate=rate}catch(_e){}
-    au.onended=function(){EA_AUDIO_OBJ=null;updateMeta(false);if(opts.onEnded)opts.onEnded()};
-    au.onerror=function(){
-      EA_AUDIO_OBJ=null;
-      if(window.speechSynthesis&&q.speakTarget){
-        try{
-          var ut=new SpeechSynthesisUtterance(q.speakTarget);
-          ut.lang='en-US';ut.rate=rate;
-          ut.onend=function(){updateMeta(false);if(opts.onEnded)opts.onEnded()};
-          window.speechSynthesis.speak(ut);
-          return;
-        }catch(_e2){}
-      }
-      updateMeta(false);
-      meta.textContent='音频加载失败，请重试';
-    };
-    var p=au.play();
-    if(p&&typeof p.catch==='function'){
-      p.catch(function(){updateMeta(false);meta.textContent='请再次点击播放录音'});
+    var started=false,au;
+    function markStarted(){
+      if(started)return;
+      started=true;played+=1;playState[q.id]=played;
+      updateMeta(true);
     }
+    function failed(text){updateMeta(false);meta.textContent=text}
+    try{
+      au=new Audio(q.audioUrl);
+      EA_AUDIO_OBJ=au;
+      try{au.playbackRate=rate}catch(_e){}
+      au.onplaying=function(){if(EA_AUDIO_OBJ===au)markStarted()};
+      au.onended=function(){EA_AUDIO_OBJ=null;updateMeta(false);if(opts.onEnded)opts.onEnded()};
+      au.onerror=function(){
+        if(EA_AUDIO_OBJ!==au)return;
+        EA_AUDIO_OBJ=null;
+        if(window.speechSynthesis&&q.speakTarget){
+          try{
+            var ut=new SpeechSynthesisUtterance(q.speakTarget);
+            ut.lang='en-US';ut.rate=rate;
+            ut.onstart=markStarted;
+            ut.onend=function(){updateMeta(false);if(opts.onEnded)opts.onEnded()};
+            ut.onerror=function(){failed('音频加载失败，请重试')};
+            window.speechSynthesis.speak(ut);
+            return;
+          }catch(_e2){}
+        }
+        failed('音频加载失败，请重试');
+      };
+      var p=au.play();
+      if(p&&typeof p.catch==='function'){
+        p.catch(function(){
+          if(EA_AUDIO_OBJ!==au)return;
+          EA_AUDIO_OBJ=null;
+          failed('请再次点击播放录音');
+        });
+      }
+    }catch(_e3){EA_AUDIO_OBJ=null;failed('音频加载失败，请重试')}
   }
   btn.onclick=doPlay;
   box.appendChild(btn);

@@ -182,6 +182,8 @@ STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 第4环节�
 STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 语文课先选择并保存阅读课或作文课型；没有课型的旧课显示待选择，不会被系统猜测。课型和导入成功不代表素材关系或学生可见权限已验收。"
 STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 数学继续七环节；阅读课和作文课使用各自六环节。新课堂冻结创建时的流程配置，已经创建的课堂不会随课型选择变化。语文素材分组与学生端逐步开放仍在开发，不能把教师大屏内容视为学生接口已通过权限验收。"
 STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 创建和开始语文课堂均检查六环节缺项及逐页审核；普通教案默认本地导入，外发需要独立授权。完整课件冻结版本仍待施工，请勿在授课中修改备课课件。"
+STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 若教师控制页已点配音而大屏没出声，看大屏提示并在大屏音频条手动点播放。"
+STEP_RELATIONSHIPS["student_exam_paper"]["communication_tip"] += " 英语听力和语文听写的限播次数在声音真正开始播放时才扣；未出声就失败，可在同一题重试。"
 
 STEP_RELATIONSHIPS["teacher_weekend_writing_review"] = {"who": "教师", "creates": "作文课六环节的审核素材与开课资格", "visible_to": "教师；确认且审核通过后才会冻结进新课堂", "other_role_sees": "学生和家长只会看到教师在课堂逐项开放的内容", "communication_tip": "导入作文整包后按素材归属检查内容。可批量确认已分类的待审核项，也可批量忽略未分类项；两种操作都需教师明确确认并记入修订历史。忽略项仍可在素材列表恢复。最后仍须单独点审核通过；缺少六环节内容、范文未达要求或配图未绑定范文段落时不能开课。", "next": "作文课开课检查"}
 STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 作文整包预览后导入，直接进入素材审核；下次从课次行点“继续作文备课”返回；可对已分类素材批量确认、对未分类项批量忽略，操作会记录修订历史且不代替最终审核通过。"
