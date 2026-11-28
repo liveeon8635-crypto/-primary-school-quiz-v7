@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.english_arena_pages import ENGLISH_EXTRA_CSS
 from changying.web.math_arena_pages import ARENA_CSS
 from changying.web.v1_nezha_icons import AVATAR_PNG_B64
@@ -48,7 +49,7 @@ CHINESE_EXTRA_CSS = """<style>
 .ca-block-chip:active{transform:translateY(1px);box-shadow:0 1px 0 #e6c699}
 </style>"""
 
-COMMON_CHINESE_JS = r"""
+COMMON_CHINESE_JS = CY_SEMESTER_JS + r"""
 var CA_AUDIO_OBJ=null;
 function caGetActiveGrade(){
   var m=/[?&]grade=([123456])/.exec(location.search||'')||/[?&]grade=([1-6])/.exec(location.search||'');
@@ -69,17 +70,17 @@ function caSetActiveGrade(g){
     window.__CY_ARENA_GRADE__=n;
   }
   if(window.history&&window.history.replaceState){
-    var url=location.pathname+'?grade='+encodeURIComponent(g)+(location.hash||'');
+    var url=location.pathname+'?grade='+encodeURIComponent(g)+cySemAmp()+(location.hash||'');
     try{window.history.replaceState(null,'',url)}catch(_e){}
   }
 }
 function caGradeQuery(){
   var g=caGetActiveGrade();
-  return g?('?grade='+encodeURIComponent(g)):'';
+  return g?('?grade='+encodeURIComponent(g)+cySemAmp()):cySemQuery(false);
 }
 function caGradeHref(path){
   var g=caGetActiveGrade();
-  return g?(path+'?grade='+encodeURIComponent(g)):path;
+  return g?(path+'?grade='+encodeURIComponent(g)+cySemAmp()):(path+cySemQuery(false));
 }
 function caRenderGradeBar(data,onSwitch){
   if(!data)return null;
@@ -109,8 +110,11 @@ function caRenderGradeBar(data,onSwitch){
   });
   var prof=data.ageProfile||{};
   var badgeTxt=prof.tierLabel||prof.tierShortLabel||(curG+'年级适配模式');
+  var semBar=data.availableSemesters?cyRenderSemBar(data,function(){
+    if(onSwitch)onSwitch(curG);
+  }):null;
   return el('div',{class:'ma-grade-bar'},
-    pills,
+    pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
 function caPlayAudio(audioUrl,fallbackText,rate){
@@ -614,8 +618,7 @@ function cmRenderMap(){
       el('div',{},
         el('div',{class:'ma-eyebrow',text:'小学'+gLabel+' · 通用语文知识地图'}),
         el('h2',{class:'ma-h1',text:d.title||('语文知识地图（'+gLabel+'）')}),
-        el('p',{class:'ma-sub',text:'按字词语音、句子修辞、古诗文积累、阅读方法四大知识点域闯关，不限时轻微测，答对 ≥ 80% 即点亮'})),
-      el('a',{class:'ma-btn ma-btn-ghost ma-btn-sm',href:caGradeHref('/v1/chinese-sprints'),text:'去四大板块专项 ›'})),
+        el('p',{class:'ma-sub',text:'按字词语音、句子修辞、古诗文积累、阅读方法四大知识点域闯关，不限时轻微测，答对 ≥ 80% 即点亮'}))),
     el('div',{class:'ma-sum-meta'},
       el('span',{},'已点亮 ',el('b',{text:s.litNodes+'/'+s.totalNodes}),'（'+pct+'%）'),
       el('span',{},'精通 ',el('b',{text:String(s.masteredNodes)})),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.cube_figures_js import CUBES_JS
 from changying.web.v1_nezha_icons import AVATAR_PNG_B64
 from changying.web.weekend_pages import _page
@@ -212,9 +213,22 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 .ca-block-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .ca-block-chip{padding:8px 13px;border-radius:11px;border:1.5px solid #e6c594;background:#fff;color:var(--ma-ink);font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 2px 0 #ead8cb}
 .ca-block-chip:hover{border-color:var(--ma-brand);background:var(--ma-brand-soft);color:var(--ma-brand-dark)}
+
+/* 触控、溢出与吸底条统一修复（三科共用） */
+.ma-link-btn,.ma-seg a,.ea-subj a,.ma-pts{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+@media(pointer:coarse){.ma-link-btn,.ma-seg a,.ea-subj a,.ma-pts{min-height:44px}.ma-keypad.compact .ma-key{min-height:42px}}
+.ma-domains>*,.ma-domain{min-width:0}
+.ma-node{box-sizing:border-box;min-width:0;max-width:100%}
+.ma-node-left{flex:1 1 auto;min-width:0}
+.ma-node-name{min-width:0}
+@media(max-width:720px){.ma-domains{grid-template-columns:minmax(0,1fr)}}
+.ma-key{white-space:nowrap}
+.ma-sem-pills{margin-top:6px}
+.ma-detail{padding-right:86px!important}
+@media(max-width:480px){.ma-detail{padding:42px 12px 11px!important}.ma-detail-info{padding-right:0}}
 </style>"""
 
-COMMON_ARENA_JS = r"""
+COMMON_ARENA_JS = CY_SEMESTER_JS + r"""
 function maRenderRoleOverview(role){
   root.textContent='';
   var isTeacher=(role==='teacher'||role==='admin');
@@ -288,7 +302,7 @@ function maSetActiveGrade(g){
   if([1,2,3,4,5,6].indexOf(n)<0)return;
   window.__CY_ARENA_GRADE__=n;
   if(window.history&&window.history.replaceState){
-    try{window.history.replaceState(null,'',location.pathname+'?grade='+encodeURIComponent(n)+(location.hash||''))}catch(_e){}
+    try{window.history.replaceState(null,'',location.pathname+'?grade='+encodeURIComponent(n)+cySemAmp()+(location.hash||''))}catch(_e){}
   }
 }
 function maInitGrade(){
@@ -299,7 +313,7 @@ function maInitGrade(){
 }
 function maGradeQuery(g){
   var gr=g||window.__CY_ARENA_GRADE__||0;
-  return gr?('?grade='+encodeURIComponent(gr)):'';
+  return gr?('?grade='+encodeURIComponent(gr)+cySemAmp()):cySemQuery(false);
 }
 function maInferGrade(key,fallback){
   var s=String(key||'').toUpperCase();
@@ -356,8 +370,11 @@ function maRenderGradeBar(data,onSwitch){
     pills.appendChild(btn);
   });
   var badgeTxt=prof.tierLabel||prof.tierShortLabel||(curG+'年级适配模式');
+  var semBar=(data&&data.availableSemesters)?cyRenderSemBar(data,function(){
+    if(typeof onSwitch==='function')onSwitch(Number(curG));
+  }):null;
   return el('div',{class:'ma-grade-bar'},
-    pills,
+    pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
 function maSpeakStem(text,ageProf){
@@ -398,6 +415,7 @@ function maBuildMathKeypad(inp,ageProf,onSync){
   var keys=mode==='full'
     ?['1','2','3','4','5','6','7','8','9','0','.','/','⌫','清空']
     :['.','/','00','⌫','清空'];
+  if(mode==='full'){try{inp.setAttribute('inputmode','none')}catch(_e){}}
   var pad=el('div',{class:'ma-keypad'+(mode==='compact'?' compact':'')});
   keys.forEach(function(k){
     var isFn=(k==='⌫'||k==='清空');
@@ -526,8 +544,7 @@ function mRenderHeader(){
       s.repairNodes?el('button',{type:'button',class:'ma-btn ma-btn-primary ma-btn-sm',text:'去修补（'+s.repairNodes+'）',onclick:function(){
         var rep=MSM.nodes.filter(function(x){return x.light.needsRepair})[0];
         if(rep){mFocusNode(rep.key)}
-      }}):null,
-      el('a',{class:'ma-btn ma-btn-ghost ma-btn-sm',href:'/v1/math-sprints'+maGradeQuery(curGrade),text:'去应试专项 ›'})));
+      }}):null));
   var meta=el('div',{class:'ma-sum-meta'},
     el('span',{},'已点亮 ',el('b',{text:s.litNodes+'/'+s.totalNodes+'（'+pct+'%）'})),
     el('span',{},'精通 ',el('b',{text:String(s.masteredNodes)})),
@@ -740,7 +757,7 @@ function mLoad(reqGrade){
   MTOP=el('div');MSUM=el('div');MMSG=el('div',{class:'ma-notice',role:'status'});
   MQUIZ=el('div',{style:'display:none'});MDETAIL=el('div',{class:'ma-detail-dock'});MGRID=el('div',{class:'ma-domains'});
   root.appendChild(el('div',{class:'ma-wrap'},MTOP,MSUM,MMSG,MQUIZ,MGRID,MDETAIL));
-  var url='/student/math-star-map'+(g?('?grade='+encodeURIComponent(g)):'');
+  var url='/student/math-star-map'+(g?('?grade='+encodeURIComponent(g)+cySemAmp()):cySemQuery(false));
   Promise.all([api(url),maFetchTasks('数学')]).then(function(res){
     MSM=res[0];MTASKS=res[1]||[];
     if(MSM&&MSM.grade){MGRADE=MSM.grade;window.__CY_ARENA_GRADE__=MSM.grade}
@@ -778,7 +795,7 @@ function spLoadList(reqGrade){
   root.textContent='';
   SPTOP=el('div');SPMSG=el('div',{class:'ma-notice',role:'status'});SPBOX=el('div',{class:'ma-wrap'});
   root.appendChild(el('div',{class:'ma-wrap'},SPTOP,SPMSG,SPBOX));
-  var url='/student/math-sprints'+(g?('?grade='+encodeURIComponent(g)):'');
+  var url='/student/math-sprints'+(g?('?grade='+encodeURIComponent(g)+cySemAmp()):cySemQuery(false));
   Promise.all([api(url),maFetchTasks('数学')]).then(function(res){
     var d=res[0],tasks=res[1]||[];
     SPDATA=d;

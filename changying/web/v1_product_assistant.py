@@ -1649,13 +1649,14 @@ if(cyFeedbackWorkspace){
         synced = _post_feedback_import(proof_token, int(audit_row.id))
         return {"ok": True, "received": True, "freemanSynced": synced}
 
-    def _reconcile_feedback_handoff(db, feedback_id: int) -> bool:
-        row = db.scalar(
-            select(implementation.AuditLog).where(
-                implementation.AuditLog.id == feedback_id,
-                implementation.AuditLog.action.in_(("product.feedback", "product_feedback")),
-            )
+    def _reconcile_feedback_handoff(db, feedback_id: int, school_id: int | None = None) -> bool:
+        stmt = select(implementation.AuditLog).where(
+            implementation.AuditLog.id == feedback_id,
+            implementation.AuditLog.action.in_(("product.feedback", "product_feedback")),
         )
+        if school_id is not None:
+            stmt = stmt.where(implementation.AuditLog.school_id == school_id)
+        row = db.scalar(stmt)
         if not row:
             return False
         try:
@@ -1682,7 +1683,19 @@ if(cyFeedbackWorkspace){
     ):
         if str(getattr(user, "role", "") or "") not in ("admin", "school_admin"):
             raise HTTPException(403, "仅管理员可执行反馈补偿同步")
-        synced = _reconcile_feedback_handoff(db, feedback_id)
+        user_school_id = getattr(user, "school_id", None)
+        if user_school_id is None:
+            raise HTTPException(403, "仅管理员可执行反馈补偿同步")
+        row = db.scalar(
+            select(implementation.AuditLog).where(
+                implementation.AuditLog.id == feedback_id,
+                implementation.AuditLog.school_id == int(user_school_id),
+                implementation.AuditLog.action.in_(("product.feedback", "product_feedback")),
+            )
+        )
+        if not row:
+            raise HTTPException(404, "反馈记录不存在")
+        synced = _reconcile_feedback_handoff(db, feedback_id, school_id=int(user_school_id))
         if not synced:
             raise HTTPException(409, "反馈补偿同步未成功")
         return {"ok": True, "feedbackId": feedback_id, "freemanSynced": True}

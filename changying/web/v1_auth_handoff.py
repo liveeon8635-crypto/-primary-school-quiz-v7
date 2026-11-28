@@ -115,13 +115,22 @@ def install_v1_auth_handoff_routes(implementation: ModuleType) -> None:
             return response
 
         security = implementation.security_for(db, user)
+        session_role_fn = getattr(implementation, "session_role", None)
+        individual_fn = getattr(implementation, "is_individual_school", None)
+        resolved_role = session_role_fn(db, user) if callable(session_role_fn) else user.role
+        school_individual = (
+            bool(individual_fn(db, user.school_id))
+            if callable(individual_fn)
+            else bool(getattr(user, "school_individual", False))
+        )
         payload = {
             "token": token,
             "valid": True,
             "userID": user.id,
             "name": user.name,
-            "role": user.role,
+            "role": resolved_role,
             "grade": user.grade,
+            "schoolIndividual": school_individual,
             "mustChangePassword": bool(security.must_change_password),
             "subscription": implementation.subscription_payload(db, user.school_id),
         }

@@ -472,7 +472,11 @@ def install_weekend_written(implementation: Any) -> APIRouter:
         if a is None:
             raise HTTPException(404, "没有找到照片")
         row = db.execute(select(sessions).where(sessions.c.id == a.session_id)).first()
-        if row is None or not ((u.role == "teacher" and row.teacher_id == u.id) or (u.role == "student" and a.student_id == u.id)):
+        acting_fn = getattr(implementation, "acting_role", None)
+        is_teacher = (acting_fn(u, "teacher") == "teacher") if callable(acting_fn) else (u.role == "teacher")
+        owner_fn = getattr(implementation, "personal_owner_id", None)
+        owner_id = owner_fn(db, u) if callable(owner_fn) else u.id
+        if row is None or not ((is_teacher and row.teacher_id in (u.id, owner_id)) or (u.role == "student" and a.student_id == u.id)):
             raise HTTPException(404, "没有找到照片")
         if a.photo is None:
             raise HTTPException(404, "没有找到照片")

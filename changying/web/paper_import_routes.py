@@ -144,7 +144,9 @@ def install_paper_import_routes(implementation: Any) -> None:
             raise HTTPException(400, "请填写教材（如：人教版）：布置作业时按教材和单元从题库取题，教材为空会取不到")
         if not str(b.unit or "").strip():
             raise HTTPException(400, "请填写单元：导入的题目按单元归入教材题库，否则之后很难找到")
-        if b.create_paper and u.role != "teacher":
+        acting_fn = getattr(implementation, "acting_role", None)
+        is_teacher = (acting_fn(u, "teacher") == "teacher") if callable(acting_fn) else (u.role == "teacher")
+        if b.create_paper and not is_teacher:
             raise HTTPException(403, "只有教师可以保存试卷或布置作业；管理员可保存到题库")
         if not b.create_paper and b.class_id is not None:
             raise HTTPException(400, "只保存到题库时不能同时布置作业")
@@ -155,9 +157,11 @@ def install_paper_import_routes(implementation: Any) -> None:
             raise HTTPException(400, f"每份试卷保存 1-{MAX_IMPORT_QUESTIONS} 道题")
         cls = None
         if b.class_id is not None:
+            owner_fn = getattr(implementation, "personal_owner_id", None)
+            owner_id = owner_fn(db, u) if callable(owner_fn) else u.id
             cls = db.scalar(select(implementation.SchoolClass).where(
                 implementation.SchoolClass.id == b.class_id, implementation.SchoolClass.school_id == u.school_id,
-                implementation.SchoolClass.teacher_id == u.id))
+                implementation.SchoolClass.teacher_id == owner_id))
             if not cls:
                 raise HTTPException(404, "班级不存在或无权限")
         validated = []

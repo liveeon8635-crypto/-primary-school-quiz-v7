@@ -32,6 +32,8 @@ from sqlalchemy import Column, DateTime, Integer, String, Table, Text, UniqueCon
 
 from changying.services import arena_grade_profiles as agp
 from changying.services import arena_review_and_custom as arc
+from changying.services import arena_scope as ascope
+from changying.services import arena_semester as asem
 from changying.services import chinese_ai_grader as caig
 from changying.services import chinese_arena_points as capts
 from changying.services import chinese_builtin_map as cbm
@@ -257,12 +259,23 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
 
     # ---------------- 学生端：语文知识地图（4 知识点域） ----------------
     @router.get("/student/chinese-star-map")
-    def get_chinese_star_map(grade: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_chinese_star_map(
+        grade: int | None = None, semester: str | None = None,
+        u: Any = Depends(current_user), db: Any = Depends(get_db),
+    ):
         need(u, "student")
         ensure_tables(db)
         student_grade = agp.detect_user_grade(implementation, db, u)
         active_grade = agp.resolve_arena_grade(grade, student_grade, subject="语文")
         bp = cbm.get_map_blueprint(active_grade)
+        active_sem = asem.normalize_semester(semester)
+        all_nodes = asem.annotate_nodes(bp["nodes"])
+        all_domains = asem.annotate_groups(bp["domains"], "id", all_nodes)
+        bp = {
+            **bp,
+            "nodes": asem.filter_by_semester(all_nodes, active_sem),
+            "domains": asem.filter_by_semester(all_domains, active_sem),
+        }
         rows = db.execute(
             select(t_mastery).where(
                 t_mastery.c.school_id == u.school_id,
@@ -308,6 +321,7 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             "studentGrade": student_grade,
             "availableGrades": agp.build_available_grades(active_grade, student_grade, subject="语文"),
             "ageProfile": agp.get_age_interaction_profile(active_grade),
+            **asem.semester_meta(active_sem, all_nodes),
             "domains": bp["domains"],
             "nodes": nodes_out,
             "summary": {
@@ -507,7 +521,10 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
 
     # ---------------- 学生端：语文应试专项（4 大板块 + 混合计时） ----------------
     @router.get("/student/chinese-sprints")
-    def get_chinese_sprints(grade: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_chinese_sprints(
+        grade: int | None = None, semester: str | None = None,
+        u: Any = Depends(current_user), db: Any = Depends(get_db),
+    ):
         need(u, "student")
         ensure_tables(db)
         student_grade = agp.detect_user_grade(implementation, db, u)
@@ -544,6 +561,10 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
                 "bestTier": best_tier,
                 "lastScoreRate": int(hist[0].score_rate or 0) if hist else None,
             })
+        active_sem = asem.normalize_semester(semester)
+        sprints_out = asem.annotate_sequence(sprints_out)
+        all_sprints = sprints_out
+        sprints_out = asem.filter_by_semester(sprints_out, active_sem)
 
         return {
             "subject": "语文",
@@ -551,6 +572,7 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             "studentGrade": student_grade,
             "availableGrades": agp.build_available_grades(active_grade, student_grade, subject="语文"),
             "ageProfile": agp.get_age_interaction_profile(active_grade),
+            **asem.semester_meta(active_sem, all_sprints),
             "tiers": ces.TIERS,
             "sprints": sprints_out,
             "points": capts.student_arena_points_summary(implementation, db, u),
@@ -782,11 +804,8 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
     def teacher_chinese_overview(u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher", "admin")
         ensure_tables(db)
-        User = implementation.User
-        students = db.scalars(
-            select(User).where(User.school_id == u.school_id, User.role == "student").order_by(User.id)
-        ).all()
-        items = [_summarize_student_arena(db, stu) for stu in students[:100]]
+        students = ascope.teacher_visible_students(implementation, db, u, limit=100)
+        items = [_summarize_student_arena(db, stu) for stu in students]
         return {
             "role": u.role,
             "subject": "语文",

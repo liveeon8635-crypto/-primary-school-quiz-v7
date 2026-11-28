@@ -146,6 +146,9 @@ html.cy-v1-login-pending #cy-v1-unified-bottom{visibility:hidden}
     if(head&&head.parentNode===pg)pg.insertBefore(band,head.nextSibling);else pg.insertBefore(band,pg.firstChild);
    }).catch(function(){}).then(function(){busy=false});
   }
+  function refreshBand(){var old=document.getElementById(BAND);if(old)old.remove();ensure()}
+  window.addEventListener('focus',refreshBand);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshBand()});
   onPageTick(ensure);
  })();
  // 晚托作业助手的 AI 辅助记录：学生“我的学情”、家长“孩子学情”顶部显示被 AI 辅助过的知识点（只读，没打开功能时不显示）。
@@ -377,6 +380,9 @@ html.cy-v1-login-pending #cy-v1-unified-bottom{visibility:hidden}
    }
    fetchSummaryIfNeeded(pg,band,page,childId);
   }
+  function invalidate(){cacheAt=0;lastRenderKey='';ensure()}
+  window.addEventListener('focus',invalidate);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)invalidate()});
   onPageTick(ensure);
  })();
  // 知识点讲解：学生“我的错题”页顶部放一个入口（只是链接，不发起任何请求）；搜索和讲解都在 /v1/knowledge。

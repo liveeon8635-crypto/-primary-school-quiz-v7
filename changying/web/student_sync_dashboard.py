@@ -29,7 +29,7 @@ async function syncLearning(){
    '<h2>当前没有正在上的周末课</h2><p>老师开始本班课堂后，这里会自动显示入口。其他班级的课堂不会加入。</p>';
   const refresh=document.createElement('button');refresh.className='btn secondary';refresh.textContent='刷新课堂状态';refresh.onclick=refreshCurrent;panel.appendChild(refresh);
  }
- function refreshCurrent(){return api('/student/weekend/current').then(paintCurrent).catch(()=>paintCurrent({loadError:true}))}
+ function refreshCurrent(){return Promise.all([api('/student/weekend/current').then(paintCurrent).catch(()=>paintCurrent({loadError:true})),api('/student/classroom-quick-checks').catch(()=>null),api('/student/classroom-invitations').catch(()=>null)]).then(function(res){var qcs=res[1],invs=res[2];if(Array.isArray(qcs)||Array.isArray(invs)){var oc=(qcs||[]).filter(function(x){return x.status==='open'}),oi=(invs||[]).filter(function(x){return ['invited','accepted','presenting'].includes(x.status)});if(oc.length!==checks.length||oi.length!==invites.length){syncLearning()}}})}
  paintCurrent(current);
  // 知识地图：功能开启且老师发布了本年级的地图时才显示入口。
  api('/student/knowledge-map').then(m=>{const box=document.getElementById('student-knowledge-map');if(!box||!m||!m.title||!Array.isArray(m.nodes))return;const d=m.diagnosis||{};
@@ -62,6 +62,7 @@ async function practice(){
   '<div class="card" id="practice-hub-loading"><p class="muted">正在加载数学、英语与语文练习进度…</p></div>';
  let curSubj=(window.__CY_PRACTICE_SUBJ__==='english'||window.__CY_PRACTICE_SUBJ__==='chinese')?window.__CY_PRACTICE_SUBJ__:'math';
  let curGrade=[1,2,3,4,5,6].includes(Number(window.__CY_ARENA_GRADE__))?Number(window.__CY_ARENA_GRADE__):0;
+ let curSem='';try{const sv=localStorage.getItem('cy_arena_semester');if(sv==='上册'||sv==='下册')curSem=sv}catch(_e){}
  let stuGrade=0,ageProfile=null;
  let assignedTasks=[],parentCheers=[];
  let ms={totalNodes:24,litNodes:0,masteredNodes:0,repairNodes:0},es={totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0},cs={totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0};
@@ -72,8 +73,9 @@ async function practice(){
 
  async function loadGradeData(targetGrade){
   const hasG=[1,2,3,4,5,6].includes(Number(targetGrade));
-  const gq=hasG?('?grade='+Number(targetGrade)):'';
-  const egq=hasG?('?grade='+(targetGrade&&targetGrade<3?3:Number(targetGrade))):'';
+  const sq=curSem?('&semester='+encodeURIComponent(curSem)):'';
+  const gq=hasG?('?grade='+Number(targetGrade)+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
+  const egq=hasG?('?grade='+(targetGrade&&targetGrade<3?3:Number(targetGrade))+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
   const [sm,sp,em,ep,cm,cp,tk]=await Promise.all([
    api("/student/math-star-map"+gq).catch(()=>null),
    api("/student/math-sprints"+gq).catch(()=>null),
@@ -106,8 +108,9 @@ async function practice(){
 
  function renderPracticeHub(){
   window.__CY_PRACTICE_SUBJ__=curSubj;
-  const gParam='?grade='+(curGrade||5);
-  const engParam='?grade='+((curGrade&&curGrade<3)?3:(curGrade||5));
+  const semAmp=curSem?('&semester='+encodeURIComponent(curSem)):'';
+  const gParam='?grade='+(curGrade||5)+semAmp;
+  const engParam='?grade='+((curGrade&&curGrade<3)?3:(curGrade||5))+semAmp;
   const baseGradeLabel={1:'一年级',2:'二年级',3:'三年级',4:'四年级',5:'五年级',6:'六年级'}[curGrade]||'五年级';
   const isEngEarly=(curSubj==='english'&&curGrade<3);
   const gradeLabel=isEngEarly?'三年级（超前启蒙）':baseGradeLabel;

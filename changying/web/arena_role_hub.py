@@ -67,7 +67,7 @@ function arenaRoleHub(role,subject,sess){
 
   /* ================= 教师端 4 Tab 控制台 ================= */
   if(isTeacher){
-    var curClassId=0,curGrade=0,curTab='heat',diagData=null,taskData=null,customData=null;
+    var curClassId=0,curGrade=0,curSem='',curTab='heat',diagData=null,taskData=null,customData=null;
     var curDueDate=defaultDueDate();
     var heatStatusFilter='all',heatModuleFilter='all';
     var stuSearchText='';
@@ -211,6 +211,13 @@ function arenaRoleHub(role,subject,sess){
         gradeSeg,
         tierPill);
 
+      var semSeg=el('div',{class:'ea-subj',style:'white-space:nowrap'});
+      [['','全学年'],['上册','上册'],['下册','下册']].forEach(function(sm){
+        var sa=el('a',{href:'#',class:curSem===sm[0]?'on':'',style:'white-space:nowrap',text:sm[1]});
+        sa.onclick=function(e){e.preventDefault();if(curSem===sm[0])return;curSem=sm[0];loadAll()};
+        semSeg.appendChild(sa);
+      });
+      gradeBox.appendChild(semSeg);
       var dueInput=el('input',{type:'date',class:'ma-input',value:curDueDate,style:'width:auto;max-width:155px;padding:6px 9px;font-size:13px'});
       dueInput.value=curDueDate;
       dueInput.onchange=function(){curDueDate=dueInput.value||defaultDueDate()};
@@ -671,7 +678,7 @@ function arenaRoleHub(role,subject,sess){
     }
     function loadDiag(quiet){
       if(subject==='英语'&&(curGrade===1||curGrade===2))curGrade=3;
-      var url='/teacher/arena/diagnostics?subject='+encodeURIComponent(subject)+'&class_id='+curClassId+(curGrade>0?'&grade='+curGrade:'');
+      var url='/teacher/arena/diagnostics?subject='+encodeURIComponent(subject)+'&class_id='+curClassId+(curGrade>0?'&grade='+curGrade:'')+(curSem?'&semester='+encodeURIComponent(curSem):'');
       return api(url).then(function(d){
         diagData=d;
         renderCtrl();
