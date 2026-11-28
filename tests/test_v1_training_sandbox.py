@@ -432,7 +432,7 @@ def test_training_covers_the_homework_assistant_for_teachers_and_students():
 
 TOUR_STEPS = {
     "teacher": ["teacher_weekend_plan", "teacher_weekend_class", "teacher_weekend_report", "teacher_knowledge_map",
-                "teacher_knowledge_class", "teacher_exam_prep", "teacher_kp_cards"],
+                "teacher_textbook_map", "teacher_knowledge_class", "teacher_exam_prep", "teacher_exam_goal", "teacher_kp_cards"],
     "student": ["student_weekend", "student_knowledge_map", "student_exam_paper"],
     "parent": ["parent_weekend_brief", "parent_exam_report"],
 }
@@ -464,7 +464,7 @@ TOUR_ROUTES = r'''
 with TestClient(app) as client:
     from changying.web.v1_training_sandbox import ROLE_FLOW
     pages = {s["page"] for role in ROLE_FLOW for s in ROLE_FLOW[role] if s["id"] in TOURS}
-    assert len(pages) == 7 and "/v1/math-star-map" in pages and "/v1/math-sprints" in pages
+    assert len(pages) == 9 and {"/v1/math-star-map", "/v1/math-sprints", "/v1/knowledge-map", "/v1/exam-prep"} <= pages
     bad = {p: client.get(p).status_code for p in sorted(pages)}
     assert all(code == 200 for code in bad.values()), bad
     html = client.get("/v1/training").text
