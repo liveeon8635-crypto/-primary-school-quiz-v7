@@ -133,11 +133,20 @@ function caPlayAudio(audioUrl,fallbackText,rate){
   }
   if(window.speechSynthesis&&fallbackText){
     try{
-      var u=new SpeechSynthesisUtterance(String(fallbackText));
+      var spoken=String(fallbackText).replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ').replace(/\s+/g,' ');
+      var u=new SpeechSynthesisUtterance(spoken);
       u.lang='zh-CN';
       u.rate=rate||0.9;
+      try{
+        var voices=window.speechSynthesis.getVoices?window.speechSynthesis.getVoices():[];
+        for(var i=0;i<voices.length;i++){
+          if(!/^zh[-_]CN/i.test(voices[i].lang||''))continue;
+          if(!u.voice)u.voice=voices[i];
+          if(/natural|晓晓|xiaoxiao/i.test(voices[i].name||'')){u.voice=voices[i];break}
+        }
+      }catch(_e2){}
       window.speechSynthesis.speak(u);
-    }catch(_e2){}
+    }catch(_e3){}
   }
 }
 function caStopAudio(){
