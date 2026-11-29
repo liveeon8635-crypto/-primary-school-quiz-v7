@@ -87,11 +87,11 @@ DOM=r'''
 const assert=require('assert');
 class E{constructor(tag,attrs){this.tag=tag;this.attrs=attrs||{};this.children=[];this.value=String(this.attrs.value||'');this.disabled=false;this.handlers={}}
  appendChild(e){this.children.push(e);if(this.tag==='select'&&!this.value)this.value=String(e.attrs.value||'');return e}
- addEventListener(k,f){this.handlers[k]=f}set textContent(v){this._text=v;this.children=[]}get textContent(){return this._text||this.attrs.text||''}}
+ addEventListener(k,f){this.handlers[k]=f}setAttribute(k,v){this.attrs[k]=v}querySelector(){return null}set textContent(v){this._text=v;this.children=[]}get textContent(){return this._text||this.attrs.text||''}}
 function el(tag,attrs,...children){const e=new E(tag,attrs);children.forEach(c=>e.appendChild(c));return e}
 function all(e,tag){return e.children.flatMap(c=>c instanceof E?[(c.tag===tag?c:null),...all(c,tag)].filter(Boolean):[])}
 async function flush(){for(let i=0;i<40;i++)await Promise.resolve()}
-var SID=1,TOKEN='t',document={hidden:false},window={addEventListener(){}},location={search:'',href:'https://test/v1/weekend-practice'},history={replaceState(){}},timers=[],setInterval=f=>timers.push(f),confirm=()=>true,alert=m=>{throw Error(m)};
+var SID=1,TOKEN='t',document={hidden:false,documentElement:{hasAttribute(){return false}}},window={addEventListener(){}},location={search:'',href:'https://test/v1/weekend-practice'},history={replaceState(){}},timers=[],setInterval=f=>timers.push(f),confirm=()=>true,alert=m=>{throw Error(m)};
 '''
 
 
