@@ -381,15 +381,34 @@ function maSpeakStem(text,ageProf){
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
   try{window.speechSynthesis.cancel()}catch(_e){}
   var units={'cm³':'立方厘米','dm³':'立方分米','m³':'立方米','cm²':'平方厘米','dm²':'平方分米','m²':'平方米',
-    '℃':'摄氏度','km':'千米','kg':'千克','cm':'厘米','dm':'分米','mm':'毫米','m':'米'};
+    '℃':'摄氏度','km':'千米','kg':'千克','ml':'毫升','cm':'厘米','dm':'分米','mm':'毫米','l':'升','g':'克','t':'吨','m':'米'};
   var clean=String(text||'')
     .replace(/^解决问题：\s*/,'')
     .replace(/（([^（）]*?)只填数字）/g,function(_match,note){return ' '+note+'答案填写数字。'})
-    .replace(/(\d+(?:\.\d+)?)(\s*)(cm³|dm³|m³|cm²|dm²|m²|℃|km|kg|cm|dm|mm|m)(?![a-zA-Z])/gi,
+    .replace(/(\d+|[□○△])\s*……\s*(?=[（(□○△\d])/g,'$1 余 ')
+    .replace(/……/g,'，')
+    .replace(/(\d+)\s*\/\s*(\d+)/g,function(_match,numerator,denominator){return denominator+'分之'+numerator})
+    .replace(/\b([a-z])\s*\/\s*([a-z])\b/gi,'$1 除以 $2')
+    .replace(/(\d+(?:\.\d+)?)\s*%/g,'百分之$1')
+    .replace(/(?:（\s*）|\(\s*\))\s*%/g,'百分之几')
+    .replace(/%/g,'百分号')
+    .replace(/(?:（\s*）|\(\s*\))\s*°/g,'多少度')
+    .replace(/(\d+(?:\.\d+)?)(\s*)(cm³|dm³|m³|cm²|dm²|m²|℃|km|kg|mL|cm|dm|mm|L|g|t|m)(?![a-zA-Z])/gi,
       function(match,num,space,unit){
         if(unit.toLowerCase()==='m'&&!space)return match; // 3m may be an algebraic term, not a length.
         return num+' '+units[unit.toLowerCase()];
       })
+    .replace(/∠\s*([A-Za-z0-9]+)/g,' 角$1 ')
+    .replace(/->|→/g,' 然后 ')
+    .replace(/≈/g,' 约等于 ')
+    .replace(/π/g,' 圆周率 ')
+    .replace(/℃/g,' 摄氏度 ')
+    .replace(/°/g,' 度 ')
+    .replace(/□/g,' 方框 ')
+    .replace(/○/g,' 圆圈 ')
+    .replace(/△/g,' 三角形 ')
+    .replace(/\+/g,' 加 ')
+    .replace(/(\d|[a-z])\s*-\s*(?=\d|[a-z])/gi,'$1 减 ')
     .replace(/×/g,' 乘 ')
     .replace(/÷/g,' 除以 ')
     .replace(/=/g,' 等于 ')
