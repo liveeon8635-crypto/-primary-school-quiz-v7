@@ -365,10 +365,10 @@
       "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef"
     ],
     "/v1/math-sprints": [
-      "60fea935058cbdeface6717bad156a7e2999c38757d84565613452db73545e3f"
+      "4a78a3dc71b685904bd8ce25902fd87d9fddc68da8e39900a04279d0ca22ff42"
     ],
     "/v1/math-star-map": [
-      "828a0a6fce9237f51f370adbf53e687dddadffec7e03ab3c5f46e7debd96443f"
+      "5466a71e1f15089f1b5b97384376970a1ee695570e0a61c8b4a5a43e9ff499cc"
     ],
     "/v1/my-knowledge-map": [
       "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd"
@@ -614,6 +614,11 @@
       "sourceBytes": 9071,
       "compiledBytes": 8417
     },
+    "4a78a3dc71b685904bd8ce25902fd87d9fddc68da8e39900a04279d0ca22ff42": {
+      "unchanged": true,
+      "sourceBytes": 98286,
+      "compiledBytes": 98286
+    },
     "4ce4d79f0d2ccccc69c7b953542db4a0e1640e6e7ea4ea2a7dfac7d7dde9c4fb": {
       "unchanged": false,
       "sourceBytes": 15458,
@@ -639,6 +644,11 @@
       "sourceBytes": 4847,
       "compiledBytes": 4847
     },
+    "5466a71e1f15089f1b5b97384376970a1ee695570e0a61c8b4a5a43e9ff499cc": {
+      "unchanged": true,
+      "sourceBytes": 101477,
+      "compiledBytes": 101477
+    },
     "55e9b299ce36ad29bd99799b5fee37cfc4b38d9c359b3b4949b306fed1ad459b": {
       "unchanged": true,
       "sourceBytes": 167527,
@@ -648,11 +658,6 @@
       "unchanged": true,
       "sourceBytes": 71889,
       "compiledBytes": 71889
-    },
-    "60fea935058cbdeface6717bad156a7e2999c38757d84565613452db73545e3f": {
-      "unchanged": true,
-      "sourceBytes": 97195,
-      "compiledBytes": 97195
     },
     "62cf3fcd9595f06010a397daf3729ecab3c69beab9d737c58ec63f3ff305686a": {
       "unchanged": false,
@@ -688,11 +693,6 @@
       "unchanged": false,
       "sourceBytes": 4910,
       "compiledBytes": 4691
-    },
-    "828a0a6fce9237f51f370adbf53e687dddadffec7e03ab3c5f46e7debd96443f": {
-      "unchanged": true,
-      "sourceBytes": 100386,
-      "compiledBytes": 100386
     },
     "8a9730dec00a7b7aa4fd977604ba8a7cba1e21252cd201248c3b07efb81b842c": {
       "unchanged": false,
