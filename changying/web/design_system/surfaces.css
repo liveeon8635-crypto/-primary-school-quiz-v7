@@ -9,6 +9,86 @@ html[data-cy-ui] {
   --cy-radius: 12px;
 }
 
+/* Student choice practice only: fixed hit area, moving face. */
+[data-cy-ui] #app[data-practice-feedback] button[data-practice-button] {
+  position: relative;
+  min-width: 44px;
+  min-height: 46px;
+  padding: 0 0 2px;
+  border: 0;
+  border-radius: var(--cy-radius);
+  background: #bca99b;
+  color: var(--cy-ink);
+  box-shadow: none;
+  /* Override the later mythology layer's important whole-button press. */
+  transform: none !important;
+  transition: none !important;
+  will-change: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-cy-ui] #app[data-practice-feedback] button[data-practice-button="primary"] {
+  padding-bottom: 4px;
+  background: var(--cy-brand-dark);
+  color: #fff;
+}
+[data-cy-ui] #app[data-practice-feedback] [data-practice-front] {
+  display: block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--cy-border);
+  border-radius: inherit;
+  background: #fff;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+  transform: translateY(0);
+  transition: transform 140ms var(--cy-spring, ease-out);
+}
+[data-cy-ui] #app[data-practice-feedback] [data-practice-button="primary"] [data-practice-front] {
+  background: var(--cy-brand);
+  border-color: var(--cy-brand);
+}
+[data-cy-ui] #app[data-practice-feedback] .on [data-practice-front] {
+  background: #faeae7;
+  border-color: var(--cy-brand);
+  box-shadow: inset 0 0 0 1px var(--cy-brand);
+  color: var(--cy-brand);
+}
+[data-cy-ui] #app[data-practice-feedback] button[data-practice-button]:focus,
+[data-cy-ui] #app[data-practice-feedback] [data-practice-sound-toggle]:focus {
+  outline: 2px solid var(--cy-focus);
+  outline-offset: 3px;
+}
+[data-cy-ui] #app[data-practice-feedback] [data-practice-pressed]:not(:disabled) [data-practice-front] {
+  transform: translateY(1px);
+  transition-duration: 60ms;
+}
+[data-cy-ui] #app[data-practice-feedback] [data-practice-button="primary"][data-practice-pressed]:not(:disabled) [data-practice-front] {
+  transform: translateY(3px);
+}
+[data-cy-ui] #app[data-practice-feedback] [data-practice-button]:disabled [data-practice-front] {
+  transform: none;
+  transition: none;
+}
+[data-cy-ui] [data-practice-sound-controls] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+[data-cy-ui] [data-practice-sound-controls] > * {
+  margin: 4px 12px 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cy-ui] #app[data-practice-feedback] button[data-practice-button] [data-practice-front] {
+    transform: none !important;
+    transition: none;
+  }
+  [data-cy-ui] #app[data-practice-feedback] [data-practice-pressed]:not(:disabled) [data-practice-front] {
+    border-color: var(--cy-focus);
+  }
+}
+
 [data-cy-ui] a:focus:not(:focus-visible),
 [data-cy-ui] button:focus:not(:focus-visible),
 [data-cy-ui] summary:focus:not(:focus-visible) {

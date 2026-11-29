@@ -63,7 +63,7 @@ def test_invitation_layout_and_late_old_response_do_not_replace_current_class():
 const assert=require('assert');
 function el(tag,attrs,...children){return {tag,attrs:attrs||{},children,appendChild(n){this.children.push(n);return n},insertBefore(n,b){let i=this.children.indexOf(b);this.children.splice(i<0?0:i,0,n)},set textContent(t){this.text=t;this.children=[]},get textContent(){return this.text||this.attrs.text||''},get firstChild(){return this.children[0]}}}
 function all(n){return [n,...n.children.flatMap(all)]}
-var root=el('div'),document={hidden:false},interval,session=1,requests=[];
+var root=el('div'),document={hidden:false,documentElement:{hasAttribute(){return false}}},interval,session=1,requests=[];
 function setInterval(f){interval=f;return 1}function boot_student(f){f()}function writtenStudent(){}function writtenPhoto(){}
 function api(path){
  if(path==='/student/weekend/current')return Promise.resolve({active:true,sessionId:session,title:'当前课'+session,stage:4,practice:true,questions:[]});

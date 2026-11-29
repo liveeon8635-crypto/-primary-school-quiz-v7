@@ -8,6 +8,7 @@ from changying.web.mythology_companions import inject_mythology_ui
 from changying.web.classroom_window_handoff import OPEN_WINDOW_JS, PAGE_AUTH_JS
 from changying.web.homework_assistant_pages import PAGE_CSS
 from changying.web.weekend_written_pages import WRITTEN_JS
+from changying.web.weekend_practice_feedback import PRACTICE_FEEDBACK_JS
 from changying.web.weekend_backup_pages import BACKUP_JS
 from changying.web.weekend_report_pages import MARK_JS, PARENT_JS, REPORT_JS
 from changying.web.weekend_courseware_pages import COURSEWARE_JS, COURSEWARE_PLAN_JS
@@ -764,7 +765,7 @@ function board(){
 boot(board);
 """
 
-PRACTICE_JS = r"""
+PRACTICE_JS = PRACTICE_FEEDBACK_JS + r"""
 var LETTERS='ABCDEFGH',wait=null;
 function optText(i,o){return LETTERS[i]+'. '+String(o).replace(/^\s*[A-Da-d]\s*[．.、:：)）]\s*/,'')}   // imported options may carry their own letter
 function invitationCard(q,sid,onResponded){
@@ -818,13 +819,14 @@ function practiceMapEntry(holder){
 }
 function practice(){
   root.textContent='';
+  var feedback=practiceFeedback(root);
   var box=el('div'),mapEntry=el('div'),lastPracticeSignature='',selectedAnswers={},currentSession=null,currentStage=null,loadNo=0,explainNo=0;root.appendChild(mapEntry);root.appendChild(box);practiceMapEntry(mapEntry);
   function load(){
     var request=++loadNo;api('/student/weekend/current').then(function(d){if(request!==loadNo)return;var sid=d.active?d.sessionId:null;if(sid!==currentSession){ebox.textContent='';fbox.textContent='';explainNo++}currentSession=sid;currentStage=d.stage;if(currentStage!==4&&currentStage!==5)fbox.textContent='';paint(d);explain();if(!fbox.firstChild)followup()}).catch(function(e){if(request!==loadNo)return;currentSession=null;explainNo++;ebox.textContent='';fbox.textContent='';lastPracticeSignature='';box.textContent='';box.appendChild(el('div',{class:'card'},el('div',{class:'notice error',text:e.message})))});
   }
   function paint(d){
     var signature=JSON.stringify(d);if(signature===lastPracticeSignature)return;lastPracticeSignature=signature;
-    box.textContent='';
+    feedback.reset();box.textContent='';
     if(!d.active||!d.practice){
       var info=el('div',{class:'card'},el('h2',{text:d.title||'课堂练习'}));
       if(d.active&&d.stage&&d.stageName)info.appendChild(el('div',{class:'tag ok',style:'display:inline-block;margin-bottom:6px',text:'第 '+d.stage+' 环节：'+d.stageName}));
@@ -885,12 +887,13 @@ function practice(){
       if(typeof renderQuestionFigure==='function')renderQuestionFigure(card,q.figure,false);
       var selectionKey=d.sessionId+':'+q.id,chosen=selectedAnswers[selectionKey]==null?(q.answered?q.selected:-1):selectedAnswers[selectionKey],opts=el('div');
       q.options.forEach(function(o,i){
-        var b=el('button',{style:'display:block;width:100%;text-align:left;margin:6px 0',text:optText(i,o)});
+        var b=feedback.button({style:'display:block;width:100%;text-align:left;margin:6px 0',text:optText(i,o),'aria-pressed':'false'});
         if(locked){
           if(i===q.selected)b.className='on';
           b.disabled=true;
-        }else b.addEventListener('click',function(){chosen=i;selectedAnswers[selectionKey]=i;Array.prototype.forEach.call(opts.children,function(x,j){x.className=j===i?'on':''})});
+        }else b.addEventListener('click',function(){chosen=i;selectedAnswers[selectionKey]=i;Array.prototype.forEach.call(opts.children,function(x,j){x.className=j===i?'on':'';x.setAttribute('aria-pressed',String(j===i))})});
         if(!locked&&chosen===i)b.className='on';
+        b.setAttribute('aria-pressed',String(b.className==='on'));
         opts.appendChild(b);
       });
       card.appendChild(opts);
@@ -898,14 +901,14 @@ function practice(){
         out.appendChild(el('div',{class:'notice',text:q.answered?(q.answersPublished?'已提交，请看大屏核对答案并听老师讲评。':'已提交，请等待老师统一在大屏公布答案。'):'老师已公布答案，停止提交；请看大屏听讲评。'}));
       }
       if(!locked){
-        var hintBtn=el('button',{text:q.hintUsed>=3?'提示已用完':'要提示（已用 '+q.hintUsed+'/3）',disabled:q.hintUsed>=3,onclick:function(){
+        var hintBtn=feedback.button({text:q.hintUsed>=3?'提示已用完':'要提示（已用 '+q.hintUsed+'/3）',disabled:q.hintUsed>=3,onclick:function(){
           hintBtn.disabled=true;
           api('/student/weekend/hint',{json:{sessionId:d.sessionId,questionId:q.id}}).then(function(h){
             hintsOut.appendChild(el('div',{class:'notice warn',text:'提示'+h.level+'（'+h.name+'）：'+h.text}));
-            q.hintUsed=h.level;hintBtn.textContent=h.last?'提示已用完':'要提示（已用 '+h.level+'/3）';hintBtn.disabled=!!h.last;
+            q.hintUsed=h.level;feedback.label(hintBtn,h.last?'提示已用完':'要提示（已用 '+h.level+'/3）');hintBtn.disabled=!!h.last;
           }).catch(function(e){hintsOut.appendChild(el('div',{class:'notice error',text:e.message}));hintBtn.disabled=false});
         }});
-        var submit=el('button',{class:'primary',text:q.answered?'修改并提交（已用'+q.attempts+'/3次）':'提交答案',onclick:function(){
+        var submit=feedback.button({class:'primary',text:q.answered?'修改并提交（已用'+q.attempts+'/3次）':'提交答案',onclick:function(){
           if(chosen<0){alert('先选一个答案');return}
           submit.disabled=true;
           api('/student/weekend/answer',{json:{sessionId:d.sessionId,questionId:q.id,selected:chosen,attempt:q.attempts||0}}).then(function(saved){if(!saved.submitted)throw Error('未收到保存回执，请刷新核对');return load()}).catch(function(e){alert(e.message);submit.disabled=false});
