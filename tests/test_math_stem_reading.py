@@ -1,0 +1,79 @@
+"""Student Math Star Map reads questions aloud without changing their displayed text."""
+import json
+import shutil
+import subprocess
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import app
+from changying.web.math_arena_pages import STAR_MAP_JS
+
+
+def test_student_math_star_map_route_includes_read_button_and_speech():
+    with TestClient(app) as client:
+        response = client.get("/v1/math-star-map", headers={"User-Agent": "Math-reading-test-Chrome"})
+    assert response.status_code == 200
+    assert "function maSpeakStem(" in response.text
+    assert "function maBuildStemRow(" in response.text
+    assert "maSpeakStem(readText,ageProf)" in response.text
+    with TestClient(app) as client:
+        old_ipad = client.get("/v1/math-star-map", headers={
+            "User-Agent": "Mozilla/5.0 (iPad; CPU OS 12_5_8 like Mac OS X) AppleWebKit/605.1.15 Version/12.1.2 Mobile/15E148 Safari/604.1",
+        })
+    assert old_ipad.status_code == 200
+    assert old_ipad.headers.get("x-changying-safari12") == "compiled-v1"
+    assert "function maSpeakStem(" in old_ipad.text
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_read_button_speaks_clear_mandarin_while_keeping_the_question():
+    # Execute the real button and speech functions from the page; a browser supplies the voice list.
+    harness = r"""
+const assert = require('assert');
+const source = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const start = source.indexOf('function maSpeakStem(');
+const end = source.indexOf('function maBuildMathKeypad(');
+assert(start >= 0 && end > start);
+const speech = {last: null, canceled: 0,
+  cancel() { this.canceled++; }, speak(u) { this.last = u; },
+  getVoices() { return this.voices; }};
+const voices = [{name: 'Other Chinese', lang: 'zh-TW'},
+  {name: 'Mandarin Standard', lang: 'zh-CN'},
+  {name: 'Mandarin Natural', lang: 'zh-CN'}];
+speech.voices = voices;
+const window = {speechSynthesis: speech,
+  SpeechSynthesisUtterance: function(text) { this.text = text; }};
+function el(tag, attrs, ...children) { return {tag, attrs: attrs || {}, children}; }
+const readRow = new Function('window', 'el', source.slice(start, end) + ';return maBuildStemRow;')(window, el);
+const text = '解决问题：一辆货车载重 6 吨，已经装了 5600 千克货物，最多还能装多少千克货物？（只填数字）';
+const row = readRow({text}, {tier: 'g3_guided', stemReadAloud: true, speechRate: .88});
+assert.equal(row.children[0].attrs.text, text, 'screen question remains unchanged');
+row.children[1].attrs.onclick();
+assert.equal(speech.last.text, '一辆货车载重 6 吨，已经装了 5600 千克货物，最多还能装多少千克货物？ 答案填写数字。');
+assert.equal(speech.last.voice, voices[2], 'prefer a natural Mandarin voice when available');
+assert.equal(speech.last.lang, 'zh-CN');
+assert.equal(speech.last.rate, .88, 'respect the grade speech rate');
+const extra = readRow({text: '计算：买 0.6 m² 布需要多少元？（保留一位小数，只填数字）', options: ['1 cm²', '2 cm²']},
+  {stemReadAloud: true, optionReadAloud: true, speechRate: .85});
+extra.children[1].attrs.onclick();
+assert(speech.last.text.includes('0.6 平方米'));
+assert(speech.last.text.includes('保留一位小数，答案填写数字'));
+assert(speech.last.text.includes('1 平方厘米'));
+assert(speech.last.text.includes('2 平方厘米'));
+const algebra = readRow({text: '计算：3m + 5 m =（ ）'}, {stemReadAloud: true});
+algebra.children[1].attrs.onclick();
+assert(speech.last.text.includes('3m + 5 米'), 'keep algebra variables distinct from metric units');
+speech.voices = [];
+row.children[1].attrs.onclick();
+assert.equal(speech.last.voice, undefined, 'no available voice falls back to browser Mandarin');
+assert.equal(speech.last.lang, 'zh-CN');
+assert.equal(speech.canceled, 4);
+console.log('OK');
+"""
+    result = subprocess.run(
+        ["node", "-e", harness], input=json.dumps(STAR_MAP_JS, ensure_ascii=False),
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert "OK" in result.stdout

@@ -380,7 +380,16 @@ function maRenderGradeBar(data,onSwitch){
 function maSpeakStem(text,ageProf){
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
   try{window.speechSynthesis.cancel()}catch(_e){}
+  var units={'cm³':'立方厘米','dm³':'立方分米','m³':'立方米','cm²':'平方厘米','dm²':'平方分米','m²':'平方米',
+    '℃':'摄氏度','km':'千米','kg':'千克','cm':'厘米','dm':'分米','mm':'毫米','m':'米'};
   var clean=String(text||'')
+    .replace(/^解决问题：\s*/,'')
+    .replace(/（([^（）]*?)只填数字）/g,function(_match,note){return ' '+note+'答案填写数字。'})
+    .replace(/(\d+(?:\.\d+)?)(\s*)(cm³|dm³|m³|cm²|dm²|m²|℃|km|kg|cm|dm|mm|m)(?![a-zA-Z])/gi,
+      function(match,num,space,unit){
+        if(unit.toLowerCase()==='m'&&!space)return match; // 3m may be an algebraic term, not a length.
+        return num+' '+units[unit.toLowerCase()];
+      })
     .replace(/×/g,' 乘 ')
     .replace(/÷/g,' 除以 ')
     .replace(/=/g,' 等于 ')
@@ -388,9 +397,19 @@ function maSpeakStem(text,ageProf){
     .replace(/\s+/g,' ');
   var u=new window.SpeechSynthesisUtterance(clean);
   u.lang='zh-CN';
+  try{
+    var voices=window.speechSynthesis.getVoices?window.speechSynthesis.getVoices():[];
+    var mandarin=null;
+    for(var i=0;i<voices.length;i++){
+      if(!/^zh[-_]CN/i.test(voices[i].lang||''))continue;
+      if(!mandarin)mandarin=voices[i];
+      if(/natural|晓晓|xiaoxiao/i.test(voices[i].name||'')){mandarin=voices[i];break}
+    }
+    if(mandarin)u.voice=mandarin;
+  }catch(_e2){}
   var fallbackRate=(ageProf&&ageProf.tier==='g12_playful')?0.85:0.9;
   u.rate=(ageProf&&ageProf.speechRate)?Number(ageProf.speechRate):fallbackRate;
-  try{window.speechSynthesis.speak(u)}catch(_e2){}
+  try{window.speechSynthesis.speak(u)}catch(_e3){}
 }
 function maBuildStemRow(q,ageProf){
   var p=el('p',{class:'ma-q-text',text:q.text});
