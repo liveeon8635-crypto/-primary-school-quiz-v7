@@ -72,6 +72,7 @@ ENGLISH_EXTRA_CSS = """<style>
 
 COMMON_ENGLISH_JS = CY_SEMESTER_JS + r"""
 var EA_AUDIO_OBJ=null;
+var EA_STEM_SPEECH_ID=0,EA_STEM_UTTERANCES=[];
 var EA_LOW_GRADE_BRIDGED=false;
 function eaGetActiveGrade(){
   var m=/[?&]grade=([123456])/.exec(location.search||'');
@@ -152,15 +153,45 @@ function eaRenderGradeBar(data,onSwitch){
 }
 function eaSpeakStem(text,rate){
   if(!window.speechSynthesis||!text)return;
-  try{
-    window.speechSynthesis.cancel();
-    var u=new SpeechSynthesisUtterance(String(text));
-    u.lang='zh-CN';
-    u.rate=rate||0.9;
-    window.speechSynthesis.speak(u);
-  }catch(_e){}
+  var synth=window.speechSynthesis, id=++EA_STEM_SPEECH_ID;
+  EA_STEM_UTTERANCES=[];
+  try{synth.cancel()}catch(_e){}
+  var spoken=String(text)
+    .replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ')
+    .replace(/空白处\s*[.!?]/g,'空白处。')
+    .replace(/\s+/g,' ');
+  var tokens=spoken.match(/[㐀-鿿]+|[A-Za-z]+(?:['’-][A-Za-z]+)*|[^A-Za-z㐀-鿿]+/g)||[];
+  var parts=[],words='',lang='',i;
+  for(i=0;i<tokens.length;i++){
+    var nextLang=/[㐀-鿿]/.test(tokens[i])?'zh-CN':/[A-Za-z]/.test(tokens[i])?'en-US':lang;
+    if(lang&&nextLang!==lang&&words.trim()){parts.push({text:words.trim(),lang:lang});words=''}
+    if(nextLang)lang=nextLang;
+    words+=tokens[i];
+  }
+  if(words.trim())parts.push({text:words.trim(),lang:lang||'en-US'});
+  var voices=[];
+  try{voices=synth.getVoices?synth.getVoices():[]}catch(_e2){}
+  function speakNext(){
+    if(id!==EA_STEM_SPEECH_ID||!parts.length)return;
+    var part=parts.shift();
+    try{
+      var u=new SpeechSynthesisUtterance(part.text);
+      u.lang=part.lang;
+      u.rate=rate||0.9;
+      for(var j=0;j<voices.length;j++){
+        if((voices[j].lang||'').replace('_','-').toLowerCase()!==part.lang.toLowerCase())continue;
+        if(!u.voice)u.voice=voices[j];
+        if(/natural|晓晓|xiaoxiao/i.test(voices[j].name||'')){u.voice=voices[j];break}
+      }
+      u.onend=speakNext;
+      EA_STEM_UTTERANCES.push(u);
+      synth.speak(u);
+    }catch(_e3){}
+  }
+  speakNext();
 }
 function eaStopAudio(){
+  EA_STEM_SPEECH_ID++;EA_STEM_UTTERANCES=[];
   if(EA_AUDIO_OBJ){try{EA_AUDIO_OBJ.pause();EA_AUDIO_OBJ.currentTime=0}catch(_e){}EA_AUDIO_OBJ=null}
   if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e2){}}
 }
