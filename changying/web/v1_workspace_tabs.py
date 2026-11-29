@@ -82,7 +82,7 @@ main:not(.cy-ws-view-all)>#cy-ws-all{display:none}
         const wk=document.createElement('a');wk.className='cy-ws-row';wk.href='/v1/weekend';
         wk.innerHTML='<b>周末课</b><i>›</i><small>备课、上课、下课结算都从这里开始：按步骤告诉你下一次课准备到哪一步</small>';
         paperRow.after(wk);
-        const curRole=(()=>{try{const raw=sessionStorage.getItem('v717User')||localStorage.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');return raw?String((JSON.parse(raw)||{}).role||''):''}catch{return ''}})();
+        const curRole=(()=>{try{const rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,raw=f.getItem('v717User')||s.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');return raw?String((JSON.parse(raw)||{}).role||''):''}catch{return ''}})();
         const ma=document.createElement('a');ma.className='cy-ws-row';ma.href='/v1/math-star-map';ma.setAttribute('data-math-arena-entry','1');
         ma.innerHTML=curRole==='student'
           ?'<b>数学知识地图与应试专项</b><i>›</i><small>点亮 24 个数学核心考点，挑战多题型限时专项赢全站积分</small>'

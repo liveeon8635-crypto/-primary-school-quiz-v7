@@ -1882,6 +1882,7 @@ _ASSISTANT_SNIPPET = r'''
   const getIdentityButton=()=>document.getElementById('identityButton');
   const getIdentityChip=()=>document.getElementById('cy-v1-unified-identity')||document.getElementById('identityChip')||document.getElementById('identity');
   const chat=document.getElementById('cy-pa-chat'),input=document.getElementById('cy-pa-input'),send=document.getElementById('cy-pa-send');
+  if(!fab||!panel||!chat||!input||!send||!document.documentElement)return;
   const REMEMBER_KEY='v717Remember';
   const authRemember=()=>localStorage.getItem(REMEMBER_KEY)==='1';
   const authStore=()=>authRemember()?localStorage:sessionStorage;
@@ -2337,10 +2338,13 @@ _ASSISTANT_SNIPPET = r'''
   const openPanel=()=>{if(!identityReady())return;panel.hidden=false;fab.hidden=true;fab.setAttribute('aria-label','收起产品助手');updateContext();applyRoleCopy();renderGuideGrid()};
   fab.onclick=()=>panel.hidden?openPanel():closePanel();
   document.getElementById('cy-pa-collapse').onclick=closePanel;
-  const PA_OFF_KEY='cyPaHidden',restoreBtn=document.getElementById('cy-pa-restore'),hideBtn=document.getElementById('cy-pa-hide');
-  const syncRestore=()=>{if(restoreBtn)restoreBtn.hidden=!(document.documentElement.classList.contains('cy-pa-off')&&identityReady())};
-  const setPaOff=on=>{document.documentElement.classList.toggle('cy-pa-off',on);try{if(on)localStorage.setItem(PA_OFF_KEY,'1');else localStorage.removeItem(PA_OFF_KEY)}catch(_e){}if(on)panel.hidden=true;syncRestore();if(!on&&identityReady())fab.hidden=!panel.hidden};
-  try{if(localStorage.getItem(PA_OFF_KEY)==='1')document.documentElement.classList.add('cy-pa-off')}catch(_e){}
+  const readUserId=()=>{try{const rem=authRemember(),f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,raw=f.getItem('v717User')||s.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');if(raw){const u=JSON.parse(raw);if(u&&(u.id||u.userID))return String(u.id||u.userID)}if(typeof state!=='undefined'&&state?.user?.id)return String(state.user.id);if(window.__CY_ARENA_USER__?.userID)return String(window.__CY_ARENA_USER__.userID)}catch(_e){}return ''};
+  let PA_OFF_KEY='cyPaHidden',lastPaKey='';
+  const refreshPaKey=()=>{const uid=readUserId();PA_OFF_KEY=uid?('cyPaHidden:'+uid):'cyPaHidden';if(PA_OFF_KEY!==lastPaKey){lastPaKey=PA_OFF_KEY;let hidden=false;try{hidden=localStorage.getItem(PA_OFF_KEY)==='1'}catch(_e){}document.documentElement.classList.toggle('cy-pa-off',hidden)}};
+  const restoreBtn=document.getElementById('cy-pa-restore'),hideBtn=document.getElementById('cy-pa-hide');
+  const syncRestore=()=>{refreshPaKey();if(restoreBtn)restoreBtn.hidden=!(document.documentElement.classList.contains('cy-pa-off')&&identityReady())};
+  const setPaOff=on=>{refreshPaKey();document.documentElement.classList.toggle('cy-pa-off',on);try{if(on)localStorage.setItem(PA_OFF_KEY,'1');else localStorage.removeItem(PA_OFF_KEY)}catch(_e){}if(on)panel.hidden=true;syncRestore();if(!on&&identityReady())fab.hidden=!panel.hidden};
+  refreshPaKey();
   if(hideBtn)hideBtn.onclick=()=>setPaOff(true);if(restoreBtn)restoreBtn.onclick=()=>setPaOff(false);
   document.querySelectorAll('[data-pa-category]').forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll('[data-pa-category]').forEach(x=>x.classList.toggle('active',x===btn));
@@ -2485,12 +2489,12 @@ _ASSISTANT_SNIPPET = r'''
   // The page header and bottom tab bar sit above the panel, so a title bar dragged under them could never be
   // grabbed again: whenever the title bar is not the element actually on top, the panel snaps back to its default.
   (function(){
-    const head=panel.querySelector('.cy-pa-head'),POS_KEY='cyPaPanelPos';
+    const head=panel.querySelector('.cy-pa-head'),posKey=()=>{const uid=readUserId();return uid?('cyPaPanelPos:'+uid):'cyPaPanelPos'};
     if(!head)return;
     head.style.cursor='move';head.style.touchAction='none';head.title='拖动标题栏可以移动助手；双击还原位置';
     const clamp=(l,t,w)=>({l:Math.max(0,Math.min(l,window.innerWidth-w)),t:Math.max(0,Math.min(t,window.innerHeight-140))});
     const place=(l,t,w)=>{const c=clamp(l,t,w);panel.style.left=c.l+'px';panel.style.top=c.t+'px';panel.style.right='auto';panel.style.bottom='auto';panel.style.width=w+'px';return c};
-    const reset=()=>{['left','top','right','bottom','width'].forEach(k=>panel.style.removeProperty(k));try{sessionStorage.removeItem(POS_KEY)}catch(_e){}};
+    const reset=()=>{['left','top','right','bottom','width'].forEach(k=>panel.style.removeProperty(k));try{sessionStorage.removeItem(posKey())}catch(_e){}};
     const grabbable=()=>{
       const r=head.getBoundingClientRect();if(r.width<1||r.height<1)return false;
       return [r.left+24,r.left+r.width/2].some(x=>{
@@ -2499,7 +2503,7 @@ _ASSISTANT_SNIPPET = r'''
       });
     };
     const ensureReachable=()=>{if(panel.hidden||!panel.style.left)return;if(!grabbable())reset()};
-    const restore=()=>{try{const v=JSON.parse(sessionStorage.getItem(POS_KEY)||'null');if(v&&v.w>0)place(v.l,v.t,v.w)}catch(_e){}};
+    const restore=()=>{try{const v=JSON.parse(sessionStorage.getItem(posKey())||'null');if(v&&v.w>0)place(v.l,v.t,v.w)}catch(_e){}};
     restore();
     new MutationObserver(()=>{if(!panel.hidden)requestAnimationFrame(ensureReachable)}).observe(panel,{attributes:true,attributeFilter:['hidden']});
     window.addEventListener('resize',()=>{if(panel.style.left){const r=panel.getBoundingClientRect();place(r.left,r.top,r.width);requestAnimationFrame(ensureReachable)}});
@@ -2514,7 +2518,7 @@ _ASSISTANT_SNIPPET = r'''
       if(!drag)return;drag=null;
       if(!grabbable()){reset();return}
       const r=panel.getBoundingClientRect();
-      try{sessionStorage.setItem(POS_KEY,JSON.stringify({l:r.left,t:r.top,w:r.width}))}catch(_e){}
+      try{sessionStorage.setItem(posKey(),JSON.stringify({l:r.left,t:r.top,w:r.width}))}catch(_e){}
     };
     head.addEventListener('pointerup',stop);head.addEventListener('pointercancel',stop);
     if(!window.PointerEvent){
@@ -2535,7 +2539,9 @@ _ASSISTANT_SNIPPET = r'''
 def patch_v1_product_assistant(html: str) -> str:
     feedback_ui_revision = 'data-feedback-ui-revision="3"'
     if V1_PRODUCT_ASSISTANT_MARKER in html and feedback_ui_revision in html and 'data-feedback-notification-revision="3"' in html:
-        return html
+        from changying.web.mythology_companions import inject_mythology_ui
+
+        return inject_mythology_ui(html, include_assistant=False)
     if V1_PRODUCT_ASSISTANT_MARKER in html:
         # An older assistant injection must not suppress a newer feedback UI.
         # Strip the old injected block so the current snippet becomes the sole
@@ -2550,7 +2556,7 @@ def patch_v1_product_assistant(html: str) -> str:
     if "</body>" not in html:
         raise RuntimeError("V1 product assistant: closing body marker not found")
     feedback_center = Path(__file__).with_name("feedback_center.js").read_text(encoding="utf-8")
-    return html.replace(
+    patched = html.replace(
         "</body>",
         _ASSISTANT_SNIPPET.replace("__NEZHA_AVATAR__", AVATAR_PNG_B64)
         + "\n<script id=\"changying-feedback-center-script\">"
@@ -2559,6 +2565,9 @@ def patch_v1_product_assistant(html: str) -> str:
         + f"\n<!-- {V1_PRODUCT_ASSISTANT_MARKER} -->\n</body>",
         1,
     )
+    from changying.web.mythology_companions import inject_mythology_ui
+
+    return inject_mythology_ui(patched, include_assistant=False)
 
 
 def install_v1_product_assistant_patch() -> None:

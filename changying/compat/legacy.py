@@ -58,6 +58,7 @@ from changying.web.classic_ui import install_classic_ui_patch
 from changying.web.design_system import apply_surface
 from changying.web.guardian_consent_views import install_guardian_consent_views
 from changying.web.health_revision import install_health_revision_route
+from changying.web.mythology_companions import inject_mythology_ui, install_mythology_companions
 from changying.web.product_shell import (
     PRODUCT_SHELL_MARKER,
     install_product_shell,
@@ -208,7 +209,12 @@ def install_product_visibility_routes(app: FastAPI) -> None:
             **NO_CACHE_HEADERS,
             "X-Changying-Product-UI": PRODUCT_SHELL_MARKER,
         }
-        return HTMLResponse(apply_surface(teacher_workbench_html(), "product"), headers=headers)
+        html = inject_mythology_ui(
+            apply_surface(teacher_workbench_html(), "product"),
+            companion="nezha",
+            include_standalone_assistant=True,
+        )
+        return HTMLResponse(html, headers=headers)
 
     @app.get("/workbench", include_in_schema=False)
     @app.get("/new", include_in_schema=False)
@@ -607,6 +613,7 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_v1_training_workbench_route(implementation.app)
     install_v1_product_assistant_patch()
     install_v1_product_assistant_routes(implementation)
+    install_mythology_companions(implementation.app)
     install_v1_workspace_tabs_patch()
     install_v1_cube_figures()
     install_v1_learning_evidence_profile(implementation)

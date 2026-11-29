@@ -6,6 +6,7 @@ student 作业 page (v1_classic_unified_top)."""
 from __future__ import annotations
 
 from changying.web.design_system import apply_surface
+from changying.web.mythology_companions import inject_mythology_ui
 
 from changying.web.classroom_window_handoff import PAGE_AUTH_JS
 from changying.web.homework_circle_support_pages import CIRCLE_SUPPORT_JS
@@ -349,7 +350,14 @@ function start(){
     TOKEN=t;
     if(!TOKEN){frame('请先登录','请回到首页登录后，再点“晚托作业助手”。');root.appendChild(el('a',{class:'btn',href:'/v1',text:'去登录'}));return}
     return api('/session').then(function(s){
-      ME=s;return api('/homework/config').catch(function(){return {visionEnabled:false}});
+      ME=s;
+      var chip=document.getElementById('identityChip');
+      if(chip&&s){
+        var rMap={teacher:'教师',student:'学生',parent:'家长',admin:'管理员'};
+        chip.textContent=(s.name?s.name+' · ':'')+(rMap[s.role]||s.role||'当前账号');
+        chip.hidden=false;
+      }
+      return api('/homework/config').catch(function(){return {visionEnabled:false}});
     }).then(function(c){
       CONFIG=c||CONFIG;
       if(ME.role==='teacher')teacherView();
@@ -370,7 +378,7 @@ PAGE_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>晚托作业助手</title>
 <style>__CSS__</style></head>
-<body><header><h1>晚托作业助手</h1><a href="/v1">返回首页</a></header>
+<body><header><h1>晚托作业助手</h1><span style="display:inline-flex;align-items:center"><span id="identityChip" class="cy-identity-pill" hidden style="margin-right:10px"></span><a href="/v1">返回首页</a></span></header>
 <main id="app"><div class="card muted">加载中…</div></main>
 <script>__JS__</script></body></html>
 """
@@ -894,7 +902,8 @@ def homework_page_html() -> str:
     js = PAGE_JS.replace("__PAGE_AUTH__", PAGE_AUTH_JS)
     for key, value in SLOTS.items():
         js = js.replace(key, value)
-    return apply_surface(PAGE_HTML.replace("__CSS__", PAGE_CSS).replace("__JS__", js), "homework")
+    surfaced = apply_surface(PAGE_HTML.replace("__CSS__", PAGE_CSS).replace("__JS__", js), "homework")
+    return inject_mythology_ui(surfaced, companion="jingwei", include_standalone_assistant=True)
 
 
 __all__ = ["homework_page_html"]

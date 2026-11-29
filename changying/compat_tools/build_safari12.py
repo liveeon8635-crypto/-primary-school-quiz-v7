@@ -15,7 +15,7 @@ def collect_variant():
     # Startup feature flags must be set before app import in this fresh process.
     from app import app
     from changying.web.safari12 import SCRIPTS, script_key, normalize_script
-    paths = {'/v1/homework','/join','/v1/classroom-board/1','/v1/classroom-join-code/1','/','/classic?legacy=1','/classic?legacy=1&unified=1&page=syncLearning','/classic?legacy=1&embedded=1'}
+    paths = {'/v1/homework','/join','/v1/classroom-board/1','/v1/classroom-join-code/1','/','/new','/workbench','/start','/parent-accounts','/teacher/ai-settings','/parent/ai-consent-confirm','/classic?legacy=1','/classic?legacy=1&unified=1&page=syncLearning','/classic?legacy=1&embedded=1'}
     def routes(router):
         for route in router.routes:
             nested = getattr(route, 'original_router', None)

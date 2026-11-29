@@ -547,7 +547,7 @@ PARENT_JS = REPORT_VIEW_JS + r"""
 var CHILD=+(new URLSearchParams(location.search).get('child')||0);
 function parentBoot(){
   obtainToken().then(function(t){TOKEN=t;if(!TOKEN){msg('请先登录后再打开');return}
-    return api('/session').then(function(s){if(s.role!=='parent'){msg('这个页面给家长使用');return}return api('/parent/children').then(paintChildren)})}).catch(function(e){msg(e.message||'打不开')});
+    return api('/session').then(function(s){if(typeof cySetHeaderIdentity==='function')cySetHeaderIdentity(s);if(s.role!=='parent'){msg('这个页面给家长使用');return}return api('/parent/children').then(paintChildren)})}).catch(function(e){msg(e.message||'打不开')});
 }
 function paintChildren(list){
   root.textContent='';

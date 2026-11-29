@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from changying.web.design_system import apply_surface
+from changying.web.mythology_companions import inject_mythology_ui
 
 from changying.web.classroom_window_handoff import OPEN_WINDOW_JS, PAGE_AUTH_JS
 from changying.web.homework_assistant_pages import PAGE_CSS
@@ -63,7 +64,7 @@ function api(path,opts){
   return attempt(0);
 }
 function chooseWeekendClass(save){
-  var overlay=el('div',{class:'card',role:'dialog','aria-label':'选择上课班级',style:'position:fixed;inset:10vh 10vw;z-index:10000;overflow:auto;background:white;box-shadow:0 0 0 100vmax #0008'}),out=el('div'),feedback=el('div',{role:'status'});
+  var overlay=el('div',{class:'card',role:'dialog','aria-label':'选择上课班级',style:'position:fixed;top:10vh;right:10vw;bottom:10vh;left:10vw;z-index:10000;overflow:auto;background:white;box-shadow:0 0 0 100vmax #0008'}),out=el('div'),feedback=el('div',{role:'status'});
   overlay.appendChild(el('h2',{text:'选择本次上课的班级'}));overlay.appendChild(el('p',{text:'只添加所选班级的学生，课堂练习、批改和积分都使用这份名单。'}));overlay.appendChild(out);overlay.appendChild(feedback);
   overlay.appendChild(el('button',{text:'取消',onclick:function(){overlay.remove()}}));document.body.appendChild(overlay);
   api('/teacher/weekend/classes').then(function(d){
@@ -92,9 +93,18 @@ function createWeekendClassroom(lessonId){
 }
 function fmt(sec){var neg=sec<0,s=Math.abs(sec),m=Math.floor(s/60),r=s%60;return (neg?'超时 ':'')+(m<10?'0':'')+m+':'+(r<10?'0':'')+r}
 function msg(text){root.textContent='';root.appendChild(el('div',{class:'card'},el('h2',{text:text})))}
+function cySetHeaderIdentity(s){
+  if(!s)return;
+  var chip=document.getElementById('identityChip');
+  if(!chip)return;
+  var rMap={teacher:'教师',student:'学生',parent:'家长',admin:'管理员'};
+  chip.textContent=(s.name?s.name+' · ':'')+(rMap[s.role]||s.role||'当前账号');
+  chip.hidden=false;
+}
 function boot(run){
   obtainToken().then(function(t){TOKEN=t;if(!TOKEN){msg('请先登录后再打开');return}
     return api('/session').then(function(s){
+      cySetHeaderIdentity(s);
       if(s.role!=='teacher'){
         if(location.pathname==='/v1/knowledge-map'){location.replace('/v1/math-star-map');return}
         root.textContent='';
@@ -967,17 +977,57 @@ textarea.s{min-height:64px}
 """
 
 
+_ARENA_TITLES = {
+    "数学知识地图": "nezha",
+    "语文知识地图": "maliang",
+    "英语知识地图": "jingwei",
+    "数学应试专项": "wukong",
+    "语文应试专项": "wukong",
+    "英语应试专项": "wukong",
+}
+
+
+_WEEKEND_TITLES = frozenset(
+    {
+        "课堂练习",
+        "周末课备课",
+        "周末课学情反馈",
+        "课后总结与家长反馈",
+        "周末课",
+        "作文课",
+    }
+)
+
+
 def _page(title: str, js: str, with_header: bool, back: tuple[str, str] = ("/v1", "返回首页")) -> str:
     html = PAGE_HTML.replace("__TITLE__", title).replace("__CSS__", PAGE_CSS + EXTRA_CSS)
+    is_arena = title in _ARENA_TITLES
     if with_header:
-        html = html.replace("<body>", f'<body><header><h1>{title}</h1><a href="{back[0]}">{back[1]}</a></header>', 1)
+        if is_arena:
+            html = html.replace("<body>", f'<body><header><h1>{title}</h1><a href="{back[0]}">{back[1]}</a></header>', 1)
+        else:
+            html = html.replace(
+                "<body>",
+                f'<body><header><h1>{title}</h1><span style="display:inline-flex;align-items:center">'
+                f'<span id="identityChip" class="cy-identity-pill" hidden style="margin-right:10px"></span>'
+                f'<a href="{back[0]}">{back[1]}</a></span></header>',
+                1,
+            )
     rendered = html.replace("__JS__", (COMMON_JS + js).replace("__PAGE_AUTH__", PAGE_AUTH_JS))
     if title in ("周末课备课", "周末课", "课堂大屏"):
         # An ordinary external ES5 file does not change any of the precompiled
         # Safari12 inline script fingerprints. It overrides only the known-bad
         # four-method lesson 11 drawing, not generic geometry.
         rendered = rendered.replace("</body>", '<script src="/v1/lesson11-methods-v2.js?v=20261115-lesson11-diagrams-r6"></script></body>')
-    return apply_surface(rendered, "weekend" if with_header else "board")
+    surfaced = apply_surface(rendered, "weekend" if with_header else "board")
+    if not with_header:
+        return inject_mythology_ui(surfaced, is_board=True)
+    comp = (
+        _ARENA_TITLES.get(title)
+        or ("wukong" if title in ("应试专项", "限时模拟卷") else "")
+        or ("maliang" if title in _WEEKEND_TITLES else "nezha")
+    )
+    return inject_mythology_ui(surfaced, companion=comp, include_standalone_assistant=True)
 
 
 PLAN_JS = MARK_JS + r"""
@@ -1868,7 +1918,7 @@ boot(plan);
 STUDENT_BOOT = r"""
 function boot_student(run){
   obtainToken().then(function(t){TOKEN=t;if(!TOKEN){msg('请先登录后再打开');return}
-    return api('/session').then(function(s){if(s.role!=='student'){msg('这个页面给学生使用');return}run()})}).catch(function(e){msg(e.message||'打不开')});
+    return api('/session').then(function(s){cySetHeaderIdentity(s);if(s.role!=='student'){msg('这个页面给学生使用');return}run()})}).catch(function(e){msg(e.message||'打不开')});
 }
 """
 

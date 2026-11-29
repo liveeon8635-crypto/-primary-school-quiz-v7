@@ -15,6 +15,8 @@ from pathlib import Path
 
 from fastapi import Request, Response
 
+from changying.web.mythology_companions import rewrite_safari12_ribbon_webp
+
 ASSETS = Path(__file__).with_name('safari12_assets')
 SCRIPTS = re.compile(r'(<script\b[^>]*>)([\s\S]*?)(</script\s*>)', re.I)
 SESSION_ID = re.compile(r'(var SID\s*=)\s*(\d+)')
@@ -66,6 +68,7 @@ def compatible_html(html: str) -> str:
             code = code.replace('"__CY_BUILD__"', build).replace("'__CY_BUILD__'", build)
         return tag+code+end
     html = SCRIPTS.sub(script, html)
+    html = rewrite_safari12_ribbon_webp(html)
     runtime = (ASSETS/'runtime.js').read_text(encoding='utf-8')
     css = (ASSETS/'fallback.css').read_text()
     return html.replace('</head>', '<style id="cy-safari12-css">'+css+'</style><script id="cy-safari12-runtime">'+runtime+'</script></head>', 1)

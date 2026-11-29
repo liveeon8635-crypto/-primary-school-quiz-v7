@@ -23,7 +23,7 @@ _OPERATIONAL_SNIPPET = r'''
 (()=>{
   if(window.__cyV1OperationalV2Installed)return;window.__cyV1OperationalV2Installed=true;
   const token=()=>{const remember=localStorage.getItem('v717Remember')==='1';return (remember?localStorage.getItem('v717Token'):sessionStorage.getItem('v717Token'))||sessionStorage.getItem('v717Token')||localStorage.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||''};
-  const currentRole=()=>{try{const raw=sessionStorage.getItem('v717User')||localStorage.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');if(!raw)return '';return String((JSON.parse(raw)||{}).role||'')}catch{return ''}};
+  const currentRole=()=>{try{const rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,raw=f.getItem('v717User')||s.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');if(!raw)return '';return String((JSON.parse(raw)||{}).role||'')}catch{return ''}};
   const isStaff=()=>{const r=currentRole();return r==='teacher'||r==='admin'};
   const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const cache=new Map();

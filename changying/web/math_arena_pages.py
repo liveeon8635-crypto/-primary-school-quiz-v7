@@ -4,7 +4,7 @@ from __future__ import annotations
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.cube_figures_js import CUBES_JS
-from changying.web.v1_nezha_icons import AVATAR_PNG_B64
+from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
 ARENA_CSS = """<style>
@@ -35,16 +35,16 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 .ma-h1{margin:0 0 4px;font-size:21px;font-weight:900;color:var(--ma-ink);letter-spacing:-.01em;line-height:1.25}
 .ma-sub{margin:0;font-size:13px;color:var(--ma-muted);line-height:1.55}
 
-/* 克制立体按钮 */
-.ma-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px;border-radius:11px;border:1px solid transparent;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit;transition:transform .1s ease,box-shadow .1s ease,background .15s ease}
+/* 克制立体按钮（纯合成层 transform/opacity 弹簧触感） */
+.ma-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px;border-radius:11px;border:1px solid transparent;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit;transform:translate3d(0,0,0);transition:transform .22s cubic-bezier(0.34,1.56,0.64,1),opacity .15s ease}
 .ma-btn:disabled{opacity:.55;cursor:not-allowed}
-.ma-btn-primary{background:linear-gradient(180deg,#b81421 0%,#a8101c 100%);color:#fff;box-shadow:0 3px 0 var(--ma-brand-dark)}
-.ma-btn-primary:hover:not(:disabled){background:linear-gradient(180deg,#a8101c 0%,#8f0d18 100%)}
-.ma-btn-primary:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--ma-brand-dark)}
-.ma-btn-ok{background:linear-gradient(180deg,#0fa368 0%,#0b8f5a 100%);color:#fff;box-shadow:0 3px 0 #076942}
-.ma-btn-ghost{background:#fff;color:var(--ma-ink);border-color:var(--ma-line);box-shadow:0 2px 0 #e6d8ce}
-.ma-btn-ghost:hover:not(:disabled){background:#fcf8f3}
-.ma-btn-ghost:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 #e6d8ce}
+.ma-btn-primary{background:linear-gradient(180deg,#be1624 0%,#a8101c 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 4px 0 var(--ma-brand-dark),0 6px 14px rgba(168,16,28,.20)}
+.ma-btn-primary:hover:not(:disabled){background:linear-gradient(180deg,#be1624 0%,#960e19 100%);transform:translate3d(0,-1px,0)}
+.ma-btn-primary:active:not(:disabled){transition-duration:.05s;transform:translate3d(0,3px,0)}
+.ma-btn-ok{background:linear-gradient(180deg,#12b070 0%,#0b8f5a 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 4px 0 #076942,0 6px 14px rgba(11,143,90,.20)}
+.ma-btn-ghost{background:#fff;color:var(--ma-ink);border-color:var(--ma-line);box-shadow:inset 0 1px 0 #fff,0 2px 0 #e6d8ce}
+.ma-btn-ghost:hover:not(:disabled){background:#fcf8f3;transform:translate3d(0,-1px,0)}
+.ma-btn-ghost:active:not(:disabled){transition-duration:.05s;transform:translate3d(0,2px,0)}
 .ma-btn-sm{padding:6px 12px;font-size:13px;border-radius:9px}
 
 /* 通用清爽微立体白卡 */
@@ -81,8 +81,8 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 .ma-domain.dom-D3 .ma-domain-cnt{background:var(--ma-purple-soft);color:var(--ma-purple)}
 .ma-domain.dom-D4 .ma-domain-cnt{background:var(--ma-gold-soft);color:var(--ma-gold)}
 .ma-nodes{display:flex;flex-direction:column;gap:7px}
-.ma-node{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid #ede4db;background:#fcfaf7;cursor:pointer;font:inherit;box-shadow:0 1px 0 #ede4db;transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease,background .15s ease}
-.ma-node:hover{border-color:var(--ma-brand);background:#fff;transform:translateY(-1px);box-shadow:0 3px 8px rgba(56,28,24,.07)}
+.ma-node{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid #ede4db;background:#fcfaf7;cursor:pointer;font:inherit;box-shadow:0 1px 0 #ede4db;transition:transform .16s ease,opacity .15s ease}
+.ma-node:hover{border-color:var(--ma-brand);background:#fff;transform:translate3d(0,-1px,0);box-shadow:0 3px 8px rgba(56,28,24,.07)}
 .ma-node.sel{border-color:var(--ma-brand);background:var(--ma-brand-soft);box-shadow:0 2px 0 #e8b8b4}
 .ma-node.st-lit{border-color:#b7e4cf;background:#f7fcf9}
 .ma-node.st-mastered{border-color:#e9c98a;background:#fffdf6}
@@ -175,7 +175,7 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 /* 3～6年级切换横条与分学段交互样式（语数英三科通用） */
 .ma-grade-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--ma-card);border:1px solid var(--ma-line);border-radius:14px;padding:9px 14px;box-shadow:var(--ma-shadow)}
 .ma-grade-pills{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.ma-grade-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:10px;border:1px solid #eadfd5;background:#fcfaf7;color:var(--ma-ink);font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 2px 0 #eadfd5;transition:all .14s ease}
+.ma-grade-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:10px;border:1px solid #eadfd5;background:#fcfaf7;color:var(--ma-ink);font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 2px 0 #eadfd5;transition:transform .14s ease,opacity .14s ease}
 .ma-grade-pill:hover{border-color:var(--ma-brand);background:#fff}
 .ma-grade-pill.on,.ma-grade-pill.on:hover{background:var(--ma-brand)!important;border-color:var(--ma-brand)!important;color:#fff!important;box-shadow:0 2px 0 var(--ma-brand-dark)!important}
 .ma-grade-rel{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:800;background:#efe8e0;color:var(--ma-muted)}
@@ -188,14 +188,14 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 /* 题干旁语音伴读按钮（G3/G4 友好） */
 .ma-q-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ma-q-head .ma-q-text{margin:0;flex:1}
-.ma-read-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:11px;border:1.5px solid #efc0bc;background:var(--ma-brand-soft);color:var(--ma-brand);font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit;flex-shrink:0;box-shadow:0 2px 0 #efc0bc;transition:all .12s ease}
-.ma-read-btn:hover{background:#fbe4e2;transform:translateY(-1px)}
-.ma-read-btn:active{transform:translateY(1px);box-shadow:0 1px 0 #efc0bc}
+.ma-read-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:11px;border:1.5px solid #efc0bc;background:var(--ma-brand-soft);color:var(--ma-brand);font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit;flex-shrink:0;box-shadow:0 2px 0 #efc0bc;transition:transform .14s ease,opacity .14s ease}
+.ma-read-btn:hover{background:#fbe4e2;transform:translate3d(0,-1px,0)}
+.ma-read-btn:active{transform:translate3d(0,1px,0);box-shadow:0 1px 0 #efc0bc}
 
 /* G3/G4 数学内嵌大号数字与分数软键盘 */
 .ma-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:340px;margin-top:10px;padding:10px;border-radius:13px;background:#fcf8f3;border:1px solid #ead8cb}
 .ma-keypad.compact{display:flex;flex-wrap:wrap;gap:6px;max-width:360px;padding:7px 9px}
-.ma-key{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:6px 12px;border-radius:10px;border:1.5px solid var(--ma-line);background:#fff;color:var(--ma-ink);font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 2px 0 #e6d8ce;user-select:none;transition:all .1s ease}
+.ma-key{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:6px 12px;border-radius:10px;border:1.5px solid var(--ma-line);background:#fff;color:var(--ma-ink);font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 2px 0 #e6d8ce;user-select:none;transition:transform .12s ease,opacity .12s ease}
 .ma-keypad.compact .ma-key{min-height:34px;font-size:13.5px;padding:4px 11px}
 .ma-key:hover{border-color:var(--ma-brand);background:#fffafa}
 .ma-key:active{transform:translateY(1px);box-shadow:0 1px 0 #e6d8ce}
@@ -340,7 +340,7 @@ function maTopbar(active,pts,grade){
     el('a',{href:'/v1/math-sprints'+qStr,class:active==='sprints'?'on':'',text:'应试专项'}));
   var right=el('div',{class:'ma-topbar-right'});
   var u=window.__CY_ARENA_USER__;
-  if(u&&u.name)right.appendChild(el('span',{class:'ma-user-pill',text:u.name+' · 学生'}));
+  if(u)right.appendChild(el('span',{id:'identityChip',class:'ma-user-pill',text:(u.name?u.name+' · ':'')+'学生'}));
   if(pts)right.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
   bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);
   return bar;
@@ -732,6 +732,15 @@ function mStartQuiz(n){
             el('h2',{text:'答对 '+r.correct+' / '+r.total+' 题（'+r.accuracy+'%）'}),
             el('p',{class:'ma-muted',text:'当前状态：'+r.light.stateLabel+(r.light.stars?' '+maStars(r.light.stars):'')}),
             maPointsGain(r.pointsAwarded,r.points));
+          if(window.cyMountRevealCeremony){
+            window.cyMountRevealCeremony(resHead,{
+              companionKey:'nezha',
+              stars:Number((r.light&&r.light.stars)||(r.litUp?2:0)),
+              pointsGained:r.pointsAwarded?r.pointsAwarded.total:0,
+              pointsBalance:r.points?r.points.balance:null,
+              caption:r.litUp?'哪吒喝彩 · 数学考点成功点亮！':'哪吒助威 · 查漏补缺再战一局！'
+            });
+          }
           var rev=el('div',{class:'ma-card'},el('h3',{text:'逐题解析'}));
           r.details.forEach(function(it,idx){
             rev.appendChild(el('div',{class:'ma-rev '+(it.correct?'ok':'bad'),text:(idx+1)+'. '+(it.correct?'正确':'错误（答案：'+it.answer+'）')+' — '+it.explanation}));
@@ -1008,11 +1017,24 @@ function spShowResult(d,r){
   var curGrade=r.grade||d.grade||SPGRADE||5;
   if(r.points){SPTOP.textContent='';SPTOP.appendChild(maTopbar('sprints',r.points,curGrade))}
   SPBOX.textContent='';
-  SPBOX.appendChild(el('div',{class:'ma-card ma-res-head'},
+  var spHead=el('div',{class:'ma-card ma-res-head'},
     el('div',{class:'ma-res-tier',text:r.tier.code+' · '+r.tier.name}),
     el('h2',{text:'得分 '+r.earnedMarks+' / '+r.totalMarks+' 分（'+r.scoreRate+'%）'}),
     el('p',{class:'ma-muted',text:'答对 '+r.correctCount+'/'+r.questionCount+' 题 · 用时 '+maClockText(r.elapsedSec)+(r.autoSubmitted?'（到点自动交卷）':'')}),
-    maPointsGain(r.pointsAwarded,r.points)));
+    maPointsGain(r.pointsAwarded,r.points));
+  SPBOX.appendChild(spHead);
+  if(window.cyMountRevealCeremony){
+    var tCode=(r.tier&&r.tier.code)||'';
+    var spStars=(tCode==='L4'||tCode==='L3')?3:(tCode==='L2'?2:(tCode==='L1'?1:0));
+    window.cyMountRevealCeremony(spHead,{
+      companionKey:'wukong',
+      stars:spStars,
+      tierCode:tCode,
+      pointsGained:r.pointsAwarded?r.pointsAwarded.total:0,
+      pointsBalance:r.points?r.points.balance:null,
+      caption:spStars>=2?('孙悟空喝彩 · 斩获 '+tCode+' '+r.tier.name+'！'):'孙悟空助阵 · 稳住配速继续冲刺！'
+    });
+  }
   var resTip=r.tier.code==='L4'
     ?'满分冲刺太稳了！不仅拿下了钻章，对应考点也已同步升星，试试挑战其他专项吧！'
     :(r.topLosses.length
@@ -1051,15 +1073,16 @@ maBoot(spLoadList);
 """
 
 
-HELPER_AVATAR_JS = 'window.__CY_HELPER_AVATAR__="data:image/png;base64,' + AVATAR_PNG_B64 + '";\n'
+def _helper_avatar_js(filename: str) -> str:
+    return 'window.__CY_HELPER_AVATAR__="' + mythology_asset_url(filename) + '";\n'
 
 
 def math_star_map_page_html() -> str:
-    return _page("数学知识地图", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + CUBES_JS + STAR_MAP_JS, True).replace("</head>", ARENA_CSS + "</head>", 1)
+    return _page("数学知识地图", _helper_avatar_js("nezha_avatar.png") + ARENA_ROLE_HUB_JS + CUBES_JS + STAR_MAP_JS, True).replace("</head>", ARENA_CSS + "</head>", 1)
 
 
 def math_sprints_page_html() -> str:
-    return _page("数学应试专项", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + CUBES_JS + SPRINTS_JS, True).replace("</head>", ARENA_CSS + "</head>", 1)
+    return _page("数学应试专项", _helper_avatar_js("wukong_avatar.png") + ARENA_ROLE_HUB_JS + CUBES_JS + SPRINTS_JS, True).replace("</head>", ARENA_CSS + "</head>", 1)
 
 
 __all__ = ["STAR_MAP_JS", "SPRINTS_JS", "math_star_map_page_html", "math_sprints_page_html"]
