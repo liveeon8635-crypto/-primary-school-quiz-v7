@@ -133,7 +133,7 @@ function caPlayAudio(audioUrl,fallbackText,rate){
   }
   if(window.speechSynthesis&&fallbackText){
     try{
-      var spoken=String(fallbackText).replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ').replace(/\s+/g,' ');
+      var spoken=String(fallbackText).replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ').replace(/\s+/g,' ').replace(/\s+([，。！？；：])/g,'$1').replace(/([：])\s+/g,'$1');
       var u=new SpeechSynthesisUtterance(spoken);
       u.lang='zh-CN';
       u.rate=rate||0.9;
@@ -392,7 +392,17 @@ function caRenderQuestionBody(q,ansObj,onChange,audioOpts){
           q.options.forEach(function(opt,idx){
             optParts.push((optKeys[idx]||String(idx+1))+'：'+String(opt));
           });
-          readTxt=readTxt+'。'+optParts.join('；');
+          readTxt=readTxt.replace(/\s+$/,'');
+          var optionLead='。选项：';
+          if(/[？?]$/.test(readTxt)){
+            optionLead=' 选项：';
+          }else if(/[：:]$/.test(readTxt)){
+            readTxt=readTxt.slice(0,-1);
+            optionLead='，选项：';
+          }else if(/[。！!]$/.test(readTxt)){
+            optionLead=' 选项：';
+          }
+          readTxt=readTxt+optionLead+optParts.join('；');
           readRate=0.85;
         }
         caPlayAudio(null,readTxt,readRate);

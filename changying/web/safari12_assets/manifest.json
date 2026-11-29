@@ -114,10 +114,10 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/chinese-sprints": [
-      "c9d16af5a91830283a5184a607d9827dee7c1abbac81bc8a75d5ef748f22d2cd"
+      "301a713558d778d3914aac3633c21e97d4abb0b7ef735d78c93b139d4f1036cc"
     ],
     "/v1/chinese-star-map": [
-      "b2c7132b3713de129e48f820d7d53b216d4b8cb4afc6d4c961332b0d94d10fb3"
+      "bc76536a624d54ed2c287f46cc593df349f1d464262ccff043b842091579e10b"
     ],
     "/v1/classroom-board/1": [
       "532cb73732c3b89e316d8433083d85385c1b5ce201905faad2f0385f900969a9"
@@ -559,6 +559,11 @@
       "sourceBytes": 1671,
       "compiledBytes": 1671
     },
+    "301a713558d778d3914aac3633c21e97d4abb0b7ef735d78c93b139d4f1036cc": {
+      "unchanged": true,
+      "sourceBytes": 91019,
+      "compiledBytes": 91019
+    },
     "333f5ec5354ec172e372167c58baa40d9f7ca7ba7aa7926041066968fa983458": {
       "unchanged": false,
       "sourceBytes": 16346,
@@ -734,10 +739,10 @@
       "sourceBytes": 5875,
       "compiledBytes": 6410
     },
-    "b2c7132b3713de129e48f820d7d53b216d4b8cb4afc6d4c961332b0d94d10fb3": {
+    "bc76536a624d54ed2c287f46cc593df349f1d464262ccff043b842091579e10b": {
       "unchanged": true,
-      "sourceBytes": 91173,
-      "compiledBytes": 91173
+      "sourceBytes": 91634,
+      "compiledBytes": 91634
     },
     "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff": {
       "unchanged": false,
@@ -768,11 +773,6 @@
       "unchanged": true,
       "sourceBytes": 30304,
       "compiledBytes": 30304
-    },
-    "c9d16af5a91830283a5184a607d9827dee7c1abbac81bc8a75d5ef748f22d2cd": {
-      "unchanged": true,
-      "sourceBytes": 90558,
-      "compiledBytes": 90558
     },
     "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f": {
       "unchanged": false,

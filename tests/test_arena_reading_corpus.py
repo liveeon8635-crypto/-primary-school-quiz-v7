@@ -142,12 +142,19 @@ assert.equal(synth.spoken[0].rate,.88);
 const low=render({questionType:'reading_choice',text:'根据短文填空：____',options:['春天','夏天']},{},()=>{},
   {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
 findButton(low).attrs.onclick();
-assert(synth.spoken[1].text.includes('空白处'));
-assert(synth.spoken[1].text.includes('A：春天'));
-assert(synth.spoken[1].text.includes('B：夏天'));
+assert.equal(synth.spoken[1].text,'根据短文填空：空白处。选项：A：春天；B：夏天');
+const question=render({questionType:'basic_choice',text:'下面哪一组全部是「单韵母」？',options:['b p m f','a o e i u ü']},{},()=>{},
+  {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
+findButton(question).attrs.onclick();
+assert.equal(synth.spoken[2].text,'下面哪一组全部是「单韵母」？ 选项：A：b p m f；B：a o e i u ü');
+assert(!/[？?]。/.test(synth.spoken[2].text),'do not append a full stop after a question mark');
+const colon=render({questionType:'basic_choice',text:'第二个“爸”读得又轻又短，它是：',options:['第一声','轻声']},{},()=>{},
+  {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
+findButton(colon).attrs.onclick();
+assert.equal(synth.spoken[3].text,'第二个“爸”读得又轻又短，它是，选项：A：第一声；B：轻声');
 synth.getVoices=()=>{throw Error('not ready')};
 findButton(low).attrs.onclick();
-assert.equal(synth.spoken[2].voice,undefined,'voice discovery failure keeps browser fallback');
+assert.equal(synth.spoken[4].voice,undefined,'voice discovery failure keeps browser fallback');
 console.log('OK');
 """
     result = subprocess.run(
