@@ -4,7 +4,7 @@ from __future__ import annotations
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.math_arena_pages import ARENA_CSS
-from changying.web.v1_nezha_icons import AVATAR_PNG_B64
+from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
 ENGLISH_EXTRA_CSS = """<style>
@@ -177,7 +177,7 @@ function eaTopbar(active,pts){
     el('a',{href:eaGradeHref('/v1/english-sprints'),class:active==='sprints'?'on':'',text:'应试专项'}));
   var right=el('div',{class:'ma-topbar-right'});
   var u=window.__CY_ARENA_USER__;
-  if(u&&u.name)right.appendChild(el('span',{class:'ma-user-pill',text:u.name+' · 学生'}));
+  if(u)right.appendChild(el('span',{id:'identityChip',class:'ma-user-pill',text:(u.name?u.name+' · ':'')+'学生'}));
   if(pts)right.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 英语今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
   bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);
   return bar;
@@ -845,6 +845,15 @@ function emSubmitQuiz(){
         el('button',{type:'button',class:'ma-btn ma-btn-primary',text:'返回英语知识地图',onclick:function(){emLoad()}}),
         el('a',{class:'ma-btn ma-btn-ghost',href:eaGradeHref('/v1/english-sprints'),text:'去挑战听说读写专项'})));
     EM_QBOX.appendChild(head);
+    if(window.cyMountRevealCeremony){
+      window.cyMountRevealCeremony(head,{
+        companionKey:'jingwei',
+        stars:Number((res.nodeState&&res.nodeState.stars)||(res.passed?2:0)),
+        pointsGained:res.pointsAwarded?res.pointsAwarded.total:0,
+        pointsBalance:res.points?res.points.balance:null,
+        caption:res.passed?'灵鸟精卫喝彩 · 英语考点成功点亮！':'灵鸟精卫助威 · 多听多练再闯一次！'
+      });
+    }
     var rev=el('div',{class:'ma-card'},el('h3',{text:'逐题解析'}));
     res.details.forEach(function(d,i){
       rev.appendChild(el('div',{class:'ma-rev '+(d.correct?'ok':'bad')},
@@ -1086,6 +1095,18 @@ function esSubmit(autoSub){
         el('button',{type:'button',class:'ma-btn ma-btn-primary',text:'返回听说读写专项',onclick:function(){esLoad()}}),
         el('a',{class:'ma-btn ma-btn-ghost',href:eaGradeHref('/v1/english-star-map'),text:'查看英语知识地图'})));
     ES_BODY.appendChild(head);
+    if(window.cyMountRevealCeremony){
+      var etCode=(res.tier&&res.tier.code)||'';
+      var etStars=(etCode==='L4'||etCode==='L3')?3:(etCode==='L2'?2:(etCode==='L1'?1:0));
+      window.cyMountRevealCeremony(head,{
+        companionKey:'wukong',
+        stars:etStars,
+        tierCode:etCode,
+        pointsGained:res.pointsAwarded?res.pointsAwarded.total:0,
+        pointsBalance:res.points?res.points.balance:null,
+        caption:etStars>=2?('孙悟空喝彩 · 斩获 '+etCode+' '+res.tier.name+'！'):'孙悟空助阵 · 听说读写稳步冲刺！'
+      });
+    }
 
     var resTip=res.topLosses&&res.topLosses.length
       ?('已自动把本次失分最多的 '+res.topLosses.length+' 个英语考点标红在知识地图中，点击下方「去地图修补」即可 5 题定向消除红标！')
@@ -1127,17 +1148,18 @@ function esLoad(){
 eaBoot(esLoad);
 """
 
-HELPER_AVATAR_JS = 'window.__CY_HELPER_AVATAR__="data:image/png;base64,' + AVATAR_PNG_B64 + '";\n'
+def _english_helper_avatar_js(filename: str) -> str:
+    return 'window.__CY_HELPER_AVATAR__="' + mythology_asset_url(filename) + '";\n'
 
 
 def english_star_map_page_html() -> str:
-    return _page("英语知识地图", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + ENGLISH_MAP_JS, True).replace(
+    return _page("英语知识地图", _english_helper_avatar_js("jingwei_avatar.png") + ARENA_ROLE_HUB_JS + ENGLISH_MAP_JS, True).replace(
         "</head>", ARENA_CSS + ENGLISH_EXTRA_CSS + "</head>", 1
     )
 
 
 def english_sprints_page_html() -> str:
-    return _page("英语应试专项", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + ENGLISH_SPRINTS_JS, True).replace(
+    return _page("英语应试专项", _english_helper_avatar_js("wukong_avatar.png") + ARENA_ROLE_HUB_JS + ENGLISH_SPRINTS_JS, True).replace(
         "</head>", ARENA_CSS + ENGLISH_EXTRA_CSS + "</head>", 1
     )
 

@@ -774,6 +774,8 @@ h1{margin:0 0 1.5vh;font-size:1.3em}
     post('/classroom-join/login',{code:code,seat:seat,device_id:dev}).then(function(d){
       var user={id:d.userID,name:d.name||'',role:d.role,grade:d.grade==null?null:d.grade,mustChangePassword:false,subscription:d.subscription||null};
       try{
+        localStorage.removeItem('v717Token');localStorage.removeItem('v717User');
+        localStorage.removeItem('v6Token');localStorage.removeItem('v6User');
         sessionStorage.setItem('v717Token',d.token);sessionStorage.setItem('v717User',JSON.stringify(user));
         sessionStorage.setItem('cyQuickJoin','1');sessionStorage.setItem('cyV1Identity','student');
         sessionStorage.setItem('cyV1RoleTutorialShownThisLoginV7','student');

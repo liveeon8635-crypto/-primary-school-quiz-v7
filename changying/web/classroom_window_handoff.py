@@ -63,8 +63,10 @@ PAGE_AUTH_JS = r"""
       .then(function(d){
         if(!d||!d.token)return '';
         try{
-          sessionStorage.setItem('v717Token',d.token);
-          sessionStorage.setItem('v717User',JSON.stringify({id:d.userID,name:d.name||'',role:d.role,grade:d.grade==null?null:d.grade,mustChangePassword:!!d.mustChangePassword,subscription:d.subscription||null}));
+          var rem=remembered(),store=rem?localStorage:sessionStorage,other=rem?sessionStorage:localStorage;
+          store.setItem('v717Token',d.token);
+          store.setItem('v717User',JSON.stringify({id:d.userID,name:d.name||'',role:d.role,grade:d.grade==null?null:d.grade,mustChangePassword:!!d.mustChangePassword,subscription:d.subscription||null}));
+          other.removeItem('v717Token');other.removeItem('v717User');
         }catch(e){}
         return d.token;
       })

@@ -4962,19 +4962,25 @@ PERSONAL_START_SCRIPT = r"""<script>
   var logoutBtn=el('cy-logout');
   if(logoutBtn){
     logoutBtn.addEventListener('click',function(){
-      try{localStorage.removeItem('v717Token');localStorage.removeItem('v717User')}catch(e){}
-      try{sessionStorage.removeItem('v717Token');sessionStorage.removeItem('v717User')}catch(e){}
+      try{localStorage.removeItem('v717Token');localStorage.removeItem('v717User');localStorage.removeItem('v717Remember');localStorage.removeItem('v6Token');localStorage.removeItem('v6User');localStorage.removeItem('cyV1Identity')}catch(e){}
+      try{sessionStorage.removeItem('v717Token');sessionStorage.removeItem('v717User');sessionStorage.removeItem('v6Token');sessionStorage.removeItem('v6User');sessionStorage.removeItem('cyV1Identity')}catch(e){}
       document.cookie='cy_personal_home=; Max-Age=0; path=/; SameSite=Lax';
       window.location.href='/v1';
     });
   }
-  function token(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+  function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   var t=token();if(!t)return;
   function setText(id,v){var e=el(id);if(e&&typeof v==='string')e.textContent=v}
   function setDot(id,ok){var e=el(id);if(e){e.className='dot'+(ok?' ok':'');if(ok)e.textContent='✓'}}
   function setLink(id,href,label,plain){var a=el(id);if(!a)return;if(typeof href==='string'&&href)a.setAttribute('href',href);if(typeof label==='string')a.textContent=label;a.className='go'+(plain?' plain':'')}
   function apply(d){
     setText('cy-title',d.title);setText('cy-subtitle',d.subtitle);
+    var chip=el('identityChip');
+    if(chip&&typeof d.subtitle==='string'){
+      var nm=d.subtitle.split('·')[0].replace(/^\s+|\s+$/g,'');
+      chip.textContent=(nm&&nm!=='个人免费版'?nm+' · ':'')+'教师';
+      chip.hidden=false;
+    }
     setText('cy-kpi-students',String(d.students||0));
     setText('cy-kpi-lessons',String(d.lessons||0));
     setText('cy-kpi-ai',d.ai_ready?'已启用':'待配置');
@@ -5072,7 +5078,7 @@ PERSONAL_START_HTML = """<!doctype html>
 :root{--ink:#242026;--muted:#65595a;--line:#e6d8ce;--bg:#faf6f1;--card:#ffffff;--brand:#a8101c;--brand-dark:#7d0c15;--brand-soft:#fdf1f0;--ok:#0b8f5a;--ok-soft:#e8f8f0;--shadow:0 10px 28px rgba(56,28,24,.06)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-.topbar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(255,253,250,.96);border-bottom:1px solid var(--line)}
 .topbar-in{max-width:1360px;margin:0 auto;padding:15px 36px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .brand-box{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink)}
 .brand-mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--brand),#cc2b37);color:#fff;display:grid;place-items:center;font-weight:900;font-size:18px;box-shadow:0 4px 12px rgba(168,16,28,.25)}
@@ -5142,6 +5148,7 @@ form.build button.alt{background:#f5efe9;color:var(--brand)}
 <header class="topbar"><div class="topbar-in">
 <a class="brand-box" href="/start"><span class="brand-mark">长</span><span class="brand-name">长缨辅学</span><span class="brand-badge">个人免费版</span></a>
 <nav class="top-nav">
+<span class="cy-identity-pill" id="identityChip" hidden>正在识别身份</span>
 <a href="/v1/workspace?view=all">全部功能</a>
 <a href="/v1/training">实操沙盒</a>
 <a href="/v1/tool?page=account">修改密码</a>
@@ -5211,8 +5218,9 @@ def personal_start(request:Request,authorization:Optional[str]=Header(default=No
                 values["s3action"]=_default_course_form(state.get("missingSubjects"))
         except HTTPException:
             pass
+    from changying.web.mythology_companions import inject_mythology_ui
     html=Template(PERSONAL_START_HTML).substitute(**values).replace("</body>",PERSONAL_START_SCRIPT+"</body>")
-    return HTMLResponse(apply_surface(html, "personal"))
+    return HTMLResponse(inject_mythology_ui(apply_surface(html, "personal"), companion="nezha", include_assistant=True))
 
 PERSONAL_START_BLANK=dict(
     title="我的工作室",subtitle="个人免费版 · 一个账号就是一间工作室",
@@ -5357,7 +5365,7 @@ a.back{display:inline-block;margin-top:6px;color:var(--brand);text-decoration:no
 </main>
 <script>
 (function(){
-  function token(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+  function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   var t=token();
   function el(id){return document.getElementById(id)}
   function setStatus(text,cls){var s=el('cy-status');if(!s)return;s.textContent=text;s.className='status'+(cls?' '+cls:'')}
@@ -5576,7 +5584,8 @@ def personal_parent_accounts_page():
     uses the same endpoints the school console uses, and stays outside INDEX_HTML
     so the shared Safari 12 asset manifest never changes.
     """
-    return HTMLResponse(apply_surface(PERSONAL_PARENTS_HTML, "personal"),headers={"Cache-Control":"no-store, no-cache, must-revalidate, max-age=0"})
+    from changying.web.mythology_companions import inject_mythology_ui
+    return HTMLResponse(inject_mythology_ui(apply_surface(PERSONAL_PARENTS_HTML, "personal"), companion="nezha"),headers={"Cache-Control":"no-store, no-cache, must-revalidate, max-age=0"})
 
 PERSONAL_AI_HTML = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -5622,7 +5631,7 @@ a.back{display:inline-block;margin-top:6px;color:var(--brand);text-decoration:no
 </main>
 <script>
 (function(){
-  function token(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+  function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   var t=token();
   function el(id){return document.getElementById(id)}
   function setStatus(text,cls){var s=el('cy-status');if(!s)return;s.textContent=text;s.className='status'+(cls?' '+cls:'')}
@@ -5684,7 +5693,8 @@ def personal_ai_settings_page():
     Kept outside INDEX_HTML on purpose: the shared Safari 12 asset manifest never
     changes because this page is not part of the classic shell.
     """
-    return HTMLResponse(apply_surface(PERSONAL_AI_HTML, "personal"),headers={"Cache-Control":"no-store, no-cache, must-revalidate, max-age=0"})
+    from changying.web.mythology_companions import inject_mythology_ui
+    return HTMLResponse(inject_mythology_ui(apply_surface(PERSONAL_AI_HTML, "personal"), companion="nezha"),headers={"Cache-Control":"no-store, no-cache, must-revalidate, max-age=0"})
 
 @app.get("/signup",include_in_schema=False)
 def personal_signup_page():

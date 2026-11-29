@@ -109,7 +109,7 @@ a.back{display:inline-block;margin-top:6px;color:var(--brand);text-decoration:no
 </main>
 <script>
 (function(){
-  function token(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+  function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   var t=token();
   function el(id){return document.getElementById(id)}
   function setStatus(text,cls){var s=el('cy-status');if(!s)return;s.textContent=text;s.className='status'+(cls?' '+cls:'')}
@@ -223,7 +223,7 @@ button.plain{background:#eef2fa;color:var(--brand)}
 </div></main>
 <script>
 (function(){
-  function tok(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+  function tok(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   function el(id){return document.getElementById(id)}
   var q=new URLSearchParams(location.search);
   if(q.get('token'))el('gc-token').value=q.get('token');
@@ -358,8 +358,10 @@ def install_guardian_consent_views(implementation: Any) -> APIRouter:
 
     @router.get("/parent/ai-consent-confirm", include_in_schema=False)
     def parent_consent_confirm_page():
+        from changying.web.mythology_companions import inject_mythology_ui
+
         return HTMLResponse(
-            apply_surface(PARENT_CONSENT_PAGE_HTML, "personal"),
+            inject_mythology_ui(apply_surface(PARENT_CONSENT_PAGE_HTML, "personal"), companion="nezha"),
             headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
         )
 

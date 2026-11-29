@@ -5,7 +5,7 @@ from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.english_arena_pages import ENGLISH_EXTRA_CSS
 from changying.web.math_arena_pages import ARENA_CSS
-from changying.web.v1_nezha_icons import AVATAR_PNG_B64
+from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
 CHINESE_EXTRA_CSS = """<style>
@@ -157,7 +157,7 @@ function caTopbar(active,pts){
     el('a',{href:caGradeHref('/v1/chinese-sprints'),class:active==='sprints'?'on':'',text:'应试专项'}));
   var right=el('div',{class:'ma-topbar-right'});
   var u=window.__CY_ARENA_USER__;
-  if(u&&u.name)right.appendChild(el('span',{class:'ma-user-pill',text:u.name+' · 学生'}));
+  if(u)right.appendChild(el('span',{id:'identityChip',class:'ma-user-pill',text:(u.name?u.name+' · ':'')+'学生'}));
   if(pts)right.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 语文今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
   bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);
   return bar;
@@ -801,6 +801,15 @@ function cmSubmitQuiz(){
         el('button',{type:'button',class:'ma-btn ma-btn-primary',text:'返回语文知识地图',onclick:function(){cmLoad()}}),
         el('a',{class:'ma-btn ma-btn-ghost',href:caGradeHref('/v1/chinese-sprints'),text:'去挑战语文应试专项'})));
     CM_QBOX.appendChild(head);
+    if(window.cyMountRevealCeremony){
+      window.cyMountRevealCeremony(head,{
+        companionKey:'maliang',
+        stars:Number((res.nodeState&&res.nodeState.stars)||(res.passed?2:0)),
+        pointsGained:res.pointsAwarded?res.pointsAwarded.total:0,
+        pointsBalance:res.points?res.points.balance:null,
+        caption:res.passed?'神笔马良点睛 · 语文考点点亮！':'神笔马良伴读 · 温故知新再试一次！'
+      });
+    }
     var rev=el('div',{class:'ma-card'},el('h3',{text:'逐题解析'}));
     res.details.forEach(function(d,i){
       var box=el('div',{class:'ma-rev '+(d.correct?'ok':'bad')},
@@ -1047,6 +1056,18 @@ function csSubmit(autoSub){
         el('button',{type:'button',class:'ma-btn ma-btn-primary',text:'返回语文应试专项',onclick:function(){csLoad()}}),
         el('a',{class:'ma-btn ma-btn-ghost',href:caGradeHref('/v1/chinese-star-map'),text:'查看语文知识地图'})));
     CS_BODY.appendChild(head);
+    if(window.cyMountRevealCeremony){
+      var ctCode=(res.tier&&res.tier.code)||'';
+      var ctStars=(ctCode==='L4'||ctCode==='L3')?3:(ctCode==='L2'?2:(ctCode==='L1'?1:0));
+      window.cyMountRevealCeremony(head,{
+        companionKey:'wukong',
+        stars:ctStars,
+        tierCode:ctCode,
+        pointsGained:res.pointsAwarded?res.pointsAwarded.total:0,
+        pointsBalance:res.points?res.points.balance:null,
+        caption:ctStars>=2?('孙悟空喝彩 · 斩获 '+ctCode+' '+res.tier.name+'！'):'孙悟空助阵 · 稳扎稳打继续冲刺！'
+      });
+    }
 
     var resTip=res.topLosses&&res.topLosses.length
       ?('已自动把本次失分最多的 '+res.topLosses.length+' 个语文考点标红在知识地图中，点击下方「去地图修补」即可 5 题定向消除红标！')
@@ -1093,17 +1114,18 @@ function csLoad(){
 caBoot(csLoad);
 """
 
-HELPER_AVATAR_JS = 'window.__CY_HELPER_AVATAR__="data:image/png;base64,' + AVATAR_PNG_B64 + '";\n'
+def _chinese_helper_avatar_js(filename: str) -> str:
+    return 'window.__CY_HELPER_AVATAR__="' + mythology_asset_url(filename) + '";\n'
 
 
 def chinese_star_map_page_html() -> str:
-    return _page("语文知识地图", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + CHINESE_MAP_JS, True).replace(
+    return _page("语文知识地图", _chinese_helper_avatar_js("maliang_avatar.png") + ARENA_ROLE_HUB_JS + CHINESE_MAP_JS, True).replace(
         "</head>", ARENA_CSS + ENGLISH_EXTRA_CSS + CHINESE_EXTRA_CSS + "</head>", 1
     )
 
 
 def chinese_sprints_page_html() -> str:
-    return _page("语文应试专项", HELPER_AVATAR_JS + ARENA_ROLE_HUB_JS + CHINESE_SPRINTS_JS, True).replace(
+    return _page("语文应试专项", _chinese_helper_avatar_js("wukong_avatar.png") + ARENA_ROLE_HUB_JS + CHINESE_SPRINTS_JS, True).replace(
         "</head>", ARENA_CSS + ENGLISH_EXTRA_CSS + CHINESE_EXTRA_CSS + "</head>", 1
     )
 

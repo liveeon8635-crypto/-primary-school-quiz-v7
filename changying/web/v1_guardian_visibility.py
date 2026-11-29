@@ -21,7 +21,7 @@ _SNIPPET = r'''
 (()=>{
   if(window.__cyV1GuardianVisibilityInstalled)return;window.__cyV1GuardianVisibilityInstalled=true;
   const token=()=>{const remember=localStorage.getItem('v717Remember')==='1';return (remember?localStorage.getItem('v717Token'):sessionStorage.getItem('v717Token'))||sessionStorage.getItem('v717Token')||localStorage.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||''};
-  const isStaff=()=>{try{const raw=sessionStorage.getItem('v717User')||localStorage.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');const r=raw?String((JSON.parse(raw)||{}).role||''):'';return r==='teacher'||r==='admin'}catch{return false}};
+  const isStaff=()=>{try{const rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,raw=f.getItem('v717User')||s.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');const r=raw?String((JSON.parse(raw)||{}).role||''):'';return r==='teacher'||r==='admin'}catch{return false}};
   const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const accountID=row=>Number(row?.guardian_account_id||row?.account_id||row?.user_id||row?.id||0);
   const relation=row=>{const x=String(row?.relationship||row?.relation||'').trim().toLowerCase();if(['parent','父亲','母亲','家长'].includes(x))return'家长';if(['grandparent','祖父','祖母','外祖父','外祖母'].includes(x))return'祖辈监护人';return'其他监护人'};

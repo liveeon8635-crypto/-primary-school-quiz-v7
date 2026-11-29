@@ -15,7 +15,7 @@ function arenaRoleHub(role,subject,sess){
     el('a',{href:'/v1/chinese-star-map',class:subject==='语文'?'on':'',style:'white-space:nowrap',text:'语文'}));
   var bar=el('div',{class:'ma-topbar'},
     el('div',{class:'ma-topbar-left'},el('a',{class:'ma-link-btn',href:backHref,style:'white-space:nowrap',text:backText}),subjLinks),
-    el('div',{class:'ma-topbar-right'},el('span',{class:'ma-pts',text:isTeacher?((uname?uname+' · ':'')+'教师控制台'):((uname?uname+' · ':'')+'家长学情')})));
+    el('div',{class:'ma-topbar-right'},el('span',{id:'identityChip',class:'ma-pts',text:isTeacher?((uname?uname+' · ':'')+'教师控制台'):((uname?uname+' · ':'')+'家长学情')})));
   var notice=el('div',{class:'ma-notice'});
   var body=el('div',{class:'ma-wrap'});
   var wrap=el('div',{class:'ma-wrap'},bar,notice,body);

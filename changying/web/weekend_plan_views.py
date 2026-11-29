@@ -56,7 +56,7 @@ MAX_LESSONS = 60
 
 WEEKEND_PLAN_CUSTOM_JS = r"""(function(){
   try{
-    function token(){try{return localStorage.getItem('v717Token')||sessionStorage.getItem('v717Token')||''}catch(e){return ''}}
+    function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
     var t=token();if(!t)return;
     var params=new URLSearchParams(location.search||'');
     var initSubj=(params.get('subject')||'').replace(/^\s+|\s+$/g,'');
