@@ -387,7 +387,9 @@ function maSpeakStem(text,ageProf){
     .replace(/（([^（）]*?)只填数字）/g,function(_match,note){return ' '+note+'答案填写数字。'})
     .replace(/(\d+|[□○△])\s*……\s*(?=[（(□○△\d])/g,'$1 余 ')
     .replace(/……/g,'，')
+    .replace(/(\d+(?:\.\d+)?)\s*[～~]\s*(\d+(?:\.\d+)?)/g,'$1 到 $2')
     .replace(/(\d+)\s*\/\s*(\d+)/g,function(_match,numerator,denominator){return denominator+'分之'+numerator})
+    .replace(/\ba\s*\/\s*b\s*(?:的\s*)?(形式|表示)/gi,'分子写a、分母写b的分数$1')
     .replace(/\b([a-z])\s*\/\s*([a-z])\b/gi,'$1 除以 $2')
     .replace(/(\d+(?:\.\d+)?)\s*%/g,'百分之$1')
     .replace(/(?:（\s*）|\(\s*\))\s*%/g,'百分之几')
@@ -412,7 +414,7 @@ function maSpeakStem(text,ageProf){
     .replace(/×/g,' 乘 ')
     .replace(/÷/g,' 除以 ')
     .replace(/=/g,' 等于 ')
-    .replace(/_{2,}|（\s*）|\(\s*\)/g,' 括号 ')
+    .replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ')
     .replace(/\s+/g,' ');
   var u=new window.SpeechSynthesisUtterance(clean);
   u.lang='zh-CN';

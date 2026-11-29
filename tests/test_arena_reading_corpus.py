@@ -63,6 +63,9 @@ for(const q of input.math){
   const u = synth.spoken[0];
   assert(u && u.text && u.lang==='zh-CN',`math ${q.grade} ${q.id}: no Mandarin`);
   assert(!(/[□○△∠°%×÷=+≈π℃→]/.test(u.text)||u.text.includes('->')),`math ${q.grade} ${q.id}: ${u.text}`);
+  if(/（\s*）|\(\s*\)/.test(text))assert(!u.text.includes(' 括号 '),`math ${q.grade} ${q.id}: blank read as bracket`);
+  if(/\d+(?:\.\d+)?\s*[～~]\s*\d/.test(text))assert(!/[～~]/.test(u.text),`math ${q.grade} ${q.id}: raw range`);
+  if(/\ba\s*\/\s*b\s*(?:的\s*)?(?:形式|表示)/i.test(text))assert(u.text.includes('分子写a、分母写b的分数'),`math ${q.grade} ${q.id}: unclear fraction format`);
   assert(u.voice===natural,`math ${q.grade} ${q.id}: wrong voice`);
   checked.math++;
 }
