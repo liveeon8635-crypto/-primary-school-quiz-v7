@@ -604,7 +604,7 @@ function board(){
   if(!SID){msg('缺少课堂编号');return}
   document.body.style.background='#0f172a';document.body.style.overflow='hidden';
   var wrap=el('div',{style:'color:#fff;padding:1.2vh 2.2vw;height:100vh;box-sizing:border-box;display:flex;flex-direction:column;gap:0.9vh;overflow:hidden'});root.textContent='';root.style.maxWidth='none';root.style.margin='0';root.style.padding='0';document.body.style.margin='0';root.appendChild(wrap);
-  var remain=null,lastRenderKey='',lastViewKey='',scrollBody=null,clockNode=null,activeCwBox=null,lastAudioPlaying=null;
+  var remain=null,lastRenderKey='',lastViewKey='',scrollBody=null,clockNode=null,activeCwBox=null,lastAudioPlaying=null,audioNotice=null;
   function boardCoursewareKey(cw){
     if(!cw)return null;
     if(cw.kind!=='slide')return cw;
@@ -640,12 +640,21 @@ function board(){
     if(!d||!d.courseware||d.courseware.kind!=='slide'||!activeCwBox)return;
     var wantPlay=!!(d.courseware.view&&d.courseware.view.audioPlaying);
     if(wantPlay===lastAudioPlaying)return;
+    var box=activeCwBox;
+    var au=box.querySelector?box.querySelector('audio'):null;
+    if(!au){
+      if(audioNotice){audioNotice.hidden=!wantPlay;audioNotice.textContent='本页没有配音，请老师核对课件'}
+      lastAudioPlaying=wantPlay;return;
+    }
     lastAudioPlaying=wantPlay;
-    var au=activeCwBox.querySelector?activeCwBox.querySelector('audio'):null;
-    if(!au)return;
     if(wantPlay){
-      try{var pr=au.play();if(pr&&pr.catch)pr.catch(function(){})}catch(_e){}
+      function playbackFailed(){if(activeCwBox===box&&audioNotice)audioNotice.hidden=false}
+      try{
+        var pr=au.play();
+        if(pr&&pr.catch)pr.catch(playbackFailed);
+      }catch(_e){playbackFailed()}
     }else{
+      if(audioNotice)audioNotice.hidden=true;
       try{au.pause()}catch(_e2){}
     }
   }
@@ -676,7 +685,7 @@ function board(){
     var keepScroll=!!scrollBody&&viewKey(d)===lastViewKey;
     var oldScroll=keepScroll?scrollBody.scrollTop:0;
     var keepFocus=keepScroll&&document.activeElement===scrollBody;
-    wrap.textContent='';scrollBody=null;clockNode=null;activeCwBox=null;lastAudioPlaying=null;
+    wrap.textContent='';scrollBody=null;clockNode=null;activeCwBox=null;lastAudioPlaying=null;audioNotice=null;
     if(d.status==='planned'||d.status==='finished'||d.covered){
       wrap.appendChild(el('div',{style:'opacity:.75;font-size:2.2vh',text:d.title}));
       var waitText=d.status==='planned'?'马上开始上课':d.status==='finished'?'下课了，谢谢大家':'请看老师';
@@ -692,6 +701,8 @@ function board(){
     if(d.deck)headRight.appendChild(el('span',{style:'font-size:1.85vh;color:rgba(255,255,255,.82);background:rgba(255,255,255,.1);padding:0.25vh 0.8vw;border-radius:999px;white-space:nowrap',text:'第 '+(d.deck.index+1)+' / '+d.deck.total+' 页'}));
     headRight.appendChild(clockNode);
     wrap.appendChild(el('div',{class:'board-topbar',style:'display:flex;justify-content:space-between;align-items:center;gap:1.2vw;padding-bottom:0.7vh;border-bottom:1px solid rgba(255,255,255,.14);flex:none'},headLeft,headRight));
+    audioNotice=el('div',{hidden:true,role:'status',style:'background:#7f1d1d;color:#fff;padding:0.6vh 1vw;border-radius:8px;font-size:1.8vh;flex:none',text:'大屏未能自动播放配音，请在大屏点击音频条的播放按钮'});
+    wrap.appendChild(audioNotice);
     var body=el('div',{tabindex:'0',role:'region','aria-label':'课堂投影内容',style:'flex:1;min-height:0;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;line-height:1.45'});
     body.style.overflow='auto';
     wrap.appendChild(body);
@@ -705,6 +716,11 @@ function board(){
       if(topContent.length){var top=el('div',{style:'font-size:1.85vh;margin-bottom:0.6vh;flex:none'});body.appendChild(top);boardLayout(top,topContent,false)}
       var cwBox=el('div',{style:d.courseware.kind==='slide'?'flex:0 0 auto;width:100%':'flex:1;min-height:0;display:flex;flex-direction:column'});body.appendChild(cwBox);cwRender(cwBox,d.courseware,d.courseware.view,true,false);
       activeCwBox=cwBox;lastAudioPlaying=!!(d.courseware.view&&d.courseware.view.audioPlaying);
+      var slideAudio=cwBox.querySelector?cwBox.querySelector('audio'):null;
+      if(slideAudio&&slideAudio.addEventListener){
+        slideAudio.addEventListener('play',function(){if(activeCwBox===cwBox&&audioNotice)audioNotice.hidden=true});
+        slideAudio.addEventListener('error',function(){if(activeCwBox===cwBox&&audioNotice)audioNotice.hidden=false});
+      }
       scrollBody=body;lastRenderKey=nextKey;lastViewKey=viewKey(d);
       if(keepScroll)body.scrollTop=oldScroll;
       updateClock();return;

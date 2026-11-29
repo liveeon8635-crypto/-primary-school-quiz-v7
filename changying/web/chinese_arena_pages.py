@@ -302,16 +302,32 @@ function caAudioBox(q,opts){
   btn.onclick=function(){
     if(maxPlays>0&&played>=maxPlays)return;
     caStopAudio();
-    played+=1;
-    playState[q.id]=played;
     updateMeta(true);
-    var au=new Audio(q.audioUrl);
-    CA_AUDIO_OBJ=au;
-    try{au.playbackRate=rate}catch(_e){}
-    au.onended=function(){CA_AUDIO_OBJ=null;updateMeta(false)};
-    au.onerror=function(){CA_AUDIO_OBJ=null;updateMeta(false);meta.textContent='音频加载失败，请重试'};
-    var p=au.play();
-    if(p&&typeof p.catch==='function'){p.catch(function(){updateMeta(false);meta.textContent='请再次点击播放'})}
+    var au,started=false;
+    function markStarted(){
+      if(started)return;
+      started=true;played+=1;playState[q.id]=played;
+      updateMeta(true);
+    }
+    function failed(text){updateMeta(false);meta.textContent=text}
+    try{
+      au=new Audio(q.audioUrl);
+      CA_AUDIO_OBJ=au;
+      try{au.playbackRate=rate}catch(_e){}
+      au.onplaying=function(){if(CA_AUDIO_OBJ===au)markStarted()};
+      au.onended=function(){CA_AUDIO_OBJ=null;updateMeta(false)};
+      au.onerror=function(){
+        if(CA_AUDIO_OBJ!==au)return;
+        CA_AUDIO_OBJ=null;failed('音频加载失败，请重试');
+      };
+      var p=au.play();
+      if(p&&typeof p.catch==='function'){
+        p.catch(function(){
+          if(CA_AUDIO_OBJ!==au)return;
+          CA_AUDIO_OBJ=null;failed('请再次点击播放');
+        });
+      }
+    }catch(_e2){CA_AUDIO_OBJ=null;failed('音频加载失败，请重试')}
   };
   box.appendChild(btn);
   if(allowSlow){

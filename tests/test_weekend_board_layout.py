@@ -340,8 +340,10 @@ def test_board_slide_audio_toggle_and_resize_do_not_rebuild_dom():
     harness = r'''
 const assert=require('assert');
 class E{
-  constructor(tag,attrs){this.tag=tag;this.attrs=attrs||{};this.children=[];this.style={};this.scrollTop=0}
+  constructor(tag,attrs){this.tag=tag;this.attrs=attrs||{};this.children=[];this.style={};this.scrollTop=0;this.hidden=!!this.attrs.hidden;this.listeners={};this._text=this.attrs.text||''}
   appendChild(node){this.children.push(node);return node}
+  addEventListener(name,fn){this.listeners[name]=fn}
+  dispatch(name){if(this.listeners[name])this.listeners[name]()}
   set textContent(value){this._text=String(value||'');this.children=[]}
   get textContent(){return this._text||''}
   querySelector(sel){
@@ -355,7 +357,7 @@ function find(node,predicate){if(predicate(node))return node;for(const child of 
 const root=new E('div'),bodyElement=new E('body'),intervals=[],handlers={};
 const window={innerWidth:1280,innerHeight:800,addEventListener:(name,fn)=>{handlers[name]=fn}};
 const document={body:bodyElement,activeElement:bodyElement,getElementById:id=>find(root,n=>n.attrs.id===id)};
-let cwCalls=0,playCalls=0,pauseCalls=0;
+let cwCalls=0,playCalls=0,pauseCalls=0,failNextPlay=false;
 const data={
   id:1,title:'语文第12课',status:'running',covered:false,currentStage:2,stageName:'短文阅读',goal:'精读',
   remainingSeconds:900,content:['图文幻灯片'],
@@ -372,8 +374,9 @@ function msg(v){root.textContent=v}
 function boardLayout(box,c){box.appendChild(el('div',{text:(c||[]).join('|')}))}
 function cwRender(box){
   cwCalls++;
+  if(data.courseware.view.slideIndex===1)return;
   const au=el('audio',{});
-  au.play=function(){playCalls++;return Promise.resolve()};
+  au.play=function(){playCalls++;return failNextPlay?Promise.reject(new Error('autoplay blocked')):Promise.resolve()};
   au.pause=function(){pauseCalls++};
   box.appendChild(au);
 }
@@ -397,6 +400,20 @@ async function flush(){await new Promise(resolve=>setImmediate(resolve))}
   await flush();
   assert.equal(cwCalls,1,'pausing audioPlaying on slide must NOT rebuild DOM');
   assert.equal(pauseCalls,1);
+  failNextPlay=true;
+  data.courseware.view.audioPlaying=true;
+  intervals.find(x=>x.ms===3000).fn();
+  await flush();
+  const audioNotice=find(root,n=>n.attrs.role==='status'&&n.textContent.includes('大屏未能自动播放'));
+  assert(audioNotice&&!audioNotice.hidden,'failed autoplay must show a manual-play instruction');
+  intervals.find(x=>x.ms===3000).fn();
+  await flush();
+  assert.equal(playCalls,2,'identical polling state must not repeatedly autoplay');
+  firstBody.querySelector('audio').dispatch('play');
+  assert.equal(audioNotice.hidden,true,'manual playback clears the warning');
+  data.courseware.view.audioPlaying=false;
+  intervals.find(x=>x.ms===3000).fn();
+  await flush();
   handlers.resize();
   assert.equal(cwCalls,1,'resize on slide courseware must NOT rebuild DOM');
   assert.strictEqual(scrollBody(),firstBody);
@@ -404,6 +421,16 @@ async function flush(){await new Promise(resolve=>setImmediate(resolve))}
   intervals.find(x=>x.ms===3000).fn();
   await flush();
   assert.equal(cwCalls,2,'changing slideIndex MUST repaint');
+  data.courseware.view.audioPlaying=true;
+  intervals.find(x=>x.ms===3000).fn();
+  await flush();
+  const missingNotice=find(root,n=>n.attrs.role==='status');
+  assert(missingNotice&&!missingNotice.hidden&&missingNotice.textContent.includes('本页没有配音'),
+    'a missing audio bar needs an actionable explanation');
+  data.courseware.view.audioPlaying=false;
+  intervals.find(x=>x.ms===3000).fn();
+  await flush();
+  assert.equal(missingNotice.hidden,true,'the warning clears when the teacher stops playback');
   console.log('OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
 '''
