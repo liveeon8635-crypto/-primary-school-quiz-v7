@@ -19,7 +19,7 @@ def test_english_star_map_renders_speech_button_on_modern_and_safari12():
             page = client.get("/v1/english-star-map", headers={"User-Agent": agent})
             assert page.status_code == 200
             assert "function eaSpeakStem(" in page.text
-            assert "eaSpeakStem(q.text,ageProf.speechRate||0.9)" in page.text
+            assert "eaSpeakStem(q.text,ageProf.speechRate||0.9,function(message)" in page.text
             if old:
                 assert page.headers.get("x-changying-safari12") == "compiled-v1"
 
@@ -40,7 +40,7 @@ synth.voices = [
   {name: 'Mandarin', lang: 'zh-CN'},
   {name: 'English Natural', lang: 'en-US'},
 ];
-const window = {speechSynthesis: synth};
+const window = {speechSynthesis: synth, SpeechSynthesisUtterance, setTimeout() { return 1; }, clearTimeout() {}};
 function SpeechSynthesisUtterance(text) { this.text = text; }
 function el(tag, attrs, ...children) {
   return {tag, attrs: attrs || {}, children, appendChild(child) { this.children.push(child); return child; }};

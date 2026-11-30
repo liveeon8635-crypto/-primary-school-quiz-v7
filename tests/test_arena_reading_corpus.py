@@ -46,8 +46,8 @@ const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const source = input.sources;
 const natural = {name:'Mandarin Natural',lang:'zh-CN'};
 const synth = {spoken:[],cancel(){},speak(u){this.spoken.push(u)},getVoices(){return [natural,{name:'English Natural',lang:'en-US'}]}};
-const window = {speechSynthesis:synth,SpeechSynthesisUtterance:function(text){this.text=text}};
 function SpeechSynthesisUtterance(text){this.text=text}
+const window = {speechSynthesis:synth,setTimeout(){return 1},clearTimeout(){},SpeechSynthesisUtterance};
 const mathCode = source.math.slice(source.math.indexOf('function maSpeakStem('),source.math.indexOf('function maBuildStemRow('));
 const readMath = new Function('window',mathCode+';return maSpeakStem;')(window);
 const chineseCode = source.chinese.slice(source.chinese.indexOf('var CA_AUDIO_OBJ=null;'),source.chinese.indexOf('function caTopbar('));
@@ -122,9 +122,21 @@ const assert = require('assert');
 const payload = JSON.parse(require('fs').readFileSync(0,'utf8'));
 const natural={name:'Mandarin Natural',lang:'zh-CN'};
 const synth={spoken:[],cancel(){},getVoices(){return [{name:'Other',lang:'zh-TW'},natural]},speak(u){this.spoken.push(u)}};
-const window={speechSynthesis:synth};
 function SpeechSynthesisUtterance(text){this.text=text}
-function el(tag,attrs,...children){return {tag,attrs:attrs||{},children,appendChild(child){this.children.push(child);return child}}}
+const window={speechSynthesis:synth,setTimeout(){return 1},clearTimeout(){},SpeechSynthesisUtterance};
+function el(tag,attrs,...children){
+  const node={tag,attrs:attrs||{},children,appendChild(child){this.children.push(child);return child}};
+  node.querySelector=function(selector){
+    if(selector!=='[data-read-status]')return null;
+    const visit=current=>{
+      if(current&&current.attrs&&current.attrs['data-read-status'])return current;
+      for(const child of (current&&current.children)||[]){const found=visit(child);if(found)return found}
+      return null;
+    };
+    return visit(node);
+  };
+  return node;
+}
 const source=payload.source;
 const player=source.slice(source.indexOf('var CA_AUDIO_OBJ=null;'),source.indexOf('function caTopbar('));
 const renderer=source.slice(source.indexOf('function caRenderQuestionBody('),source.indexOf('function cmHasTask('));
@@ -142,12 +154,19 @@ assert.equal(synth.spoken[0].rate,.88);
 const low=render({questionType:'reading_choice',text:'根据短文填空：____',options:['春天','夏天']},{},()=>{},
   {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
 findButton(low).attrs.onclick();
-assert(synth.spoken[1].text.includes('空白处'));
-assert(synth.spoken[1].text.includes('A：春天'));
-assert(synth.spoken[1].text.includes('B：夏天'));
+assert.equal(synth.spoken[1].text,'根据短文填空：空白处。选项：A：春天；B：夏天');
+const question=render({questionType:'basic_choice',text:'下面哪一组全部是「单韵母」？',options:['b p m f','a o e i u ü']},{},()=>{},
+  {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
+findButton(question).attrs.onclick();
+assert.equal(synth.spoken[2].text,'下面哪一组全部是「单韵母」？ 选项：A：b p m f；B：a o e i u ü');
+assert(!/[？?]。/.test(synth.spoken[2].text),'do not append a full stop after a question mark');
+const colon=render({questionType:'basic_choice',text:'第二个“爸”读得又轻又短，它是：',options:['第一声','轻声']},{},()=>{},
+  {ageProfile:{tier:'g12_playful',stemReadAloud:true,optionReadAloud:true,speechRate:.85}});
+findButton(colon).attrs.onclick();
+assert.equal(synth.spoken[3].text,'第二个“爸”读得又轻又短，它是，选项：A：第一声；B：轻声');
 synth.getVoices=()=>{throw Error('not ready')};
 findButton(low).attrs.onclick();
-assert.equal(synth.spoken[2].voice,undefined,'voice discovery failure keeps browser fallback');
+assert.equal(synth.spoken[4].voice,undefined,'voice discovery failure keeps browser fallback');
 console.log('OK');
 """
     result = subprocess.run(

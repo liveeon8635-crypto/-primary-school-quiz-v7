@@ -151,11 +151,14 @@ function eaRenderGradeBar(data,onSwitch){
   }
   return bar;
 }
-function eaSpeakStem(text,rate){
-  if(!window.speechSynthesis||!text)return;
-  var synth=window.speechSynthesis, id=++EA_STEM_SPEECH_ID;
+function eaSpeakStem(text,rate,onStatus){
+  var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+  if(!synth||!Utterance||!text){if(text&&onStatus)onStatus('当前浏览器不支持网页朗读');return false}
+  var id=++EA_STEM_SPEECH_ID;
   EA_STEM_UTTERANCES=[];
-  try{synth.cancel()}catch(_e){}
+  try{
+    if(synth.speaking||synth.pending||synth.paused)synth.cancel();
+  }catch(_e){}
   var spoken=String(text)
     .replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ')
     .replace(/空白处\s*[.!?]/g,'空白处。')
@@ -169,31 +172,40 @@ function eaSpeakStem(text,rate){
     words+=tokens[i];
   }
   if(words.trim())parts.push({text:words.trim(),lang:lang||'en-US'});
-  var voices=[];
+  var voices=[],started=false,startTimer=null;
   try{voices=synth.getVoices?synth.getVoices():[]}catch(_e2){}
   function speakNext(){
-    if(id!==EA_STEM_SPEECH_ID||!parts.length)return;
+    if(id!==EA_STEM_SPEECH_ID)return;
+    if(!parts.length){if(onStatus)onStatus('');return}
     var part=parts.shift();
     try{
-      var u=new SpeechSynthesisUtterance(part.text);
+      var u=new Utterance(part.text);
       u.lang=part.lang;
       u.rate=rate||0.9;
+      u.volume=1;
       for(var j=0;j<voices.length;j++){
         if((voices[j].lang||'').replace('_','-').toLowerCase()!==part.lang.toLowerCase())continue;
         if(!u.voice)u.voice=voices[j];
         if(/natural|晓晓|xiaoxiao/i.test(voices[j].name||'')){u.voice=voices[j];break}
       }
+      u.onstart=function(){started=true;if(startTimer)window.clearTimeout(startTimer);if(id===EA_STEM_SPEECH_ID&&onStatus)onStatus('正在朗读…')};
+      u.onerror=function(){if(startTimer)window.clearTimeout(startTimer);if(id===EA_STEM_SPEECH_ID&&onStatus)onStatus('手机浏览器没有启动朗读，请检查网页语音支持')};
       u.onend=speakNext;
       EA_STEM_UTTERANCES.push(u);
       synth.speak(u);
-    }catch(_e3){}
+      if(synth.paused&&synth.resume)synth.resume();
+    }catch(_e3){if(onStatus)onStatus('手机浏览器没有启动朗读')}
   }
   speakNext();
+  startTimer=window.setTimeout(function(){
+    if(id===EA_STEM_SPEECH_ID&&!started&&onStatus)onStatus(synth.speaking||synth.pending?'浏览器仍在准备朗读…':'浏览器没有开始朗读，请检查网页语音支持');
+  },2000);
+  return true;
 }
 function eaStopAudio(){
   EA_STEM_SPEECH_ID++;EA_STEM_UTTERANCES=[];
   if(EA_AUDIO_OBJ){try{EA_AUDIO_OBJ.pause();EA_AUDIO_OBJ.currentTime=0}catch(_e){}EA_AUDIO_OBJ=null}
-  if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e2){}}
+  if(window.speechSynthesis){try{if(window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused)window.speechSynthesis.cancel()}catch(_e2){}}
 }
 function eaTopbar(active,pts){
   var bar=el('div',{class:'ma-topbar'});
@@ -424,9 +436,14 @@ function eaRenderQuestionBody(q,ansObj,onChange,audioOpts){
     wrap.appendChild(el('div',{class:'ma-custom-badge',text:'★ 老师精选'}));
   }
   if(ageProf.stemReadAloud){
+    var readStatus=el('span',{class:'ma-muted','aria-live':'polite','role':'status'});
     wrap.appendChild(el('div',{class:'ma-q-stem-row'},
       el('p',{class:'ma-q-text',text:q.text}),
-      el('button',{type:'button',class:'ma-tts-btn',text:'🔊 读题',onclick:function(){eaSpeakStem(q.text,ageProf.speechRate||0.9)}})));
+      el('button',{type:'button',class:'ma-tts-btn',text:'🔊 读题',onclick:function(){
+        readStatus.textContent='正在尝试朗读…';
+        eaSpeakStem(q.text,ageProf.speechRate||0.9,function(message){readStatus.textContent=message||''});
+      }})));
+    wrap.appendChild(readStatus);
   }else{
     wrap.appendChild(el('p',{class:'ma-q-text',text:q.text}));
   }
