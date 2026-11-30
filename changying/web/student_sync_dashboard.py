@@ -58,8 +58,7 @@ async function practice(){
   $("#startOfflineP").onclick=()=>startQuiz(qs.slice(0,10),"离线练习",null);
   return;
  }
- $("#page").innerHTML=head("自主练习","知识地图点亮与应试专项分级")+
-  '<div class="card" id="practice-hub-loading"><p class="muted">正在加载数学、英语与语文练习进度…</p></div>';
+ $("#page").innerHTML='<div class="card" id="practice-hub-loading"><p class="muted">正在加载数学、英语与语文练习进度…</p></div>';
  let curSubj=(window.__CY_PRACTICE_SUBJ__==='english'||window.__CY_PRACTICE_SUBJ__==='chinese')?window.__CY_PRACTICE_SUBJ__:'math';
  let curGrade=[1,2,3,4,5,6].includes(Number(window.__CY_ARENA_GRADE__))?Number(window.__CY_ARENA_GRADE__):0;
  let curSem='';try{const sv=localStorage.getItem('cy_arena_semester');if(sv==='上册'||sv==='下册')curSem=sv}catch(_e){}
@@ -147,40 +146,34 @@ async function practice(){
     '</div>'
    :'';
   const gradeBtns=[[1,'一年级'],[2,'二年级'],[3,'三年级'],[4,'四年级'],[5,'五年级'],[6,'六年级']].map(g=>
-   '<button type="button" class="btn '+(curGrade===g[0]?'primary':'ghost')+' phGradeBtn" data-grade="'+g[0]+'" style="padding:5px 12px;min-height:auto;font-size:13px">'+g[1]+(stuGrade===g[0]?'·本年':'')+'</button>'
+   '<button type="button" class="btn '+(curGrade===g[0]?'primary':'ghost')+' phGradeBtn" data-grade="'+g[0]+'" aria-pressed="'+(curGrade===g[0]?'true':'false')+'" style="padding:5px 12px;min-height:auto;font-size:13px">'+g[1]+'</button>'
   ).join('');
-  $("#page").innerHTML=head("自主练习","不限教材版本 · 语数英各科独立每日 30 分上限 · 积分同步计入全站账本")+
-   cheerHtml+taskHtml+
-   '<div class="card" style="display:flex;flex-direction:column;gap:12px;padding:14px 18px">'+
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #f1e8df">'+
-     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+
-      '<span class="muted" style="font-size:13px;font-weight:700">练习年级：</span>'+
-      '<div style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px;flex-wrap:wrap">'+gradeBtns+'</div>'+
-      (relText?'<span class="badge" style="background:#f5efe8;color:#65595a;font-weight:700">'+esc(relText)+'</span>':'')+
-      (tierShort?'<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">'+esc(tierShort)+'</span>':'')+
-     '</div>'+
-     '<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">全站积分 '+Number(pts.balance||0)+'（本科今日 +'+Number(pts.todayEarned||0)+'/'+Number(pts.dailyCap||30)+'）</span>'+
-    '</div>'+
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'+
-     '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+
-      '<div style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px">'+
+  $("#page").innerHTML='<style>@media (max-width:640px){.ph-grade-selector{display:flex!important;flex-wrap:nowrap!important;width:100%;gap:3px!important}.ph-grade-selector .phGradeBtn{flex:1 1 0;min-width:0;min-height:44px!important;padding:8px 2px!important;font-size:11px!important;white-space:nowrap}.ph-subject-row{display:flex!important;width:100%;position:sticky;top:0;z-index:15;background:#fff;padding:8px 0}.ph-subject-row>div{display:flex!important;width:100%;gap:4px!important}.ph-subject-row button{flex:1 1 0;min-height:44px!important;padding:8px 2px!important}.ph-controls{position:relative}.ph-entry-card{display:flex!important;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none!important;color:inherit!important;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}.ph-entry-card:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(56,28,24,.18)!important}.ph-entry-card .ph-entry-action{margin-top:8px;text-align:center}.ph-entry-card h2{margin:0 0 6px}.ph-entry-card p{margin:0;line-height:1.6}}</style>'+cheerHtml+taskHtml+
+   '<div class="card ph-controls" style="display:flex;flex-direction:column;gap:12px;padding:14px 18px">'+
+    '<div class="ph-subject-row"><div style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px">'+
        '<button type="button" id="phSubjMath" class="btn '+(curSubj==='math'?'primary':'ghost')+'" style="padding:6px 14px;min-height:auto;font-size:13.5px">数学</button>'+
        '<button type="button" id="phSubjEng" class="btn '+(curSubj==='english'?'primary':'ghost')+'" style="padding:6px 14px;min-height:auto;font-size:13.5px">英语</button>'+
        '<button type="button" id="phSubjChi" class="btn '+(curSubj==='chinese'?'primary':'ghost')+'" style="padding:6px 14px;min-height:auto;font-size:13.5px">语文</button>'+
-      '</div>'+
+      '</div></div>'+
+    '<div class="ph-grade-row" style="display:flex;flex-direction:column;align-items:stretch;gap:6px">'+
+      '<span class="muted" style="font-size:13px;font-weight:700">练习年级：</span><div class="ph-grade-selector" style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px;flex-wrap:wrap">'+gradeBtns+'</div>'+
+      (relText?'<span class="badge" style="background:#f5efe8;color:#65595a;font-weight:700">'+esc(relText)+'</span>':'')+
+      (tierShort?'<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">'+esc(tierShort)+'</span>':'')+
+    '</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #f1e8df">'+
       '<div><b>'+gradeLabel+' · '+conf.name+'练习概览</b><div class="muted" style="margin-top:4px">已点亮 '+Number(s.litNodes)+'/'+Number(s.totalNodes)+'（'+pct+'%）'+(s.repairNodes?' · 待修补 '+Number(s.repairNodes)+' 个':'')+'</div></div>'+
-     '</div>'+
+      '<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">全站积分 '+Number(pts.balance||0)+'（本科今日 +'+Number(pts.todayEarned||0)+'/'+Number(pts.dailyCap||30)+'）</span>'+
     '</div>'+
    '</div>'+
    '<div class="grid2" style="margin-top:12px;padding-bottom:84px">'+
-    '<div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px">'+
+    '<a class="card ph-entry-card" href="'+conf.mapHref+'" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none;color:inherit">'+
      '<div><h2 style="margin:0 0 6px">'+conf.mapTitle+'（'+gradeLabel+'）</h2><p class="muted" style="margin:0;line-height:1.6">'+conf.mapDesc+(s.repairNodes?' 当前有 '+Number(s.repairNodes)+' 个专项失分点待修补。':'')+'</p></div>'+
-     '<a class="btn primary full" href="'+conf.mapHref+'" style="text-align:center;text-decoration:none">打开'+conf.mapTitle+'</a>'+
-    '</div>'+
-    '<div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px">'+
+     '<span class="btn primary full ph-entry-action" style="text-align:center">打开'+conf.mapTitle+'</span>'+
+    '</a>'+
+    '<a class="card ph-entry-card" href="'+conf.spHref+'" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none;color:inherit">'+
      '<div><h2 style="margin:0 0 6px">'+conf.spTitle+'（'+gradeLabel+'）</h2><p class="muted" style="margin:0;line-height:1.6">'+conf.spDesc+(best?' 当前最高：'+esc(best.code+' '+best.name)+'。':' 可直接开考，无需前置。')+'</p></div>'+
-     '<a class="btn secondary full" href="'+conf.spHref+'" style="text-align:center;text-decoration:none">进入'+conf.spTitle+'</a>'+
-    '</div>'+
+     '<span class="btn secondary full ph-entry-action" style="text-align:center">进入'+conf.spTitle+'</span>'+
+    '</a>'+
    '</div>';
   const bm=$("#phSubjMath"),be=$("#phSubjEng"),bc=$("#phSubjChi"),ba=$("#phCheerAck");
   if(bm)bm.onclick=()=>{curSubj='math';renderPracticeHub()};
