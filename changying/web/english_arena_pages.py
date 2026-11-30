@@ -73,6 +73,8 @@ ENGLISH_EXTRA_CSS = """<style>
 
 COMMON_ENGLISH_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
 var EA_AUDIO_OBJ=null;
+var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
+if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
 var EA_STEM_SPEECH_ID=0,EA_STEM_UTTERANCES=[];
 var EA_LOW_GRADE_BRIDGED=false;
 function eaGetActiveGrade(){
@@ -122,7 +124,7 @@ function eaRenderGradeBar(data,onSwitch){
     {grade:6,label:'六年级',relation:'advance',relationLabel:'超前探索'}
   ];
   var curG=Number(data.grade||eaGetActiveGrade()||5);
-  var pills=el('div',{class:'ma-grade-pills'});
+  var pills=el('div',{class:'ma-grade-pills count-'+grades.length});
   grades.forEach(function(item){
     var isOn=(Number(item.grade)===curG);
     var relCls='ma-grade-rel '+(item.relation||'');
@@ -236,8 +238,28 @@ function eaTopbar(active,pts){
   var u=window.__CY_ARENA_USER__;
   if(u)right.appendChild(el('span',{id:'identityChip',class:'ma-user-pill',text:(u.name?u.name+' · ':'')+'学生'}));
   if(pts)right.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 英语今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
-  bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);
+  if(!MA_ARENA_MOBILE_LAYOUT){bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);return bar}
+  var mobile=el('div',{class:'ma-mobile-nav'},
+    el('div',{class:'ma-mobile-row-main'},
+      el('a',{class:'ma-link-btn',href:'/classic?legacy=1&unified=1&page=practice',text:'‹ 返回练习'}),
+      el('div',{class:'ma-mobile-mode'},
+        el('a',{href:eaGradeHref('/v1/english-star-map'),class:active==='map'?'on':'',text:'知识地图'}),
+        el('a',{href:eaGradeHref('/v1/english-sprints'),class:active==='sprints'?'on':'',text:'应试专项'}))),
+    el('div',{class:'ea-subj ma-mobile-subject'},
+      el('a',{href:eaGradeHref(active==='sprints'?'/v1/math-sprints':'/v1/math-star-map'),text:'数学'}),
+      el('a',{href:eaGradeHref(active==='sprints'?'/v1/english-sprints':'/v1/english-star-map'),class:'on',text:'英语'}),
+      el('a',{href:eaGradeHref(active==='sprints'?'/v1/chinese-sprints':'/v1/chinese-star-map'),text:'语文'})));
+  bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);bar.appendChild(mobile);
+  eaSyncMobileAccount(pts);
   return bar;
+}
+function eaSyncMobileAccount(pts){
+  var header=document.querySelector('body>header');if(!header)return;
+  var info=header.querySelector('.ma-mobile-account');
+  if(!info){info=el('div',{class:'ma-mobile-account','aria-label':'学生与积分'});header.appendChild(info)}
+  info.textContent='';var u=window.__CY_ARENA_USER__;
+  if(u)info.appendChild(el('span',{class:'ma-user-pill',title:(u.name?u.name+' · ':'')+'学生',text:(u.name?u.name+' · ':'')+'学生'}));
+  if(pts)info.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
 }
 function eaFetchTasks(subject){
   return api('/student/arena-tasks').catch(function(){
@@ -275,6 +297,24 @@ function eaHelperTip(text,tag){
     el('div',{class:'ma-helper-body'},
       el('div',{class:'ma-helper-name',text:tag||'长缨助手'}),
       el('p',{class:'ma-helper-text',text:text})));
+}
+function eaSetOverviewHelperOpen(widget,open){
+  if(!widget)return;
+  widget.setAttribute('data-open',open?'true':'false');
+  var toggle=widget.querySelector('.ma-helper-fab');
+  if(toggle){toggle.setAttribute('aria-expanded',open?'true':'false');toggle.setAttribute('aria-label',open?'收起长缨助手建议':'展开长缨助手建议')}
+}
+function eaOverviewHelper(text,tag){
+  if(!MA_ARENA_MOBILE_LAYOUT)return eaHelperTip(text,tag);
+  var autoOpen=!window.__CY_ARENA_HELPER_AUTO_OPENED__;
+  if(autoOpen)window.__CY_ARENA_HELPER_AUTO_OPENED__=true;
+  var wrap=el('div',{class:'ma-helper-float','data-open':autoOpen?'true':'false'});
+  var bubble=el('div',{class:'ma-helper-bubble'});
+  bubble.appendChild(el('button',{type:'button',class:'ma-helper-close','aria-label':'关闭学习建议',text:'×',onclick:function(){eaSetOverviewHelperOpen(wrap,false)}}));
+  bubble.appendChild(eaHelperTip(text,tag));
+  wrap.appendChild(bubble);
+  wrap.appendChild(el('button',{type:'button',class:'ma-helper-fab','aria-expanded':autoOpen?'true':'false','aria-label':autoOpen?'收起长缨助手建议':'展开长缨助手建议',text:'建议',onclick:function(){eaSetOverviewHelperOpen(wrap,wrap.getAttribute('data-open')!=='true')}}));
+  return wrap;
 }
 function eaPointsGain(awarded,pts){
   if(!awarded)return null;
@@ -743,7 +783,7 @@ function emRenderMap(){
   EM_SUM.textContent='';
   var gradeBar=eaRenderGradeBar(d,function(){EM_SEL=null;emLoad()});
   if(gradeBar)EM_SUM.appendChild(gradeBar);
-  EM_SUM.appendChild(el('div',{class:'ma-card'},
+  EM_SUM.appendChild(el('div',{class:'ma-card'+(MA_ARENA_MOBILE_LAYOUT?' ma-intro-card':'')},
     el('div',{class:'ma-sum-top'},
       el('div',{},
         el('div',{class:'ma-eyebrow',text:'小学'+gLabel+' · 通用英语知识地图'}),
@@ -767,7 +807,7 @@ function emRenderMap(){
       ?('你有 '+s.repairNodes+' 个标红的英语薄弱点，建议先回地图做一次 5 题轻微测把它修补掉，立刻得 +2 积分！')
       :(s.litNodes===0?'欢迎来到'+gLabel+'英语知识地图！这里不限教材版本、不设压迫倒计时，选一个你喜欢的知识点点亮第一颗星吧！'
         :'已经点亮 '+s.litNodes+' 个英语节点啦！把每个节点冲到三星精通，再结合听说读写专项效果更棒！'));
-  EM_SUM.appendChild(eaHelperTip(tipText,'长缨助手 · 英语闯关建议'));
+  EM_SUM.appendChild(eaOverviewHelper(tipText,'长缨助手 · 英语闯关建议'));
 
   EM_DOMS.textContent='';
   var grid=el('div',{class:'ma-domains'});
@@ -841,6 +881,7 @@ function emRenderDetail(){
     go));
 }
 function emStartQuiz(n){
+  eaSetOverviewHelperOpen(EM_SUM&&EM_SUM.querySelector('.ma-helper-float'),false);
   emNotice('正在准备 '+n.key+' 微测…');
   api('/student/english-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
     emNotice('');
@@ -979,7 +1020,7 @@ function esRenderLobby(){
   ES_BODY.textContent='';
   var gradeBar=eaRenderGradeBar(d,function(){esLoad()});
   if(gradeBar)ES_BODY.appendChild(gradeBar);
-  ES_BODY.appendChild(el('div',{class:'ma-card'},
+  ES_BODY.appendChild(el('div',{class:'ma-card'+(MA_ARENA_MOBILE_LAYOUT?' ma-intro-card':'')},
     el('div',{class:'ma-eyebrow',text:'小学'+gLabel+' · 听说读写四大能力应试专项'}),
     el('h2',{class:'ma-h1',text:'英语应试专项（'+gLabel+'）'}),
     el('p',{class:'ma-sub',text:'听 / 说专项采用「单题限时」还原考场节奏；读 / 写专项采用「整体倒计时」支持回看检查。达标（L2+）自动反哺点亮知识地图！'})));
@@ -988,7 +1029,7 @@ function esRenderLobby(){
     else{location.href=eaGradeHref('/v1/english-star-map')+'#node='+encodeURIComponent(t.targetKey)}
   });
   if(banner)ES_BODY.appendChild(banner);
-  ES_BODY.appendChild(eaHelperTip('四个专项按「听、说、读、写」独立开考，无需先刷完地图！考完会自动把薄弱考点标红到地图，方便精准修补。','长缨助手 · 备考提示'));
+  ES_BODY.appendChild(eaOverviewHelper('四个专项按「听、说、读、写」独立开考，无需先刷完地图！考完会自动把薄弱考点标红到地图，方便精准修补。','长缨助手 · 备考提示'));
 
   var grid=el('div',{class:'ma-sprints'});
   d.sprints.forEach(function(sp){
@@ -1023,6 +1064,7 @@ function esPerQuestionSec(att){
 }
 
 function esStart(slug){
+  eaSetOverviewHelperOpen(ES_BODY&&ES_BODY.querySelector('.ma-helper-float'),false);
   esNotice('正在组卷开考…');
   api('/student/english-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(att){
     esNotice('');

@@ -186,6 +186,16 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 .ma-grade-rel.advance{background:var(--ma-blue-soft);color:var(--ma-blue)}
 .ma-age-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;background:#fcf6ef;border:1px solid #ead8cb;color:var(--ma-muted);font-size:12px;font-weight:700}
 
+/* 数学星图与专项：学习建议移动到悬浮气泡；桌面仍作为页面内容展示 */
+html.ma-arena-mobile-layout .ma-mobile-account,html.ma-arena-mobile-layout .ma-mobile-nav,html.ma-arena-mobile-layout .ma-sum-mobile-meta{display:none}
+html.ma-arena-mobile-layout .ma-mobile-account{align-items:center;gap:4px;min-width:0}
+html.ma-arena-mobile-layout .ma-sem-summary-row{display:flex;align-items:center;gap:0}
+html.ma-arena-mobile-layout .ma-sem-short,html.ma-arena-mobile-layout .ma-sum-icon{display:none}
+html.ma-arena-mobile-layout .ma-helper-float{position:relative}
+html.ma-arena-mobile-layout .ma-helper-bubble{position:relative}
+html.ma-arena-mobile-layout .ma-helper-close,html.ma-arena-mobile-layout .ma-helper-fab{display:none}
+html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
+
 /* 题干旁语音伴读按钮（G3/G4 友好） */
 .ma-q-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ma-q-head .ma-q-text{margin:0;flex:1}
@@ -279,10 +289,54 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
   .ma-btn-primary{background:var(--m-brand);color:#fff}
   .ma-btn-ghost{border-color:var(--m-brand);color:var(--m-brand)}
   #cy-pa-restore,#cy-product-assistant-fab{width:40px!important;height:40px!important;right:8px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;box-shadow:var(--m-sh-3)}
+  html.ma-arena-mobile-layout body>header{height:44px;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+  html.ma-arena-mobile-layout body>header h1{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  html.ma-arena-mobile-layout body>header>a{flex:0 0 auto;white-space:nowrap}
+  html.ma-arena-mobile-layout body>header .ma-mobile-account{display:flex;flex:0 0 auto;margin-left:auto}
+  html.ma-arena-mobile-layout body>header .ma-user-pill{max-width:70px;overflow:hidden;text-overflow:ellipsis;padding:3px 5px;font-size:10px}
+  html.ma-arena-mobile-layout body>header .ma-pts{min-height:30px;padding:2px 5px;font-size:10px;box-shadow:none}
+  html.ma-arena-mobile-layout .ma-topbar{display:block;padding:5px}
+  html.ma-arena-mobile-layout .ma-topbar-left,html.ma-arena-mobile-layout .ma-topbar-right,html.ma-arena-mobile-layout .ma-topbar>.ma-seg{display:none!important}
+  html.ma-arena-mobile-layout .ma-mobile-nav{display:flex;flex-direction:column;gap:4px}
+  html.ma-arena-mobile-layout .ma-mobile-row-main{display:flex;align-items:stretch;gap:4px;width:100%}
+  html.ma-arena-mobile-layout .ma-mobile-row-main>.ma-link-btn{flex:0 0 112px;padding:4px 5px;font-size:12px}
+  html.ma-arena-mobile-layout .ma-mobile-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;gap:3px;padding:0;background:#efe6dc;border-radius:10px}
+  html.ma-arena-mobile-layout .ma-mobile-mode a,html.ma-arena-mobile-layout .ma-mobile-subject a{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:4px 3px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:800;color:var(--m-text-2);box-sizing:border-box;white-space:nowrap}
+  html.ma-arena-mobile-layout .ma-mobile-mode a.on{background:var(--m-brand);color:#fff;box-shadow:0 2px 0 var(--ma-brand-dark)}
+  html.ma-arena-mobile-layout .ma-mobile-subject{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:100%;padding:0;background:#efe6dc;border-radius:10px;box-sizing:border-box}
+  html.ma-arena-mobile-layout .ma-mobile-subject a{background:transparent}
+  html.ma-arena-mobile-layout .ma-mobile-subject a.on{background:#fff;color:var(--m-brand);box-shadow:0 1px 3px rgba(56,28,24,.12)}
+  html.ma-arena-mobile-layout .ma-grade-bar{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:5px;background:var(--m-bg-1);border-radius:10px;box-shadow:var(--m-sh-1)}
+  html.ma-arena-mobile-layout .ma-grade-pills{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;width:100%}
+  html.ma-arena-mobile-layout .ma-grade-pills.count-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  html.ma-arena-mobile-layout .ma-grade-pill{display:flex;justify-content:center;min-width:0;min-height:44px;padding:4px 1px;border-radius:8px;font-size:11.5px;white-space:nowrap;box-shadow:none}
+  html.ma-arena-mobile-layout .ma-grade-rel,html.ma-arena-mobile-layout .ma-age-badge{display:none!important}
+  html.ma-arena-mobile-layout .ma-sem-summary-row{display:flex;align-items:stretch;gap:2px;width:100%;min-width:0}
+  html.ma-arena-mobile-layout .ma-sem-summary-row>.ma-sem-pills,html.ma-arena-mobile-layout .ma-sem-summary-row>.ma-sum-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;flex:1 1 0;gap:1px;min-width:0}
+  html.ma-arena-mobile-layout .ma-sem-pills{margin-top:0!important}
+  html.ma-arena-mobile-layout .ma-grade-bar .ma-sem-pills .ma-grade-pill{min-height:44px;padding:0 1px;font-size:10.5px;box-shadow:none}
+  html.ma-arena-mobile-layout .ma-sem-long{display:none!important}
+  html.ma-arena-mobile-layout .ma-sem-short{display:inline!important}
+  html.ma-arena-mobile-layout .ma-sum-meta{margin-top:0;font-size:10px;color:var(--m-text-2)}
+  html.ma-arena-mobile-layout .ma-sum-stat{display:flex;align-items:center;justify-content:center;gap:1px;min-width:0;overflow:hidden;font-size:10px}
+  html.ma-arena-mobile-layout .ma-sum-stat b{font-size:10px;color:var(--m-text-1)}
+  html.ma-arena-mobile-layout .ma-sum-icon{display:inline!important}
+  html.ma-arena-mobile-layout .ma-sum-long,html.ma-arena-mobile-layout .ma-sum-pct{display:none!important}
+  html.ma-arena-mobile-layout .ma-overview-card,html.ma-arena-mobile-layout .ma-intro-card{display:none!important}
+  html.ma-arena-mobile-layout .ma-helper-float{position:fixed;right:54px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2048;display:flex;align-items:flex-end}
+  html.ma-arena-mobile-layout .ma-helper-bubble{display:none;position:absolute;right:0;bottom:calc(100% + 8px);width:min(294px,calc(100vw - 78px));max-height:42vh;overflow:auto;padding:26px 8px 8px;border:1px solid #ead8cb;border-radius:14px;background:#fffaf6;box-shadow:0 10px 26px rgba(56,28,24,.18);box-sizing:border-box}
+  html.ma-arena-mobile-layout .ma-helper-float[data-open="true"] .ma-helper-bubble{display:block}
+  html.ma-arena-mobile-layout .ma-helper-float .ma-helper{padding:6px;background:transparent;border:0;box-shadow:none;animation:none}
+  html.ma-arena-mobile-layout .ma-helper-float .ma-helper-ava{width:30px;height:30px}
+  html.ma-arena-mobile-layout .ma-helper-float .ma-helper-text{font-size:12px;line-height:1.4}
+  html.ma-arena-mobile-layout .ma-helper-close{display:inline-flex;position:absolute;top:3px;right:4px;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:50%;background:#f4ece4;color:var(--ma-brand);font-size:22px;line-height:1;cursor:pointer}
+  html.ma-arena-mobile-layout .ma-helper-fab{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 7px;border:1px solid #efc0bc;border-radius:999px;background:#fff;color:var(--ma-brand);font-size:11px;font-weight:800;box-shadow:var(--m-sh-2);cursor:pointer}
 }
 </style>"""
 
 COMMON_ARENA_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
+var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
+if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
 function maRenderRoleOverview(role){
   root.textContent='';
   var isTeacher=(role==='teacher'||role==='admin');
@@ -379,27 +433,50 @@ function maInferGrade(key,fallback){
   if(s.indexOf('G6-')===0)return 6;
   return fallback||5;
 }
+function maSyncMobileAccount(pts){
+  var header=document.querySelector('body>header');
+  if(!header)return;
+  var info=header.querySelector('.ma-mobile-account');
+  if(!info){info=el('div',{class:'ma-mobile-account','aria-label':'学生与积分'});header.appendChild(info)}
+  info.textContent='';
+  var u=window.__CY_ARENA_USER__;
+  if(u)info.appendChild(el('span',{class:'ma-user-pill',title:(u.name?u.name+' · ':'')+'学生',text:(u.name?u.name+' · ':'')+'学生'}));
+  if(pts)info.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
+}
 function maTopbar(active,pts,grade){
   var curGrade=grade||window.__CY_ARENA_GRADE__||0;
   var qStr=maGradeQuery(curGrade);
+  var mapHref='/v1/math-star-map'+qStr,sprintHref='/v1/math-sprints'+qStr;
   var bar=el('div',{class:'ma-topbar'});
   var left=el('div',{class:'ma-topbar-left'},
     el('a',{class:'ma-link-btn',href:'/classic?legacy=1&unified=1&page=practice',text:'‹ 返回练习'}),
     el('div',{class:'ea-subj'},
-      el('a',{href:(active==='sprints'?'/v1/math-sprints':'/v1/math-star-map')+qStr,class:'on',text:'数学'}),
+      el('a',{href:(active==='sprints'?sprintHref:mapHref),class:'on',text:'数学'}),
       el('a',{href:(active==='sprints'?'/v1/english-sprints':'/v1/english-star-map')+qStr,text:'英语'}),
       el('a',{href:(active==='sprints'?'/v1/chinese-sprints':'/v1/chinese-star-map')+qStr,text:'语文'})));
   var seg=el('div',{class:'ma-seg'},
-    el('a',{href:'/v1/math-star-map'+qStr,class:active==='map'?'on':'',text:'知识地图'}),
-    el('a',{href:'/v1/math-sprints'+qStr,class:active==='sprints'?'on':'',text:'应试专项'}));
+    el('a',{href:mapHref,class:active==='map'?'on':'',text:'知识地图'}),
+    el('a',{href:sprintHref,class:active==='sprints'?'on':'',text:'应试专项'}));
   var right=el('div',{class:'ma-topbar-right'});
   var u=window.__CY_ARENA_USER__;
   if(u)right.appendChild(el('span',{id:'identityChip',class:'ma-user-pill',text:(u.name?u.name+' · ':'')+'学生'}));
   if(pts)right.appendChild(el('a',{class:'ma-pts',href:'/classic?legacy=1&unified=1&page=rewards',style:'text-decoration:none',title:'查看全站积分奖励 · 今日学习积分 '+pts.todayEarned+'/'+pts.dailyCap,text:'积分 '+pts.balance+' ›'}));
-  bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);
+  if(!MA_ARENA_MOBILE_LAYOUT){bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);return bar}
+  var mobile=el('div',{class:'ma-mobile-nav'},
+    el('div',{class:'ma-mobile-row-main'},
+      el('a',{class:'ma-link-btn',href:'/classic?legacy=1&unified=1&page=practice',text:'‹ 返回练习'}),
+      el('div',{class:'ma-mobile-mode'},
+        el('a',{href:mapHref,class:active==='map'?'on':'',text:'知识地图'}),
+        el('a',{href:sprintHref,class:active==='sprints'?'on':'',text:'应试专项'}))),
+    el('div',{class:'ea-subj ma-mobile-subject'},
+      el('a',{href:active==='sprints'?sprintHref:mapHref,class:'on',text:'数学'}),
+      el('a',{href:(active==='sprints'?'/v1/english-sprints':'/v1/english-star-map')+qStr,text:'英语'}),
+      el('a',{href:(active==='sprints'?'/v1/chinese-sprints':'/v1/chinese-star-map')+qStr,text:'语文'})));
+  bar.appendChild(left);bar.appendChild(seg);bar.appendChild(right);bar.appendChild(mobile);
+  maSyncMobileAccount(pts);
   return bar;
 }
-function maRenderGradeBar(data,onSwitch){
+function maRenderGradeBar(data,onSwitch,mobileMeta){
   var grades=(data&&data.availableGrades)||[
     {grade:1,label:'一年级',relation:'review',relationLabel:'查漏补缺'},
     {grade:2,label:'二年级',relation:'review',relationLabel:'查漏补缺'},
@@ -427,8 +504,21 @@ function maRenderGradeBar(data,onSwitch){
   var semBar=(data&&data.availableSemesters)?cyRenderSemBar(data,function(){
     if(typeof onSwitch==='function')onSwitch(Number(curG));
   }):null;
+  if(MA_ARENA_MOBILE_LAYOUT&&semBar){
+    var semItems=data.availableSemesters,semButtons=semBar.querySelectorAll('button'),si;
+    for(si=0;si<semButtons.length;si++){
+      var item=semItems[si]||{},label=semButtons[si].querySelector('span');
+      if(!label)continue;
+      var longText=label.textContent||'',shortText=(item.semester==='上册'?'上':(item.semester==='下册'?'下':'全'))+(typeof item.count==='number'?'·'+item.count:'');
+      label.textContent='';
+      label.appendChild(el('span',{class:'ma-sem-long',text:longText}));
+      label.appendChild(el('span',{class:'ma-sem-short',text:shortText}));
+    }
+  }
+  if(!MA_ARENA_MOBILE_LAYOUT)return el('div',{class:'ma-grade-bar'},pills,semBar,el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
+  var semSummary=(semBar||mobileMeta)?el('div',{class:'ma-sem-summary-row'},semBar,mobileMeta):null;
   return el('div',{class:'ma-grade-bar'},
-    pills,semBar,
+    pills,semSummary,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
 function maSpeakStem(text,ageProf,onStatus,skipOnline){
@@ -591,6 +681,29 @@ function maHelperTip(text,tag){
       el('div',{class:'ma-helper-name',text:tag||'长缨助手'}),
       el('p',{class:'ma-helper-text',text:text})));
 }
+function maSetOverviewHelperOpen(widget,open){
+  if(!widget)return;
+  widget.setAttribute('data-open',open?'true':'false');
+  var toggle=widget.querySelector('.ma-helper-fab');
+  if(toggle){
+    toggle.setAttribute('aria-expanded',open?'true':'false');
+    toggle.setAttribute('aria-label',open?'收起长缨助手建议':'展开长缨助手建议');
+  }
+}
+function maOverviewHelper(text,tag){
+  if(!MA_ARENA_MOBILE_LAYOUT)return maHelperTip(text,tag);
+  var autoOpen=!window.__CY_ARENA_HELPER_AUTO_OPENED__;
+  if(autoOpen)window.__CY_ARENA_HELPER_AUTO_OPENED__=true;
+  var wrap=el('div',{class:'ma-helper-float','data-open':autoOpen?'true':'false'});
+  var bubble=el('div',{class:'ma-helper-bubble'});
+  var close=el('button',{type:'button',class:'ma-helper-close','aria-label':'关闭学习建议',text:'×',onclick:function(){maSetOverviewHelperOpen(wrap,false)}});
+  var toggle=el('button',{type:'button',class:'ma-helper-fab','aria-expanded':autoOpen?'true':'false','aria-label':autoOpen?'收起长缨助手建议':'展开长缨助手建议',text:'建议',onclick:function(){maSetOverviewHelperOpen(wrap,wrap.getAttribute('data-open')!=='true')}});
+  bubble.appendChild(close);
+  bubble.appendChild(maHelperTip(text,tag));
+  wrap.appendChild(bubble);
+  wrap.appendChild(toggle);
+  return wrap;
+}
 function maQuestionHint(q){
   if(!q)return '仔细读题，看清单位和小数点哦！';
   if(q.hasFigure)return '先看清图上的标注与方格数，再列式计算会更稳！';
@@ -605,7 +718,7 @@ function maQuestionHint(q){
 STAR_MAP_JS = COMMON_ARENA_JS + r"""
 var MSM=null,MSEL=null,MTASKS=[],MTOP=null,MSUM=null,MMSG=null,MDETAIL=null,MQUIZ=null,MGRID=null,MMODE='map',MGRADE=maInitGrade(),MEXIT=null;
 function mQuizBack(){
-  var link=MTOP&&MTOP.querySelector('.ma-topbar-left .ma-link-btn');
+  var link=MTOP&&MTOP.querySelector(MA_ARENA_MOBILE_LAYOUT?'.ma-mobile-row-main > .ma-link-btn':'.ma-topbar-left .ma-link-btn');
   if(!link)return;
   var mobile=!!(window.matchMedia&&window.matchMedia('(max-width:640px)').matches);
   if(MMODE==='quiz'&&MEXIT&&mobile){
@@ -659,10 +772,24 @@ function mRenderHeader(){
   MTOP.appendChild(maTopbar('map',MSM.points,curGrade));
   mQuizBack();
   MSUM.textContent='';
-  MSUM.appendChild(maRenderGradeBar(MSM,function(newGrade){
-    MGRADE=newGrade;
-    mLoad(newGrade);
-  }));
+  var meta;
+  if(MA_ARENA_MOBILE_LAYOUT){
+    meta=el('div',{class:'ma-sum-meta ma-sum-desktop-meta'},
+      el('span',{class:'ma-sum-stat'},el('span',{class:'ma-sum-long',text:'已点亮 '}),el('span',{class:'ma-sum-icon','aria-hidden':'true',text:'✨'}),el('b',{text:s.litNodes+'/'+s.totalNodes}),el('span',{class:'ma-sum-pct',text:'（'+pct+'%）'})),
+      el('span',{class:'ma-sum-stat'},el('span',{class:'ma-sum-long',text:'精通 '}),el('span',{class:'ma-sum-icon','aria-hidden':'true',text:'🏅'}),el('b',{text:String(s.masteredNodes)})),
+      el('span',{class:'ma-sum-stat'},el('span',{class:'ma-sum-long',text:'星数 '}),el('span',{class:'ma-sum-icon','aria-hidden':'true',text:'⭐'}),el('b',{text:s.totalStars+'/'+s.maxStars})),
+      revCnt>0?el('span',{style:'color:#b45309;font-weight:700'},'待温习 ',el('b',{style:'color:#b45309',text:String(revCnt)}),' 个'):null);
+    var mobileMeta=meta.cloneNode(true);
+    mobileMeta.className='ma-sum-meta ma-sum-mobile-meta';
+    MSUM.appendChild(maRenderGradeBar(MSM,function(newGrade){MGRADE=newGrade;mLoad(newGrade)},mobileMeta));
+  }else{
+    meta=el('div',{class:'ma-sum-meta'},
+      el('span',{},'已点亮 ',el('b',{text:s.litNodes+'/'+s.totalNodes+'（'+pct+'%）'})),
+      el('span',{},'精通 ',el('b',{text:String(s.masteredNodes)})),
+      el('span',{},'星数 ',el('b',{text:s.totalStars+'/'+s.maxStars})),
+      revCnt>0?el('span',{style:'color:#b45309;font-weight:700'},'待温习 ',el('b',{style:'color:#b45309',text:String(revCnt)}),' 个'):null);
+    MSUM.appendChild(maRenderGradeBar(MSM,function(newGrade){MGRADE=newGrade;mLoad(newGrade)}));
+  }
   var top=el('div',{class:'ma-sum-top'},
     el('div',{},
       el('div',{class:'ma-eyebrow',text:'小学数学 · '+curGrade+'年级通用基础模块'}),
@@ -673,12 +800,7 @@ function mRenderHeader(){
         var rep=MSM.nodes.filter(function(x){return x.light.needsRepair})[0];
         if(rep){mFocusNode(rep.key)}
       }}):null));
-  var meta=el('div',{class:'ma-sum-meta'},
-    el('span',{},'已点亮 ',el('b',{text:s.litNodes+'/'+s.totalNodes+'（'+pct+'%）'})),
-    el('span',{},'精通 ',el('b',{text:String(s.masteredNodes)})),
-    el('span',{},'星数 ',el('b',{text:s.totalStars+'/'+s.maxStars})),
-    revCnt>0?el('span',{style:'color:#b45309;font-weight:700'},'待温习 ',el('b',{style:'color:#b45309',text:String(revCnt)}),' 个'):null);
-  MSUM.appendChild(el('div',{class:'ma-card'},top,meta,el('div',{class:'ma-prog-track'},el('div',{class:'ma-prog-fill',style:'width:'+pct+'%'}))));
+  MSUM.appendChild(el('div',{class:'ma-card'+(MA_ARENA_MOBILE_LAYOUT?' ma-intro-card ma-overview-card':'')},top,meta,el('div',{class:'ma-prog-track'},el('div',{class:'ma-prog-fill',style:'width:'+pct+'%'}))));
   var banner=maRenderTaskBanner(MTASKS,function(t){
     var tGrade=t.grade||maInferGrade(t.targetKey,curGrade);
     if(t.taskKind==='map_node'){
@@ -703,7 +825,7 @@ function mRenderHeader(){
         :(s.litNodes<s.totalNodes
           ?'已经点亮 '+s.litNodes+' 个考点啦！继续攻克未点亮节点，全部点亮后去应试专项冲刺 L4 钻章吧！'
           :'太厉害了，全部 '+s.totalNodes+' 个数学核心考点已点亮！去应试专项刷满 L4 冲刺段位吧！')));
-  MSUM.appendChild(maHelperTip(tipText,'长缨助手 · 学习建议'));
+  MSUM.appendChild(maOverviewHelper(tipText,'长缨助手 · 学习建议'));
 }
 var DOM_SUBS_BY_GRADE={
   1:{D1:'10以内分合、11～20十位个位、100以内数序与整十数加一位数',D2:'10以内口算、20以内凑十法进位加、破十法退位减与两位数口算',D3:'上下前后左右位置、立体图形积木、平面图形拼组与整时人民币',D4:'一图四式求和求部分、比多少应用、找规律填数与排队问题'},
@@ -760,6 +882,7 @@ function mRenderDetail(n){
   MDETAIL.appendChild(el('div',{class:'ma-card ma-detail'},closeBtn,info,act));
 }
 function mStartQuiz(n){
+  maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
   mSay('正在准备题目…');
   api('/student/math-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(d){
     mSay('');MMODE='quiz';
@@ -778,6 +901,7 @@ function mStartQuiz(n){
       if(window.cyStopArenaTTS)window.cyStopArenaTTS();
       if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e){}}
       MMODE='map';MEXIT=null;MQUIZ.style.display='none';MQUIZ.textContent='';
+      maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
       MSUM.style.display='';MDETAIL.style.display='';MGRID.style.display='';mQuizBack();
     }
     MEXIT=exitQuiz;mQuizBack();
@@ -954,7 +1078,7 @@ function spLoadList(reqGrade){
       SPGRADE=newGrade;
       spLoadList(newGrade);
     }));
-    SPBOX.appendChild(el('div',{class:'ma-card'},
+    SPBOX.appendChild(el('div',{class:'ma-card'+(MA_ARENA_MOBILE_LAYOUT?' ma-intro-card':'')},
       el('div',{class:'ma-eyebrow',text:'小学数学 · '+curGrade+'年级强应试限时模块'}),
       el('h2',{class:'ma-h1',text:'应试专项'}),
       el('p',{class:'ma-sub',text:'多题型严格限时，倒计时归零自动交卷。按得分率与配速评定 L1（60%）/ L2 达标（75%）/ L3 熟练（85%）/ L4 冲刺（95%），达标自动反哺点亮知识地图。'})));
@@ -970,7 +1094,7 @@ function spLoadList(reqGrade){
       }
     });
     if(banner)SPBOX.appendChild(banner);
-    SPBOX.appendChild(maHelperTip('应试专项模拟真实考场，时间一到会自动交卷！建议先稳拿选择、判断和计算分，最后留时间攻克易错辨析与综合推理题。','长缨助手 · 考场配速建议'));
+    SPBOX.appendChild(maOverviewHelper('应试专项模拟真实考场，时间一到会自动交卷！建议先稳拿选择、判断和计算分，最后留时间攻克易错辨析与综合推理题。','长缨助手 · 考场配速建议'));
     var grid=el('div',{class:'ma-sprints'});
     d.items.forEach(function(sp){
       var hasSpTask=tasks.some(function(t){return t.taskKind==='sprint'&&t.targetKey===sp.slug});
@@ -1007,6 +1131,7 @@ function spLoadList(reqGrade){
   }).catch(function(e){msg(e.message)});
 }
 function spStart(slug){
+  maSetOverviewHelperOpen(SPBOX&&SPBOX.querySelector('.ma-helper-float'),false);
   spSay('正在生成限时试卷…');
   api('/student/math-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(d){
     spSay('');

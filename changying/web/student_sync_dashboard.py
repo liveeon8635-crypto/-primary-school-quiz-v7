@@ -62,26 +62,17 @@ async function practice(){
  let curSubj=(window.__CY_PRACTICE_SUBJ__==='english'||window.__CY_PRACTICE_SUBJ__==='chinese')?window.__CY_PRACTICE_SUBJ__:'math';
  let curGrade=[1,2,3,4,5,6].includes(Number(window.__CY_ARENA_GRADE__))?Number(window.__CY_ARENA_GRADE__):0;
  let curSem='';try{const sv=localStorage.getItem('cy_arena_semester');if(sv==='上册'||sv==='下册')curSem=sv}catch(_e){}
- let stuGrade=0,ageProfile=null;
  let assignedTasks=[],parentCheers=[];
- let ms={totalNodes:24,litNodes:0,masteredNodes:0,repairNodes:0},es={totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0},cs={totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0};
- let mpts={balance:0,todayEarned:0,dailyCap:30},epts={balance:0,todayEarned:0,dailyCap:30},cpts={balance:0,todayEarned:0,dailyCap:30};
- let mBest=null,eBest=null,cBest=null;
- const pickBest=(arr)=>arr.reduce((acc,x)=>(x.bestTier&&(!acc||x.bestTier.rank>acc.rank)?x.bestTier:acc),null);
- const pctOf=(s)=>s.totalNodes?Math.round(s.litNodes/s.totalNodes*100):0;
 
  async function loadGradeData(targetGrade){
   const hasG=[1,2,3,4,5,6].includes(Number(targetGrade));
   const sq=curSem?('&semester='+encodeURIComponent(curSem)):'';
   const gq=hasG?('?grade='+Number(targetGrade)+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
   const egq=hasG?('?grade='+(targetGrade&&targetGrade<3?3:Number(targetGrade))+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
-  const [sm,sp,em,ep,cm,cp,tk]=await Promise.all([
+  const [sm,em,cm,tk]=await Promise.all([
    api("/student/math-star-map"+gq).catch(()=>null),
-   api("/student/math-sprints"+gq).catch(()=>null),
    api("/student/english-star-map"+egq).catch(()=>null),
-   api("/student/english-sprints"+egq).catch(()=>null),
    api("/student/chinese-star-map"+gq).catch(()=>null),
-   api("/student/chinese-sprints"+gq).catch(()=>null),
    api("/student/arena-tasks").catch(()=>null)
   ]);
   if(tk){
@@ -89,20 +80,8 @@ async function practice(){
    parentCheers=tk.cheers||[];
   }
   const respG=(sm&&sm.grade)||(cm&&cm.grade)||(em&&em.grade)||targetGrade||5;
-  const respStuG=(sm&&sm.studentGrade)||(cm&&cm.studentGrade)||(em&&em.studentGrade)||respG||5;
-  stuGrade=[1,2,3,4,5,6].includes(Number(respStuG))?Number(respStuG):5;
-  curGrade=[1,2,3,4,5,6].includes(Number(targetGrade))?Number(targetGrade):([1,2,3,4,5,6].includes(Number(respG))?Number(respG):stuGrade);
+  curGrade=[1,2,3,4,5,6].includes(Number(targetGrade))?Number(targetGrade):([1,2,3,4,5,6].includes(Number(respG))?Number(respG):5);
   window.__CY_ARENA_GRADE__=curGrade;
-  ageProfile=(sm&&sm.ageProfile)||(cm&&cm.ageProfile)||(em&&em.ageProfile)||null;
-  ms=(sm&&sm.summary)||{totalNodes:24,litNodes:0,masteredNodes:0,repairNodes:0};
-  es=(em&&em.summary)||{totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0};
-  cs=(cm&&cm.summary)||{totalNodes:16,litNodes:0,masteredNodes:0,repairNodes:0};
-  mpts=(sm&&sm.points)||(sp&&sp.points)||{balance:0,todayEarned:0,dailyCap:30};
-  epts=(em&&em.points)||(ep&&ep.points)||{balance:mpts.balance||0,todayEarned:0,dailyCap:30};
-  cpts=(cm&&cm.points)||(cp&&cp.points)||{balance:mpts.balance||0,todayEarned:0,dailyCap:30};
-  mBest=pickBest((sp&&sp.items)||[]);
-  eBest=pickBest((ep&&ep.sprints)||[]);
-  cBest=pickBest((cp&&cp.sprints)||[]);
  }
 
  function renderPracticeHub(){
@@ -113,20 +92,14 @@ async function practice(){
   const baseGradeLabel={1:'一年级',2:'二年级',3:'三年级',4:'四年级',5:'五年级',6:'六年级'}[curGrade]||'五年级';
   const isEngEarly=(curSubj==='english'&&curGrade<3);
   const gradeLabel=isEngEarly?'三年级（超前启蒙）':baseGradeLabel;
-  const tierShort=(ageProfile&&ageProfile.tierShortLabel)?String(ageProfile.tierShortLabel):'';
-  const relText=isEngEarly?'三年级（超前启蒙）':(stuGrade?(curGrade===stuGrade?'本年级':(curGrade<stuGrade?'查漏补缺':'超前探索')):'');
   const conf={
-   math:{name:'数学',s:ms,pts:mpts,best:mBest,mapHref:'/v1/math-star-map'+gParam,spHref:'/v1/math-sprints'+gParam,mapTitle:'数学知识地图',spTitle:'数学应试专项',
-    mapDesc:'覆盖小学数学四大知识域，每个节点自带 5 题微测，答对 80% 即点亮。',
-    spDesc:'多题型限时专项（含看图几何题），倒计时自动交卷，按 L1～L4 分级达标。'},
-   english:{name:'英语',s:es,pts:epts,best:eBest,mapHref:'/v1/english-star-map'+engParam,spHref:'/v1/english-sprints'+engParam,mapTitle:'英语知识地图',spTitle:'英语听说读写专项',
-    mapDesc:(isEngEarly?'一、二年级自动衔接三年级（超前启蒙）课程：':'')+'按语音自然拼读、核心词汇、语法句型、语篇交际四大知识点域闯关，不限时轻微测，答对 80% 即点亮。',
-    spDesc:(isEngEarly?'一、二年级可体验三年级（超前启蒙）听说闯关：':'')+'按听 / 说 / 读 / 写四大能力独立开考（听/说单题限时，读/写整体倒计时），按 L1～L4 分级达标。'},
-   chinese:{name:'语文',s:cs,pts:cpts,best:cBest,mapHref:'/v1/chinese-star-map'+gParam,spHref:'/v1/chinese-sprints'+gParam,mapTitle:'语文知识地图',spTitle:'语文四大板块专项',
-    mapDesc:'按字词语音、句子修辞、古诗文积累、阅读方法四大知识点域闯关，含普通话朗诵与字块默写，答对 80% 即点亮。',
-    spDesc:'覆盖基础字词句（单题限时）、古诗文默写、现代文阅读与微写作（AI 实时点评），按 L1～L4 分级达标。'}
+   math:{name:'数学',mapHref:'/v1/math-star-map'+gParam,spHref:'/v1/math-sprints'+gParam,
+    mapDesc:'按知识点闯关，答对即可点亮。',spDesc:'限时练习，含看图几何题。'},
+   english:{name:'英语',mapHref:'/v1/english-star-map'+engParam,spHref:'/v1/english-sprints'+engParam,
+    mapDesc:'自然拼读、词汇、语法和阅读。',spDesc:'听、说、读、写分项练习。'},
+   chinese:{name:'语文',mapHref:'/v1/chinese-star-map'+gParam,spHref:'/v1/chinese-sprints'+gParam,
+    mapDesc:'字词、古诗文、阅读等知识点。',spDesc:'字词、古诗文、阅读与写作。'}
   }[curSubj];
-  const s=conf.s,pts=conf.pts,best=conf.best,pct=pctOf(s);
   const cheerHtml=parentCheers.length
    ?'<div class="card" id="phCheerCard" style="margin-bottom:12px;background:#fffaf3;border:1px solid #f0d7b5;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px">'+
      '<div><b style="color:#a8101c">👍 长缨助手转达 · '+esc(parentCheers[0].parentName||'家长')+'为你点赞鼓励</b><div class="muted" style="margin-top:4px;color:#242026">'+esc(parentCheers[0].message)+'</div></div>'+
@@ -148,7 +121,18 @@ async function practice(){
   const gradeBtns=[[1,'一年级'],[2,'二年级'],[3,'三年级'],[4,'四年级'],[5,'五年级'],[6,'六年级']].map(g=>
    '<button type="button" class="btn '+(curGrade===g[0]?'primary':'ghost')+' phGradeBtn" data-grade="'+g[0]+'" aria-pressed="'+(curGrade===g[0]?'true':'false')+'" style="padding:5px 12px;min-height:auto;font-size:13px">'+g[1]+'</button>'
   ).join('');
-  $("#page").innerHTML='<style>@media (max-width:640px){.ph-grade-selector{display:flex!important;flex-wrap:nowrap!important;width:100%;gap:3px!important}.ph-grade-selector .phGradeBtn{flex:1 1 0;min-width:0;min-height:44px!important;padding:8px 2px!important;font-size:11px!important;white-space:nowrap}.ph-subject-row{display:flex!important;width:100%;position:sticky;top:0;z-index:15;background:#fff;padding:8px 0}.ph-subject-row>div{display:flex!important;width:100%;gap:4px!important}.ph-subject-row button{flex:1 1 0;min-height:44px!important;padding:8px 2px!important}.ph-controls{position:relative}.ph-entry-card{display:flex!important;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none!important;color:inherit!important;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}.ph-entry-card:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(56,28,24,.18)!important}.ph-entry-card .ph-entry-action{margin-top:8px;text-align:center}.ph-entry-card h2{margin:0 0 6px}.ph-entry-card p{margin:0;line-height:1.6}}</style>'+cheerHtml+taskHtml+
+  const practiceCss='<style>'+
+   '.ph-entry-grid{margin-top:12px;padding-bottom:84px}'+
+   '.ph-entry-card{display:flex;align-items:center;gap:12px;min-height:126px;padding:18px 20px;border-radius:20px;text-decoration:none!important;color:inherit!important;cursor:pointer;transition:transform .14s ease,box-shadow .14s ease}'+
+   'html.cy-v1-unified .card.ph-map-card{border:1px solid #e8c56d!important;background:linear-gradient(135deg,#fffdf6,#fff5dc)!important;box-shadow:0 7px 0 #c28b19,0 12px 20px rgba(103,74,19,.18)!important}'+
+   'html.cy-v1-unified .card.ph-sprint-card{border:1px solid #c6a0e8!important;background:linear-gradient(135deg,#fffaff,#f2eaff)!important;box-shadow:0 7px 0 #853cc7,0 12px 20px rgba(79,43,119,.18)!important}'+
+   'html.cy-v1-unified .card.ph-entry-card:active{transform:translateY(5px)!important;box-shadow:0 2px 0 rgba(56,28,24,.3),0 4px 8px rgba(56,28,24,.14)!important}'+
+   '.ph-entry-card:focus-visible{outline:3px solid #234c9b;outline-offset:3px}'+
+   '.ph-entry-copy{min-width:0}.ph-entry-card h2{margin:0 0 3px;font-size:22px;line-height:1.2}.ph-entry-subtitle{margin-bottom:4px;color:#685f5d;font-size:14px;font-weight:700}.ph-entry-card p{margin:0;font-size:13px;line-height:1.4}'+
+   '@media(max-width:720px){html.cy-v1-unified body.cy-classic-enhanced{padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}}'+
+   '@media(max-width:640px){.ph-controls{position:relative;gap:7px!important;padding:8px 10px!important}.ph-grade-row{flex-direction:row!important;align-items:center!important;gap:7px!important}.ph-grade-label{font-size:12px!important;white-space:nowrap}.ph-grade-selector{display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:nowrap!important;width:100%;gap:3px!important}.ph-grade-selector .phGradeBtn{flex:1 1 0;min-width:0;min-height:44px!important;padding:8px 2px!important;font-size:11px!important;white-space:nowrap}.ph-subject-row{display:flex!important;width:100%;position:sticky;top:0;z-index:15;background:#fff;padding:0}.ph-subject-row>div{display:flex!important;width:100%;gap:4px!important}.ph-subject-row button{flex:1 1 0;min-height:44px!important;padding:8px 2px!important}.ph-entry-grid{display:flex!important;flex-direction:column;gap:9px!important;margin-top:8px!important;padding:0 0 12px!important}.ph-entry-card{min-height:82px;padding:10px 13px;gap:0;border-radius:16px}.ph-entry-card h2{margin-bottom:2px;font-size:19px}.ph-entry-subtitle{margin-bottom:2px;font-size:12px}.ph-entry-card p{font-size:12px;line-height:1.25}html.cy-v1-unified .ph-map-card{box-shadow:0 5px 0 #c28b19,0 8px 13px rgba(103,74,19,.17)!important}html.cy-v1-unified .ph-sprint-card{box-shadow:0 5px 0 #853cc7,0 8px 13px rgba(79,43,119,.17)!important}html.cy-v1-unified .ph-entry-card:active{transform:translateY(4px)!important;box-shadow:0 1px 0 rgba(56,28,24,.28),0 3px 6px rgba(56,28,24,.13)!important}}'+
+   '</style>';
+  $("#page").innerHTML=practiceCss+cheerHtml+taskHtml+
    '<div class="card ph-controls" style="display:flex;flex-direction:column;gap:12px;padding:14px 18px">'+
     '<div class="ph-subject-row"><div style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px">'+
        '<button type="button" id="phSubjMath" class="btn '+(curSubj==='math'?'primary':'ghost')+'" style="padding:6px 14px;min-height:auto;font-size:13.5px">数学</button>'+
@@ -156,23 +140,15 @@ async function practice(){
        '<button type="button" id="phSubjChi" class="btn '+(curSubj==='chinese'?'primary':'ghost')+'" style="padding:6px 14px;min-height:auto;font-size:13.5px">语文</button>'+
       '</div></div>'+
     '<div class="ph-grade-row" style="display:flex;flex-direction:column;align-items:stretch;gap:6px">'+
-      '<span class="muted" style="font-size:13px;font-weight:700">练习年级：</span><div class="ph-grade-selector" style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px;flex-wrap:wrap">'+gradeBtns+'</div>'+
-      (relText?'<span class="badge" style="background:#f5efe8;color:#65595a;font-weight:700">'+esc(relText)+'</span>':'')+
-      (tierShort?'<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">'+esc(tierShort)+'</span>':'')+
-    '</div>'+
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #f1e8df">'+
-      '<div><b>'+gradeLabel+' · '+conf.name+'练习概览</b><div class="muted" style="margin-top:4px">已点亮 '+Number(s.litNodes)+'/'+Number(s.totalNodes)+'（'+pct+'%）'+(s.repairNodes?' · 待修补 '+Number(s.repairNodes)+' 个':'')+'</div></div>'+
-      '<span class="badge" style="background:#fdf1f0;color:#a8101c;border:1px solid #f2c6c2;font-weight:700">全站积分 '+Number(pts.balance||0)+'（本科今日 +'+Number(pts.todayEarned||0)+'/'+Number(pts.dailyCap||30)+'）</span>'+
+      '<span class="muted ph-grade-label" style="font-size:13px;font-weight:700">练习年级：</span><div class="ph-grade-selector" style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px;flex-wrap:wrap">'+gradeBtns+'</div>'+
     '</div>'+
    '</div>'+
-   '<div class="grid2" style="margin-top:12px;padding-bottom:84px">'+
-    '<a class="card ph-entry-card" href="'+conf.mapHref+'" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none;color:inherit">'+
-     '<div><h2 style="margin:0 0 6px">'+conf.mapTitle+'（'+gradeLabel+'）</h2><p class="muted" style="margin:0;line-height:1.6">'+conf.mapDesc+(s.repairNodes?' 当前有 '+Number(s.repairNodes)+' 个专项失分点待修补。':'')+'</p></div>'+
-     '<span class="btn primary full ph-entry-action" style="text-align:center">打开'+conf.mapTitle+'</span>'+
+   '<div class="grid2 ph-entry-grid">'+
+    '<a class="card ph-entry-card ph-map-card" href="'+conf.mapHref+'" aria-label="'+esc(conf.name+gradeLabel+'知识地图')+'">'+
+     '<div class="ph-entry-copy"><h2>知识地图</h2><div class="ph-entry-subtitle">'+esc(conf.name)+' · '+esc(gradeLabel)+'</div><p class="muted">'+conf.mapDesc+'</p></div>'+
     '</a>'+
-    '<a class="card ph-entry-card" href="'+conf.spHref+'" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;text-decoration:none;color:inherit">'+
-     '<div><h2 style="margin:0 0 6px">'+conf.spTitle+'（'+gradeLabel+'）</h2><p class="muted" style="margin:0;line-height:1.6">'+conf.spDesc+(best?' 当前最高：'+esc(best.code+' '+best.name)+'。':' 可直接开考，无需前置。')+'</p></div>'+
-     '<span class="btn secondary full ph-entry-action" style="text-align:center">进入'+conf.spTitle+'</span>'+
+    '<a class="card ph-entry-card ph-sprint-card" href="'+conf.spHref+'" aria-label="'+esc(conf.name+gradeLabel+'应试专项')+'">'+
+     '<div class="ph-entry-copy"><h2>应试专项</h2><div class="ph-entry-subtitle">'+esc(conf.name)+' · '+esc(gradeLabel)+'</div><p class="muted">'+conf.spDesc+'</p></div>'+
     '</a>'+
    '</div>';
   const bm=$("#phSubjMath"),be=$("#phSubjEng"),bc=$("#phSubjChi"),ba=$("#phCheerAck");

@@ -60,7 +60,16 @@ with sync_playwright() as pw:
         failed_responses = []
         page.on('response', lambda response: failed_responses.append((urlsplit(response.url).path, response.status)) if response.status >= 400 else None)
         page.goto('https://practice.test/v1/math-star-map?grade=5')
+        helper = page.locator('.ma-helper-float')
+        expect(helper).to_have_attribute('data-open', 'true')
+        helper.locator('.ma-helper-close').click()
+        expect(helper).to_have_attribute('data-open', 'false')
+        helper.locator('.ma-helper-fab').click()
+        expect(helper).to_have_attribute('data-open', 'true')
+        helper.locator('.ma-helper-fab').click()
+        expect(helper).to_have_attribute('data-open', 'false')
         page.locator('.ma-detail .ma-btn-primary').click()
+        expect(helper).to_be_hidden()
         page.evaluate('window.scrollTo(0, 300)')
         progress = page.locator('.ma-quiz-progress')
         expect(progress).to_have_css('position', 'sticky')
@@ -82,7 +91,8 @@ with sync_playwright() as pw:
         expect(page.locator('.ma-quiz-hud button')).to_be_visible()
         page.set_viewport_size({'width':390,'height':844})
         expect(toggle).to_be_visible()
-        back = page.locator('.ma-topbar-left .ma-link-btn')
+        back = page.locator('.ma-mobile-row-main > .ma-link-btn')
+        expect(back).to_be_visible()
         assert '返回地图' in back.inner_text()
         page.evaluate('window.scrollTo(0, 300)')
         quiz_back = page.locator('.ma-quiz-hud .ma-hud-top>button')
@@ -90,9 +100,59 @@ with sync_playwright() as pw:
         quiz_back_box = quiz_back.bounding_box()
         assert 44 <= quiz_back_box['y'] < 844
         assert quiz_back_box['y'] + quiz_back_box['height'] <= 844
-        quiz_back.click()
+        back.click()
+        assert '/v1/math-star-map' in page.url
         assert page.locator('.ma-node').first.is_visible()
         assert '返回练习' in back.inner_text()
+        expect(helper).to_be_visible()
+        expect(helper).to_have_attribute('data-open', 'false')
+
+        for subject, grade_count in (('math', 6), ('english', 4), ('chinese', 6)):
+            for mode in ('star-map', 'sprints'):
+                route='/v1/'+subject+'-'+mode+'?grade=5'
+                page.goto('https://practice.test'+route)
+                for width,height in ((360,780),(390,844)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.evaluate('window.scrollTo(0, 0)')
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                    expect(page.locator('.ma-mobile-nav')).to_be_visible()
+                    assert page.locator('.ma-mobile-subject a').count()==3
+                    actual_grade_count=page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > button').count()
+                    actual_grade_labels=page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > button').all_text_contents()
+                    assert actual_grade_count==grade_count,(subject,mode,actual_grade_count,grade_count,actual_grade_labels)
+                    expect(page.locator('.ma-intro-card').first).to_be_hidden()
+                    expect(page.locator('.ma-helper-float')).to_be_visible()
+                    assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
+                for width,height in ((768,1024),(1280,800)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    expect(page.locator('.ma-mobile-nav')).to_be_hidden()
+                    expect(page.locator('body>header .ma-mobile-account')).to_be_hidden()
+                    expect(page.locator('.ma-intro-card').first).to_be_visible()
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                page.set_viewport_size({'width':390,'height':844})
+                mode_routes=[a.get_attribute('href') for a in page.locator('.ma-mobile-subject a').all()]
+                expected_suffix='sprints' if mode=='sprints' else 'star-map'
+                assert all(href.split('?')[0].endswith('-'+expected_suffix) for href in mode_routes),mode_routes
+
+        for bridge_grade in (1,2):
+            page.set_viewport_size({'width':390,'height':844})
+            page.goto('https://practice.test/v1/english-star-map?grade='+str(bridge_grade))
+            expect(page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > .ma-grade-pill.on')).to_have_attribute('data-grade','3')
+            expect(page.locator('.ma-grade-bar').locator('..').locator('.ma-notice.show')).to_be_visible()
+
+        home_failure_mark=len(failed_responses)
+        page.set_viewport_size({'width':390,'height':844})
+        page.goto('https://practice.test/classic?legacy=1&unified=1&page=practice')
+        cards=page.locator('.ph-entry-card')
+        expect(cards).to_have_count(2)
+        expect(page.locator('.ph-map-card h2')).to_have_text('知识地图')
+        expect(page.locator('.ph-sprint-card h2')).to_have_text('应试专项')
+        assert page.locator('.ph-entry-action').count()==0
+        layout=page.evaluate('({scrollHeight:document.documentElement.scrollHeight,innerHeight:window.innerHeight})')
+        assert layout['scrollHeight']<=layout['innerHeight'], layout
+        home_failures=failed_responses[home_failure_mark:]
+        assert all(item==('/knowledge-map/config',404) for item in home_failures), home_failures
+        del failed_responses[home_failure_mark:]
         assert not errors, errors
         assert not failed_responses, failed_responses
         context.close()
