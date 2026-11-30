@@ -718,7 +718,7 @@ function maQuestionHint(q){
 STAR_MAP_JS = COMMON_ARENA_JS + r"""
 var MSM=null,MSEL=null,MTASKS=[],MTOP=null,MSUM=null,MMSG=null,MDETAIL=null,MQUIZ=null,MGRID=null,MMODE='map',MGRADE=maInitGrade(),MEXIT=null;
 function mQuizBack(){
-  var link=MTOP&&MTOP.querySelector('.ma-topbar-left .ma-link-btn');
+  var link=MTOP&&MTOP.querySelector(MA_ARENA_MOBILE_LAYOUT?'.ma-mobile-row-main > .ma-link-btn':'.ma-topbar-left .ma-link-btn');
   if(!link)return;
   var mobile=!!(window.matchMedia&&window.matchMedia('(max-width:640px)').matches);
   if(MMODE==='quiz'&&MEXIT&&mobile){
