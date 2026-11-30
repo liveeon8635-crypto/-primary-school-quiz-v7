@@ -377,9 +377,12 @@ function maRenderGradeBar(data,onSwitch){
     pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
-function maSpeakStem(text,ageProf){
-  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
-  try{window.speechSynthesis.cancel()}catch(_e){}
+function maSpeakStem(text,ageProf,onStatus){
+  var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+  if(!synth||!Utterance){if(onStatus)onStatus('当前浏览器不支持网页朗读');return false}
+  try{
+    if(synth.speaking||synth.pending||synth.paused)synth.cancel();
+  }catch(_e){}
   var units={'cm³':'立方厘米','dm³':'立方分米','m³':'立方米','cm²':'平方厘米','dm²':'平方分米','m²':'平方米',
     '℃':'摄氏度','km':'千米','kg':'千克','ml':'毫升','cm':'厘米','dm':'分米','mm':'毫米','l':'升','g':'克','t':'吨','m':'米'};
   var clean=String(text||'')
@@ -416,10 +419,11 @@ function maSpeakStem(text,ageProf){
     .replace(/=/g,' 等于 ')
     .replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ')
     .replace(/\s+/g,' ');
-  var u=new window.SpeechSynthesisUtterance(clean);
+  var u=new Utterance(clean);
   u.lang='zh-CN';
+  u.volume=1;
   try{
-    var voices=window.speechSynthesis.getVoices?window.speechSynthesis.getVoices():[];
+    var voices=synth.getVoices?synth.getVoices():[];
     var mandarin=null;
     for(var i=0;i<voices.length;i++){
       if(!/^zh[-_]CN/i.test(voices[i].lang||''))continue;
@@ -430,12 +434,23 @@ function maSpeakStem(text,ageProf){
   }catch(_e2){}
   var fallbackRate=(ageProf&&ageProf.tier==='g12_playful')?0.85:0.9;
   u.rate=(ageProf&&ageProf.speechRate)?Number(ageProf.speechRate):fallbackRate;
-  try{window.speechSynthesis.speak(u)}catch(_e3){}
+  var started=false,startTimer=window.setTimeout(function(){
+    if(!started&&onStatus)onStatus(synth.speaking||synth.pending?'浏览器仍在准备朗读…':'浏览器没有开始朗读，请检查网页语音支持');
+  },2000);
+  u.onstart=function(){started=true;window.clearTimeout(startTimer);if(onStatus)onStatus('正在朗读…')};
+  u.onend=function(){window.clearTimeout(startTimer);if(onStatus)onStatus('')};
+  u.onerror=function(){window.clearTimeout(startTimer);if(onStatus)onStatus('手机浏览器没有启动朗读，请检查网页语音支持')};
+  try{
+    synth.speak(u);
+    if(synth.paused&&synth.resume)synth.resume();
+    return true;
+  }catch(_e3){if(onStatus)onStatus('手机浏览器没有启动朗读');return false}
 }
 function maBuildStemRow(q,ageProf){
   var p=el('p',{class:'ma-q-text',text:q.text});
   var canRead=!!(ageProf&&(ageProf.stemReadAloud||ageProf.tier==='g12_playful'||ageProf.tier==='g3_guided'));
   if(!canRead)return p;
+  var status=el('span',{class:'ma-muted','aria-live':'polite','role':'status'}),readAttempt=0;
   var btn=el('button',{type:'button',class:'ma-read-btn','aria-label':'朗读题干',text:'🔊 读题',onclick:function(){
     var readText=String(q.text||'');
     if(ageProf&&ageProf.optionReadAloud&&q.options&&q.options.length){
@@ -445,9 +460,11 @@ function maBuildStemRow(q,ageProf){
       });
       readText=readText+' 选项： '+optParts.join('； ');
     }
-    maSpeakStem(readText,ageProf);
+    var attempt=++readAttempt;
+    status.textContent='正在尝试朗读…';
+    maSpeakStem(readText,ageProf,function(message){if(attempt===readAttempt)status.textContent=message||''});
   }});
-  return el('div',{class:'ma-q-head'},p,btn);
+  return el('div',{},el('div',{class:'ma-q-head'},p,btn),status);
 }
 function maBuildMathKeypad(inp,ageProf,onSync){
   var mode=(ageProf&&ageProf.mathKeypad)||(ageProf&&ageProf.tier==='g12_playful'?'full':'none');
