@@ -73,7 +73,7 @@ ENGLISH_EXTRA_CSS = """<style>
 
 COMMON_ENGLISH_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
 var EA_AUDIO_OBJ=null;
-var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(location.pathname);
+var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
 if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
 var EA_STEM_SPEECH_ID=0,EA_STEM_UTTERANCES=[];
 var EA_LOW_GRADE_BRIDGED=false;

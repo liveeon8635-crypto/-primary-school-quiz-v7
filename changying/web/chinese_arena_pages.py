@@ -52,7 +52,7 @@ CHINESE_EXTRA_CSS = """<style>
 
 COMMON_CHINESE_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
 var CA_AUDIO_OBJ=null;
-var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(location.pathname);
+var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
 if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
 function caGetActiveGrade(){
   var m=/[?&]grade=([123456])/.exec(location.search||'')||/[?&]grade=([1-6])/.exec(location.search||'');
