@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
+from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.cube_figures_js import CUBES_JS
 from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
@@ -281,7 +282,7 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
 }
 </style>"""
 
-COMMON_ARENA_JS = CY_SEMESTER_JS + r"""
+COMMON_ARENA_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
 function maRenderRoleOverview(role){
   root.textContent='';
   var isTeacher=(role==='teacher'||role==='admin');
@@ -430,11 +431,11 @@ function maRenderGradeBar(data,onSwitch){
     pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
-function maSpeakStem(text,ageProf,onStatus){
+function maSpeakStem(text,ageProf,onStatus,skipOnline){
   var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
-  if(!synth||!Utterance){if(onStatus)onStatus('当前浏览器不支持网页朗读');return false}
   try{
-    if(synth.speaking||synth.pending||synth.paused)synth.cancel();
+    if(window.cyStopArenaTTS)window.cyStopArenaTTS();
+    if(synth&&(synth.speaking||synth.pending||synth.paused))synth.cancel();
   }catch(_e){}
   var units={'cm³':'立方厘米','dm³':'立方分米','m³':'立方米','cm²':'平方厘米','dm²':'平方分米','m²':'平方米',
     '℃':'摄氏度','km':'千米','kg':'千克','ml':'毫升','cm':'厘米','dm':'分米','mm':'毫米','l':'升','g':'克','t':'吨','m':'米'};
@@ -472,6 +473,11 @@ function maSpeakStem(text,ageProf,onStatus){
     .replace(/=/g,' 等于 ')
     .replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ')
     .replace(/\s+/g,' ');
+  var readRate=(ageProf&&ageProf.speechRate)?Number(ageProf.speechRate):((ageProf&&ageProf.tier==='g12_playful')?0.85:0.9);
+  if(!skipOnline&&typeof window.cySpeakArenaTTS==='function'){
+    return window.cySpeakArenaTTS(clean,'zh-CN',readRate,onStatus,null,function(){return maSpeakStem(clean,ageProf,onStatus,true)});
+  }
+  if(!synth||!Utterance){if(onStatus)onStatus('当前浏览器不支持网页朗读');return false}
   var u=new Utterance(clean);
   u.lang='zh-CN';
   u.volume=1;
@@ -484,8 +490,7 @@ function maSpeakStem(text,ageProf,onStatus){
     }
     if(preferredMandarin)u.voice=preferredMandarin;
   }catch(_e2){}
-  var fallbackRate=(ageProf&&ageProf.tier==='g12_playful')?0.85:0.9;
-  u.rate=(ageProf&&ageProf.speechRate)?Number(ageProf.speechRate):fallbackRate;
+  u.rate=readRate;
   var started=false,startTimer=window.setTimeout(function(){
     if(!started&&onStatus)onStatus(synth.speaking||synth.pending?'浏览器仍在准备朗读…':'浏览器没有开始朗读，请检查网页语音支持');
   },2000);
@@ -770,6 +775,7 @@ function mStartQuiz(n){
     MQUIZ.appendChild(el('div',{class:'ma-wrap'},el('div',{class:'ma-wrap ma-quiz-progress'},hud,sheet),qWrap));
 
     function exitQuiz(){
+      if(window.cyStopArenaTTS)window.cyStopArenaTTS();
       if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e){}}
       MMODE='map';MEXIT=null;MQUIZ.style.display='none';MQUIZ.textContent='';
       MSUM.style.display='';MDETAIL.style.display='';MGRID.style.display='';mQuizBack();
@@ -1123,6 +1129,7 @@ function spRunPaper(d){
   }
   function doSubmit(isAuto){
     if(submitted)return;
+    if(window.cyStopArenaTTS)window.cyStopArenaTTS();
     if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e){}}
     submitted=true;spClearTimer();submitBtn.disabled=true;
     spSay(isAuto?'时间到，正在自动交卷…':'正在判分…');
