@@ -185,8 +185,7 @@ function eaSpeakStem(text,rate,onStatus){
       u.volume=1;
       for(var j=0;j<voices.length;j++){
         if((voices[j].lang||'').replace('_','-').toLowerCase()!==part.lang.toLowerCase())continue;
-        if(!u.voice)u.voice=voices[j];
-        if(/natural|晓晓|xiaoxiao/i.test(voices[j].name||'')){u.voice=voices[j];break}
+        if(/natural|enhanced|premium|neural|晓晓|xiaoxiao|自然|增强|高品质/i.test(voices[j].name||'')){u.voice=voices[j];break}
       }
       u.onstart=function(){started=true;if(startTimer)window.clearTimeout(startTimer);if(id===EA_STEM_SPEECH_ID&&onStatus)onStatus('正在朗读…')};
       u.onerror=function(){if(startTimer)window.clearTimeout(startTimer);if(id===EA_STEM_SPEECH_ID&&onStatus)onStatus('手机浏览器没有启动朗读，请检查网页语音支持')};

@@ -143,8 +143,7 @@ function caPlayAudio(audioUrl,fallbackText,rate,onStatus){
         var voices=synth.getVoices?synth.getVoices():[];
         for(var i=0;i<voices.length;i++){
           if(!/^zh[-_]CN/i.test(voices[i].lang||''))continue;
-          if(!u.voice)u.voice=voices[i];
-          if(/natural|晓晓|xiaoxiao/i.test(voices[i].name||'')){u.voice=voices[i];break}
+          if(/natural|enhanced|premium|neural|晓晓|xiaoxiao|自然|增强|高品质/i.test(voices[i].name||'')){u.voice=voices[i];break}
         }
       }catch(_e2){}
       var started=false,startTimer=window.setTimeout(function(){
