@@ -46,8 +46,11 @@ with sync_playwright() as pw:
             url = urlsplit(request.url)
             if url.hostname != 'practice.test':
                 return route.abort()
+            headers = {'Authorization':'Bearer ' + token, 'User-Agent':ua}
+            if request.headers.get('content-type'):
+                headers['Content-Type'] = request.headers['content-type']
             response = client.request(request.method, url.path + ('?' + url.query if url.query else ''),
-                                      headers={'Authorization':'Bearer ' + token, 'User-Agent':ua},
+                                      headers=headers,
                                       content=request.post_data_buffer)
             if url.path == '/v1/math-star-map' and os.environ.get('MATH_TEST_OLD_IPAD') == '1':
                 assert response.headers.get('x-changying-safari12') == 'compiled-v1'
@@ -156,6 +159,93 @@ with sync_playwright() as pw:
         assert not errors, errors
         assert not failed_responses, failed_responses
         context.close()
+
+        # The six teacher routes must exercise the shared hub through the app,
+        # including real diagnostics, preview, dispatch and tracking requests.
+        with legacy.SessionLocal() as db:
+            teacher = db.scalar(select(legacy.User).where(legacy.User.username == 'teacher1'))
+            teacher.password_hash = legacy.hash_password(password)
+            security = db.scalar(select(legacy.UserSecurity).where(legacy.UserSecurity.user_id == teacher.id))
+            security.must_change_password = False
+            db.commit()
+        login = client.post('/login', json={'username':'teacher1','password':password,'remember':False})
+        assert login.status_code == 200
+        token = login.json()['token']
+        context = browser.new_context(viewport={'width':390,'height':844}, user_agent=ua)
+        context.add_init_script('sessionStorage.setItem("v717Token",' + json.dumps(token) + ');')
+        context.route('**/*', serve)
+        page = context.new_page()
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.on('response', lambda response: failed_responses.append((urlsplit(response.url).path, response.status)) if response.status >= 400 else None)
+        for subject, grade_count in (('math',6),('english',4),('chinese',6)):
+            for mode in ('star-map','sprints'):
+                page.goto('https://practice.test/v1/'+subject+'-'+mode)
+                hub = page.locator('.ma-teacher-hub')
+                grades = hub.locator('.ma-teacher-grades a')
+                expect(grades).to_have_count(grade_count)
+                for width in (320,360,390):
+                    page.set_viewport_size({'width':width,'height':844})
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (subject,mode,width)
+                    expect(hub.locator('.ma-topbar-left')).to_be_visible()
+                    expect(hub.locator('.ma-teacher-grade-label')).to_be_hidden()
+                    expect(hub.locator('.ma-teacher-intro').first).to_be_hidden()
+                    expect(hub.locator('.ma-teacher-count')).to_contain_text('名学生')
+                    boxes = [g.bounding_box() for g in grades.all()]
+                    assert max(b['y'] for b in boxes)-min(b['y'] for b in boxes)<1
+                    grade_bar = hub.locator('.ma-teacher-grades').bounding_box()
+                    assert abs(boxes[-1]['x']+boxes[-1]['width']-grade_bar['x']-grade_bar['width'])<=3
+                    for tab in hub.locator('.ma-teacher-tabs a').all():
+                        box = tab.bounding_box()
+                        assert box['height']>=44 and box['x']+box['width']<=width
+                toggle = hub.locator('.ma-teacher-help-toggle')
+                expect(toggle).to_have_attribute('aria-expanded','false')
+                expect(hub.locator('.ma-teacher-advice .ma-helper-text')).to_be_hidden()
+                toggle.click()
+                expect(hub.locator('.ma-teacher-advice .ma-helper-text')).to_be_visible()
+                toggle.click()
+                for width in (768,1280):
+                    page.set_viewport_size({'width':width,'height':1024})
+                    expect(toggle).to_be_hidden()
+                    expect(hub.locator('.ma-teacher-advice .ma-helper-text')).to_be_visible()
+                    expect(hub.locator('.ma-teacher-grade-label')).to_be_visible()
+                    expect(hub.locator('.ma-teacher-desktop-title')).to_be_visible()
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                page.set_viewport_size({'width':390,'height':844})
+                class_select=hub.locator('.ma-teacher-class')
+                class_id=class_select.locator('option').nth(1).get_attribute('value')
+                class_select.select_option(class_id)
+                expect(class_select).to_have_value(class_id)
+                with page.expect_response(lambda r: '/teacher/arena/diagnostics?' in r.url and 'grade=5' in r.url):
+                    grades.get_by_text('五年级',exact=True).click()
+                with page.expect_response(lambda r: '/teacher/arena/diagnostics?' in r.url and 'semester=' in r.url):
+                    hub.locator('.ma-teacher-semesters a').get_by_text('上册',exact=True).click()
+                expect(hub.locator('.ma-teacher-semesters a.on')).to_have_text('上册')
+                due=hub.locator('.ma-teacher-due input')
+                due.fill('2030-12-01')
+                due.dispatch_event('change')
+                preview=hub.get_by_role('button',name='预览题目',exact=True).first
+                preview.click()
+                expect(hub.get_by_text('标准答案：',exact=False).first).to_be_visible()
+                hub.get_by_role('button',name='收起预览',exact=True).click()
+                with page.expect_response(lambda r: '/teacher/arena/tasks' in r.url and r.request.method=='POST') as sent:
+                    hub.get_by_role('button',name='派全班',exact=True).first.click()
+                assert sent.value.status==200, (subject,mode,sent.value.status,sent.value.text())
+                payload=sent.value.request.post_data_json
+                assert payload['due_date']=='2030-12-01' and payload['class_id']==int(class_id)
+                tabs=hub.locator('.ma-teacher-tabs a')
+                tabs.get_by_text('任务追踪',exact=True).click()
+                expect(hub.get_by_text('达标进度',exact=False).first).to_be_visible()
+                tabs.get_by_text('学生明细',exact=True).click()
+                search=hub.get_by_placeholder('输入学生姓名搜索…')
+                search.fill('不存在的学生')
+                expect(hub.get_by_text('未找到姓名包含',exact=False)).to_be_visible()
+                tabs.get_by_text('考点私房题',exact=True).click()
+                expect(hub.get_by_role('button',name='保存私房题')).to_be_visible()
+                tabs.get_by_text('薄弱热力与派发',exact=True).click()
+                expect(hub.locator('.ma-teacher-help-toggle')).to_be_visible()
+        assert not errors, errors
+        assert not failed_responses, failed_responses
+        context.close()
     browser.close()
 print('OK')
 '''
@@ -163,7 +253,7 @@ print('OK')
     env['DATABASE_URL'] = f"sqlite:///{(tmp_path / 'math-mobile.sqlite3').as_posix()}"
     env['MATH_TEST_OLD_IPAD'] = '1' if old_ipad else '0'
     result = subprocess.run([sys.executable, '-c', script], cwd=Path(__file__).resolve().parents[1],
-                            env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+                            env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=240)
     if 'BROWSER_UNAVAILABLE:' in result.stdout:
         pytest.skip('Playwright Chromium executable is unavailable')
     assert result.returncode == 0, (result.stdout or '') + (result.stderr or '')

@@ -18,7 +18,7 @@ function arenaRoleHub(role,subject,sess){
     el('div',{class:'ma-topbar-right'},el('span',{id:'identityChip',class:'ma-pts',text:isTeacher?((uname?uname+' · ':'')+'教师控制台'):((uname?uname+' · ':'')+'家长学情')})));
   var notice=el('div',{class:'ma-notice'});
   var body=el('div',{class:'ma-wrap'});
-  var wrap=el('div',{class:'ma-wrap'},bar,notice,body);
+  var wrap=el('div',{class:'ma-wrap'+(isTeacher?' ma-teacher-hub':'')},bar,notice,body);
   root.appendChild(wrap);
 
   function say(t,warn){
@@ -67,6 +67,31 @@ function arenaRoleHub(role,subject,sess){
 
   /* ================= 教师端 4 Tab 控制台 ================= */
   if(isTeacher){
+    document.documentElement.classList.remove('ma-arena-mobile-layout');
+    wrap.appendChild(el('style',{text:
+      '.ma-teacher-mobile-title,.ma-teacher-count,.ma-teacher-help-toggle{display:none}' +
+      '@media(max-width:640px){' +
+      '.ma-teacher-hub .ma-teacher-intro,.ma-teacher-hub .ma-teacher-grade-label,.ma-teacher-hub .ma-teacher-tier,.ma-teacher-hub .ma-teacher-desktop-title{display:none}' +
+      '.ma-teacher-hub .ma-teacher-mobile-title,.ma-teacher-hub .ma-teacher-count{display:block}' +
+      '.ma-teacher-hub .ma-teacher-heading{flex:1 1 100%!important;min-width:0!important}' +
+      '.ma-teacher-hub .ma-h1{font-size:18px;margin:0}' +
+      '.ma-teacher-hub .ma-teacher-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;gap:6px!important}' +
+      '.ma-teacher-hub .ma-teacher-class{grid-column:1/-1;max-width:100%!important;width:100%;min-height:44px}' +
+      '.ma-teacher-hub .ma-teacher-grade-box{display:contents}' +
+      '.ma-teacher-hub .ma-teacher-grades{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;box-sizing:border-box}' +
+      '.ma-teacher-hub .ma-teacher-grades.count-4{grid-template-columns:repeat(4,minmax(0,1fr))}' +
+      '.ma-teacher-hub .ma-teacher-grades a{padding:4px 1px;font-size:11px;min-width:0;justify-content:center}' +
+      '.ma-teacher-hub .ma-teacher-semesters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}' +
+      '.ma-teacher-hub .ma-teacher-semesters a{padding:4px 1px;font-size:11px;justify-content:center}' +
+      '.ma-teacher-hub .ma-teacher-due{min-width:0;gap:2px!important;flex-wrap:nowrap;font-size:11px!important}' +
+      '.ma-teacher-hub .ma-teacher-due input{flex:1;min-width:0;width:0!important;min-height:44px;padding:4px 2px!important;font-size:11px!important}' +
+      '.ma-teacher-hub .ma-teacher-tabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:2px!important}' +
+      '.ma-teacher-hub .ma-teacher-tabs a{min-width:0;min-height:44px;white-space:normal!important;text-align:center;padding:4px 2px;justify-content:center;font-size:11px}' +
+      '.ma-teacher-hub .ma-teacher-help-toggle{display:block;min-height:44px;width:100%;border:0;background:transparent;text-align:left;font:inherit;color:var(--ma-brand)}' +
+      '.ma-teacher-hub .ma-teacher-advice .ma-helper-name{display:none}' +
+      '.ma-teacher-hub .ma-teacher-advice:not(.is-open) .ma-helper-text{display:none}' +
+      '}'
+    }));
     var curClassId=0,curGrade=0,curSem='',curTab='heat',diagData=null,taskData=null,customData=null;
     var curDueDate=defaultDueDate();
     var heatStatusFilter='all',heatModuleFilter='all';
@@ -177,7 +202,7 @@ function arenaRoleHub(role,subject,sess){
 
     function renderCtrl(){
       ctrl.textContent='';
-      var sel=el('select',{class:'ma-input',style:'max-width:200px;padding:7px 10px;font-size:13.5px'});
+      var sel=el('select',{'aria-label':'班级筛选',class:'ma-input ma-teacher-class',style:'max-width:200px;padding:7px 10px;font-size:13.5px'});
       sel.appendChild(el('option',{value:'0',text:'全部可见学生'}));
       if(diagData&&diagData.classes){
         diagData.classes.forEach(function(c){
@@ -194,7 +219,7 @@ function arenaRoleHub(role,subject,sess){
       var gradeOpts=subject==='英语'
         ?[[3,'三年级'],[4,'四年级'],[5,'五年级'],[6,'六年级']]
         :[[1,'一年级'],[2,'二年级'],[3,'三年级'],[4,'四年级'],[5,'五年级'],[6,'六年级']];
-      var gradeSeg=el('div',{class:'ea-subj',style:'white-space:nowrap'});
+      var gradeSeg=el('div',{class:'ea-subj ma-teacher-grades count-'+gradeOpts.length,style:'white-space:nowrap'});
       gradeOpts.forEach(function(g){
         var ga=el('a',{href:'#',class:Number(activeGrade)===g[0]?'on':'',style:'white-space:nowrap',text:g[1]});
         ga.onclick=function(e){
@@ -205,13 +230,13 @@ function arenaRoleHub(role,subject,sess){
         gradeSeg.appendChild(ga);
       });
       var tierShort=(diagData&&diagData.ageProfile&&diagData.ageProfile.tierShortLabel)?String(diagData.ageProfile.tierShortLabel):'';
-      var tierPill=tierShort?el('span',{class:'ma-pill',style:'background:var(--ma-brand-soft);color:var(--ma-brand);font-weight:700;white-space:nowrap',text:tierShort}):null;
-      var gradeBox=el('div',{class:'ma-row',style:'gap:6px;font-size:13px;font-weight:700;color:var(--ma-muted);white-space:nowrap'},
-        el('span',{text:'课程年级：'}),
+      var tierPill=tierShort?el('span',{class:'ma-pill ma-teacher-tier',style:'background:var(--ma-brand-soft);color:var(--ma-brand);font-weight:700;white-space:nowrap',text:tierShort}):null;
+      var gradeBox=el('div',{class:'ma-row ma-teacher-grade-box',style:'gap:6px;font-size:13px;font-weight:700;color:var(--ma-muted);white-space:nowrap'},
+        el('span',{class:'ma-teacher-grade-label',text:'课程年级：'}),
         gradeSeg,
         tierPill);
 
-      var semSeg=el('div',{class:'ea-subj',style:'white-space:nowrap'});
+      var semSeg=el('div',{class:'ea-subj ma-teacher-semesters',style:'white-space:nowrap'});
       [['','全学年'],['上册','上册'],['下册','下册']].forEach(function(sm){
         var sa=el('a',{href:'#',class:curSem===sm[0]?'on':'',style:'white-space:nowrap',text:sm[1]});
         sa.onclick=function(e){e.preventDefault();if(curSem===sm[0])return;curSem=sm[0];loadAll()};
@@ -221,11 +246,11 @@ function arenaRoleHub(role,subject,sess){
       var dueInput=el('input',{type:'date',class:'ma-input',value:curDueDate,style:'width:auto;max-width:155px;padding:6px 9px;font-size:13px'});
       dueInput.value=curDueDate;
       dueInput.onchange=function(){curDueDate=dueInput.value||defaultDueDate()};
-      var dueBox=el('label',{class:'ma-row',style:'gap:6px;font-size:13px;font-weight:700;color:var(--ma-muted);white-space:nowrap'},
+      var dueBox=el('label',{class:'ma-row ma-teacher-due',style:'gap:6px;font-size:13px;font-weight:700;color:var(--ma-muted);white-space:nowrap'},
         el('span',{text:'截止日期'}),
         dueInput);
 
-      var tabs=el('div',{class:'ma-seg',style:'display:inline-flex;flex-wrap:wrap;gap:4px;white-space:nowrap;max-width:100%'});
+      var tabs=el('div',{class:'ma-seg ma-teacher-tabs',style:'display:inline-flex;flex-wrap:wrap;gap:4px;white-space:nowrap;max-width:100%'});
       [['heat','薄弱热力与派发'],['tasks','任务追踪'],['students','学生明细'],['custom','考点私房题']].forEach(function(t){
         var a=el('a',{href:'#',class:curTab===t[0]?'on':'',style:'white-space:nowrap;flex-shrink:0',text:t[1]});
         a.onclick=function(e){
@@ -240,11 +265,12 @@ function arenaRoleHub(role,subject,sess){
 
       var tierFull=(diagData&&diagData.ageProfile&&(diagData.ageProfile.tierLabel||diagData.ageProfile.tierShortLabel))?(' · '+String(diagData.ageProfile.tierLabel||diagData.ageProfile.tierShortLabel)):'';
       ctrl.appendChild(el('div',{class:'ma-sum-top'},
-        el('div',{style:'flex:1 1 240px;min-width:200px'},
-          el('div',{class:'ma-eyebrow',text:'教—学—家三端联动 · 小学'+subject+'（'+activeGrade+'年级）'}),
-          el('h2',{class:'ma-h1',text:subject+'班级诊断与任务派发'}),
-          el('p',{class:'ma-sub',text:'覆盖 '+(diagData?diagData.totalNodes:0)+' 个核心考点与 '+(diagData?diagData.totalSprints:0)+' 个限时专项，当前范围 '+(diagData?diagData.studentCount:0)+' 名学生'+tierFull+'。'})),
-        el('div',{class:'ma-row',style:'flex-wrap:wrap;gap:8px;align-items:center'},sel,gradeBox,dueBox)));
+        el('div',{class:'ma-teacher-heading',style:'flex:1 1 240px;min-width:200px'},
+          el('div',{class:'ma-eyebrow ma-teacher-intro',text:'教—学—家三端联动 · 小学'+subject+'（'+activeGrade+'年级）'}),
+          el('h2',{class:'ma-h1'},el('span',{class:'ma-teacher-desktop-title',text:subject+'班级诊断与任务派发'}),el('span',{class:'ma-teacher-mobile-title',text:subject+'诊断与派发'})),
+          el('p',{class:'ma-sub ma-teacher-count',text:'当前 '+(diagData?diagData.studentCount:0)+' 名学生'}),
+          el('p',{class:'ma-sub ma-teacher-intro',text:'覆盖 '+(diagData?diagData.totalNodes:0)+' 个核心考点与 '+(diagData?diagData.totalSprints:0)+' 个限时专项，当前范围 '+(diagData?diagData.studentCount:0)+' 名学生'+tierFull+'。'})),
+        el('div',{class:'ma-row ma-teacher-controls',style:'flex-wrap:wrap;gap:8px;align-items:center'},sel,gradeBox,dueBox)));
       ctrl.appendChild(el('div',{style:'margin-top:12px'},tabs));
     }
 
@@ -501,7 +527,17 @@ function arenaRoleHub(role,subject,sess){
       if(!diagData){panel.appendChild(el('div',{class:'ma-card'},el('p',{class:'ma-sub',text:'正在加载班级诊断数据…'})));return}
 
       if(curTab==='heat'){
-        panel.appendChild(helperBar('按本班未点亮、标红和待温习人数自动排序：支持筛选模块、预览题目、强制重刷与自定义截止日期，学生达标后系统自动验收！','长缨助手 · 精准分层建议'));
+        var advice=helperBar('按本班未点亮、标红和待温习人数自动排序：支持筛选模块、预览题目、强制重刷与自定义截止日期，学生达标后系统自动验收！','长缨助手 · 精准分层建议');
+        advice.className+=' ma-teacher-advice';
+        var adviceToggle=el('button',{type:'button',class:'ma-teacher-help-toggle','aria-expanded':'false',text:'精准分层建议 · 展开'});
+        adviceToggle.onclick=function(){
+          var open=adviceToggle.getAttribute('aria-expanded')!=='true';
+          adviceToggle.setAttribute('aria-expanded',open?'true':'false');
+          adviceToggle.textContent='精准分层建议 · '+(open?'收起':'展开');
+          advice.className='ma-helper ma-teacher-advice'+(open?' is-open':'');
+        };
+        advice.querySelector('.ma-helper-body').insertBefore(adviceToggle,advice.querySelector('.ma-helper-text'));
+        panel.appendChild(advice);
 
         var modules=[],modSeen={};
         (diagData.nodeHeat||[]).forEach(function(n){
