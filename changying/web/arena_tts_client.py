@@ -1,7 +1,7 @@
 """Shared online arena TTS playback client. Keep syntax compatible with Safari 12."""
 
 ARENA_TTS_CLIENT_JS = r"""
-var CY_ARENA_TTS_CONTEXT=null,CY_ARENA_TTS_REQUEST=0,CY_ARENA_TTS_SOURCE=null,CY_ARENA_TTS_ABORT=null,CY_ARENA_TTS_AUDIO=null,CY_ARENA_TTS_AUDIO_URL=null;
+var CY_ARENA_TTS_CONTEXT=null,CY_ARENA_TTS_REQUEST=0,CY_ARENA_TTS_SOURCE=null,CY_ARENA_TTS_ABORT=null,CY_ARENA_TTS_AUDIO=null,CY_ARENA_TTS_AUDIO_URL=null,CY_ARENA_TTS_RETRY=null;
 function cyStopArenaTTS(){
   CY_ARENA_TTS_REQUEST++;
   if(CY_ARENA_TTS_ABORT){try{CY_ARENA_TTS_ABORT.abort()}catch(_e){}CY_ARENA_TTS_ABORT=null}
@@ -11,7 +11,8 @@ function cyStopArenaTTS(){
 }
 function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   cyStopArenaTTS();
-  var requestId=CY_ARENA_TTS_REQUEST,finished=false;
+  var speechText=String(text||''),speechLang=String(lang||''),requestId=CY_ARENA_TTS_REQUEST,finished=false;
+  if(CY_ARENA_TTS_RETRY&&CY_ARENA_TTS_RETRY.expires<=Date.now())CY_ARENA_TTS_RETRY=null;
   function releaseAudioUrl(){
     if(CY_ARENA_TTS_AUDIO_URL){try{window.URL.revokeObjectURL(CY_ARENA_TTS_AUDIO_URL)}catch(_e){}CY_ARENA_TTS_AUDIO_URL=null}
   }
@@ -40,6 +41,16 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
     if(onStatus)onStatus('');
     if(typeof onEnded==='function')onEnded();
   }
+  function deniedByGesture(error){return !!(error&&(error.name==='NotAllowedError'||/user gesture|user interaction|not allowed/i.test(String(error.message||''))))}
+  function retryAfterGesture(error,blob){
+    if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
+    if(!deniedByGesture(error)){fallback();return}
+    finished=true;
+    if(CY_ARENA_TTS_AUDIO){try{CY_ARENA_TTS_AUDIO.onended=null;CY_ARENA_TTS_AUDIO.onerror=null;CY_ARENA_TTS_AUDIO.pause();CY_ARENA_TTS_AUDIO.src=''}catch(_e2){}CY_ARENA_TTS_AUDIO=null}
+    releaseAudioUrl();
+    CY_ARENA_TTS_RETRY={text:speechText,lang:speechLang,blob:blob,expires:Date.now()+120000};
+    if(onStatus)onStatus('声音已准备好，请再点“读题”播放');
+  }
   function playHtmlAudio(blob){
     if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
     if(!window.Audio||!window.URL||!window.URL.createObjectURL)return fallback();
@@ -53,10 +64,18 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
       audio.onerror=fallback;
       var playResult=audio.play();
       if(playResult&&typeof playResult.then==='function'){
-        playResult.then(function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished&&onStatus)onStatus('正在朗读…')},fallback);
+        playResult.then(function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished&&onStatus)onStatus('正在朗读…')},function(playError){retryAfterGesture(playError,blob)});
       }else if(onStatus)onStatus('正在朗读…');
-    }catch(_e5){fallback()}
+    }catch(playError){retryAfterGesture(playError,blob)}
   }
+  var retry=CY_ARENA_TTS_RETRY;
+  if(retry&&retry.text===speechText&&retry.lang===speechLang){
+    CY_ARENA_TTS_RETRY=null;
+    if(onStatus)onStatus('声音已准备好，正在播放…');
+    playHtmlAudio(retry.blob);
+    return true;
+  }
+  if(retry)CY_ARENA_TTS_RETRY=null;
   function playWebAudio(context,blob,bytes){
     if(!context||!context.decodeAudioData){playHtmlAudio(blob);return}
     try{
