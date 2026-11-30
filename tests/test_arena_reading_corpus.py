@@ -45,7 +45,8 @@ const assert = require('assert');
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const source = input.sources;
 const natural = {name:'Mandarin Natural',lang:'zh-CN'};
-const synth = {spoken:[],cancel(){},speak(u){this.spoken.push(u)},getVoices(){return [natural,{name:'English Natural',lang:'en-US'}]}};
+const synth = {spoken:[],cancel(){},speak(u){this.spoken.push(u)},getVoices(){return this.voices}};
+synth.voices=[natural,{name:'English Natural',lang:'en-US'}];
 function SpeechSynthesisUtterance(text){this.text=text}
 const window = {speechSynthesis:synth,setTimeout(){return 1},clearTimeout(){},SpeechSynthesisUtterance};
 const mathCode = source.math.slice(source.math.indexOf('function maSpeakStem('),source.math.indexOf('function maBuildStemRow('));
@@ -94,6 +95,20 @@ for(const q of input.english){
   assert(!synth.spoken.some(u=>/_{2,}/.test(u.text)),`english ${q.grade} ${q.id}: raw blank`);
   checked.english++;
 }
+synth.voices=[{name:'Mandarin Enhanced',lang:'zh-CN'},{name:'English Enhanced',lang:'en-US'}];
+synth.spoken=[];readMath('计算：2 + 3 =（ ）',{speechRate:.88});
+assert.equal(synth.spoken[0].voice.name,'Mandarin Enhanced','math may explicitly select a clearly enhanced voice');
+synth.spoken=[];readChinese(null,'请读这句话。',.88);
+assert.equal(synth.spoken[0].voice.name,'Mandarin Enhanced','Chinese may explicitly select a clearly enhanced voice');
+synth.spoken=[];readEnglish('Read this sentence.',.88);
+assert.equal(synth.spoken[0].voice.name,'English Enhanced','English may explicitly select a clearly enhanced voice');
+synth.voices=[{name:'Mandarin Standard',lang:'zh-CN'},{name:'English Compact',lang:'en-US'}];
+synth.spoken=[];readMath('计算：2 + 3 =（ ）',{speechRate:.88});
+assert.equal(synth.spoken[0].voice,undefined,'math leaves ordinary voice choice to the browser');
+synth.spoken=[];readChinese(null,'请读这句话。',.88);
+assert.equal(synth.spoken[0].voice,undefined,'Chinese leaves ordinary voice choice to the browser');
+synth.spoken=[];readEnglish('Read this sentence.',.88);
+assert.equal(synth.spoken[0].voice,undefined,'English leaves ordinary voice choice to the browser');
 console.log(JSON.stringify(checked));
 """
     payload = {

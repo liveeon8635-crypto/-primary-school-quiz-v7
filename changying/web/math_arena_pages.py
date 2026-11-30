@@ -477,13 +477,12 @@ function maSpeakStem(text,ageProf,onStatus){
   u.volume=1;
   try{
     var voices=synth.getVoices?synth.getVoices():[];
-    var mandarin=null;
+    var preferredMandarin=null;
     for(var i=0;i<voices.length;i++){
       if(!/^zh[-_]CN/i.test(voices[i].lang||''))continue;
-      if(!mandarin)mandarin=voices[i];
-      if(/natural|晓晓|xiaoxiao/i.test(voices[i].name||'')){mandarin=voices[i];break}
+      if(/natural|enhanced|premium|neural|晓晓|xiaoxiao|自然|增强|高品质/i.test(voices[i].name||'')){preferredMandarin=voices[i];break}
     }
-    if(mandarin)u.voice=mandarin;
+    if(preferredMandarin)u.voice=preferredMandarin;
   }catch(_e2){}
   var fallbackRate=(ageProf&&ageProf.tier==='g12_playful')?0.85:0.9;
   u.rate=(ageProf&&ageProf.speechRate)?Number(ageProf.speechRate):fallbackRate;
