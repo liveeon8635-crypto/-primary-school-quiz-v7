@@ -91,7 +91,8 @@ with sync_playwright() as pw:
         expect(page.locator('.ma-quiz-hud button')).to_be_visible()
         page.set_viewport_size({'width':390,'height':844})
         expect(toggle).to_be_visible()
-        back = page.locator('.ma-topbar-left .ma-link-btn')
+        back = page.locator('.ma-mobile-row-main > .ma-link-btn')
+        expect(back).to_be_visible()
         assert '返回地图' in back.inner_text()
         page.evaluate('window.scrollTo(0, 300)')
         quiz_back = page.locator('.ma-quiz-hud .ma-hud-top>button')
@@ -99,7 +100,8 @@ with sync_playwright() as pw:
         quiz_back_box = quiz_back.bounding_box()
         assert 44 <= quiz_back_box['y'] < 844
         assert quiz_back_box['y'] + quiz_back_box['height'] <= 844
-        quiz_back.click()
+        back.click()
+        assert '/v1/math-star-map' in page.url
         assert page.locator('.ma-node').first.is_visible()
         assert '返回练习' in back.inner_text()
         expect(helper).to_be_visible()
