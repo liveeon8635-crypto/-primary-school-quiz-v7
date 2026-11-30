@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
+from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.english_arena_pages import ENGLISH_EXTRA_CSS
 from changying.web.math_arena_pages import ARENA_CSS
 from changying.web.mythology_companions import mythology_asset_url
@@ -49,7 +50,7 @@ CHINESE_EXTRA_CSS = """<style>
 .ca-block-chip:active{transform:translateY(1px);box-shadow:0 1px 0 #e6c699}
 </style>"""
 
-COMMON_CHINESE_JS = CY_SEMESTER_JS + r"""
+COMMON_CHINESE_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
 var CA_AUDIO_OBJ=null;
 function caGetActiveGrade(){
   var m=/[?&]grade=([123456])/.exec(location.search||'')||/[?&]grade=([1-6])/.exec(location.search||'');
@@ -117,7 +118,7 @@ function caRenderGradeBar(data,onSwitch){
     pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
 }
-function caPlayAudio(audioUrl,fallbackText,rate,onStatus){
+function caPlayAudio(audioUrl,fallbackText,rate,onStatus,skipOnline){
   caStopAudio();
   if(audioUrl){
     try{
@@ -131,10 +132,15 @@ function caPlayAudio(audioUrl,fallbackText,rate,onStatus){
       return true;
     }catch(_e){}
   }
+  var spoken=String(fallbackText||'').replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ').replace(/\s+/g,' ').replace(/\s+([，。！？；：])/g,'$1').replace(/([：])\s+/g,'$1');
+  if(fallbackText&&!skipOnline&&typeof window.cySpeakArenaTTS==='function'){
+    return window.cySpeakArenaTTS(spoken,'zh-CN',rate||0.9,onStatus,null,function(){
+      return caPlayAudio(null,spoken,rate,onStatus,true);
+    });
+  }
   var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
   if(synth&&Utterance&&fallbackText){
     try{
-      var spoken=String(fallbackText).replace(/_{2,}|（\s*）|\(\s*\)/g,' 空白处 ').replace(/\s+/g,' ').replace(/\s+([，。！？；：])/g,'$1').replace(/([：])\s+/g,'$1');
       var u=new Utterance(spoken);
       u.lang='zh-CN';
       u.rate=rate||0.9;
@@ -163,6 +169,7 @@ function caPlayAudio(audioUrl,fallbackText,rate,onStatus){
 }
 function caStopAudio(){
   if(CA_AUDIO_OBJ){try{CA_AUDIO_OBJ.pause();CA_AUDIO_OBJ.currentTime=0}catch(_e){}CA_AUDIO_OBJ=null}
+  if(window.cyStopArenaTTS)window.cyStopArenaTTS();
   if(window.speechSynthesis){try{if(window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused)window.speechSynthesis.cancel()}catch(_e2){}}
 }
 function caTopbar(active,pts){
