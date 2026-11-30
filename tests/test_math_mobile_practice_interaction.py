@@ -193,7 +193,8 @@ with sync_playwright() as pw:
                     boxes = [g.bounding_box() for g in grades.all()]
                     assert max(b['y'] for b in boxes)-min(b['y'] for b in boxes)<1
                     grade_bar = hub.locator('.ma-teacher-grades').bounding_box()
-                    assert abs(boxes[-1]['x']+boxes[-1]['width']-grade_bar['x']-grade_bar['width'])<=3
+                    right_padding = hub.locator('.ma-teacher-grades').evaluate('(el)=>parseFloat(getComputedStyle(el).paddingRight)')
+                    assert abs(grade_bar['x']+grade_bar['width']-boxes[-1]['x']-boxes[-1]['width']-right_padding)<0.5, (subject,mode,width,boxes,grade_bar)
                     for tab in hub.locator('.ma-teacher-tabs a').all():
                         box = tab.bounding_box()
                         assert box['height']>=44 and box['x']+box['width']<=width
