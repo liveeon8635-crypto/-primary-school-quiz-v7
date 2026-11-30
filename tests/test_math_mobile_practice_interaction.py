@@ -84,7 +84,13 @@ with sync_playwright() as pw:
         expect(toggle).to_be_visible()
         back = page.locator('.ma-topbar-left .ma-link-btn')
         assert '返回地图' in back.inner_text()
-        back.click()
+        page.evaluate('window.scrollTo(0, 300)')
+        quiz_back = page.locator('.ma-quiz-hud .ma-hud-top>button')
+        expect(quiz_back).to_be_visible()
+        quiz_back_box = quiz_back.bounding_box()
+        assert 44 <= quiz_back_box['y'] < 844
+        assert quiz_back_box['y'] + quiz_back_box['height'] <= 844
+        quiz_back.click()
         assert page.locator('.ma-node').first.is_visible()
         assert '返回练习' in back.inner_text()
         assert not errors, errors

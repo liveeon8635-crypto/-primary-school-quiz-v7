@@ -265,7 +265,6 @@ main,#app{max-width:940px!important;margin:0 auto!important;padding:14px 14px 10
   .ma-helper-text{font-size:12px;line-height:1.4}
   .ma-helper-toggle{display:block;width:100%;min-height:44px;border:0;background:transparent;text-align:left;color:var(--m-brand);font-weight:700;font-size:12px;padding:4px 0}
   .ma-helper-toggle[hidden]{display:none}
-  .ma-quiz-hud .ma-hud-top>button{display:none}
   .ma-q-card{padding:16px;background:var(--m-bg-2);border-radius:16px;box-shadow:var(--m-sh-2)}
   .ma-q-meta{font-size:12px;color:var(--m-text-2)}
   .ma-q-card .ma-q-text{font-size:18px;font-weight:600;line-height:1.5;color:var(--m-text-1)}
