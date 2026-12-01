@@ -195,13 +195,41 @@ def _per_subject(grade: int) -> int:
     return min(MAX_ROUNDS // len(SUBJECTS), *(len(_specs(grade, subject)) for subject in SUBJECTS))
 
 
+def _mode_seconds(field: str) -> int:
+    """该计时字段在所有年级档位里的最大值，用于历史采样与旧对局兼容。"""
+    return max(int(getattr(rules.config_for_grade(grade), field)) for grade in (1, 3))
+
+
+def _history_time_cap() -> int:
+    return _mode_seconds("question_time_limit")
+
+
+def _config_for_match(grade: Any) -> rules.BattleConfig:
+    """按学生年级取本场对战的规则配置：1–2 年级低段走 config_for_grade 的缩短用时与固定题量。"""
+    try:
+        return rules.config_for_grade(int(grade) if grade is not None else None)
+    except (TypeError, ValueError):
+        return rules.DEFAULT_CONFIG
+
+
+def _match_selection(grade: Any, question_grade: Any) -> tuple[int, int]:
+    """本场三科各取几题：优先按规则给定题量，否则按双方较低年级的题库容量计算。"""
+    capacity = _per_subject(int(question_grade))
+    fixed = _config_for_match(grade).round_count
+    if not fixed:
+        return capacity, capacity * len(SUBJECTS)
+    per_subject = max(1, ceil(int(fixed) / len(SUBJECTS)))
+    per_subject = min(per_subject, capacity)
+    return per_subject, per_subject * len(SUBJECTS)
+
+
 def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict) -> dict:
     rows = db.execute(select(rounds.c.question_json, rounds.c.correct, rounds.c.elapsed_seconds)
         .select_from(rounds.join(matches, rounds.c.match_id == matches.c.id))
         .where(matches.c.school_id == user.school_id, matches.c.student_id == opponent["student_id"],
                matches.c.status == "finished", rounds.c.answered_at.is_not(None),
                rounds.c.selected_index.is_not(None), rounds.c.correct.is_not(None),
-               rounds.c.elapsed_seconds.between(0, rules.DEFAULT_CONFIG.question_time_limit))
+               rounds.c.elapsed_seconds.between(0, _history_time_cap()))
         .order_by(rounds.c.answered_at.desc()).limit(300)).all()
     history = dict(opponent.get("history_by_subject", {}))
     for subject in SUBJECTS:
@@ -278,23 +306,28 @@ def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: dateti
         "p2": opponent.get("towers") or payload["boards"]["p2"],
     }
     current_time = now or datetime.utcnow()
-    payload["matchSeconds"] = max(0, ceil(rules.DEFAULT_CONFIG.match_duration - (current_time - row.started_at).total_seconds()))
+    config = _config_for_match(row.grade)
+    payload["matchSeconds"] = max(0, ceil(config.match_duration - (current_time - row.started_at).total_seconds()))
+    payload["questionSeconds"] = config.question_time_limit
+    payload["pickSeconds"] = config.tower_pick_timeout
+    payload["towerTargets"] = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
     if row.status == "finished":
         payload["wrongItems"] = _get_match_wrong_items(db, rounds, int(row.id))
     current = _round(db, rounds, int(row.id), int(row.current_round)) if row.status == "active" else None
     if current is not None:
-        payload.update(_round_payload(current, current_time))
+        payload.update(_round_payload(current, current_time, config))
         if current.correct == 1 and current.target_started_at is not None and current.answered_at is None:
-            remaining = max(0, rules.DEFAULT_CONFIG.tower_pick_timeout - int((current_time - current.target_started_at).total_seconds()))
+            remaining = max(0, config.tower_pick_timeout - int((current_time - current.target_started_at).total_seconds()))
             payload["needsTarget"] = True
             payload["targetSeconds"] = remaining
             payload["answerKey"] = current.answer_idempotency_key
     return payload
 
 
-def _round_payload(r: Any, now: datetime) -> dict[str, Any]:
+def _round_payload(r: Any, now: datetime, config: rules.BattleConfig | None = None) -> dict[str, Any]:
+    config = config or rules.DEFAULT_CONFIG
     q = _load_json(r.question_json, {})
-    remaining = max(0, rules.DEFAULT_CONFIG.question_time_limit - int(max(0, (now - r.issued_at).total_seconds())))
+    remaining = max(0, config.question_time_limit - int(max(0, (now - r.issued_at).total_seconds())))
     return {"roundIndex": int(r.round_index), "secondsRemaining": remaining, "question": _public_question(q)}
 
 
@@ -410,6 +443,7 @@ def install_battle_views(implementation: Any) -> Any:
         snapshot = power.build_snapshot(db, {"id": int(user.id), "grade": grade,
             "class_id": pcore.student_class_id(implementation, db, user), "school_id": int(user.school_id)},
             [], implementation=implementation)
+        config = _config_for_match(grade)
         snapshot.update(power.arena_snapshot(db, user, grade, arena_tables, body.king_subject))
         snapshot["power"] += round(snapshot["overall_completion"] * power.COMPLETION_POWER_WEIGHT)
         snapshot["seed"] = secrets.token_hex(16)
@@ -437,11 +471,14 @@ def install_battle_views(implementation: Any) -> Any:
         else:
             opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
         question_grade = min(grade, int(opponent["grade"]))
-        per_subject = _per_subject(question_grade)
+        per_subject, _ = _match_selection(grade, question_grade)
         rng = random.Random(seed)
         selected = [item for subject in SUBJECTS for item in rng.sample(_specs(question_grade, subject), per_subject)]
         rng.shuffle(selected)
         snapshot["round_count"] = len(selected)
+        snapshot["config"] = {"question_time_limit": config.question_time_limit,
+                              "tower_pick_timeout": config.tower_pick_timeout,
+                              "round_count": config.round_count}
         script = matchmaking.ghost_script(opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected])
         now = datetime.utcnow()
         player_board = snapshot["towers"]
@@ -492,7 +529,8 @@ def install_battle_views(implementation: Any) -> Any:
             raise HTTPException(409, "题目顺序已变化，请刷新当前对战")
         now = datetime.utcnow()
         match_elapsed = max(0.0, (now - match.started_at).total_seconds())
-        if match_elapsed >= rules.DEFAULT_CONFIG.match_duration:
+        config = _config_for_match(match.grade)
+        if match_elapsed >= config.match_duration:
             boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
             judgment = rules.judge_winner(boards, match_elapsed)
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
@@ -508,27 +546,28 @@ def install_battle_views(implementation: Any) -> Any:
         snapshot = _load_json(match.player_snapshot_json, {})
         opponent = _load_json(match.opponent_json, {})
         round_count = snapshot.get("round_count", LEGACY_ROUNDS)
-        target_choices = {"king", "guard:0", "guard:1"}
+        target_options = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
+        target_choices = set(target_options)
         pending_target = bool(r.correct == 1 and r.target_started_at is not None and r.answered_at is None)
         if pending_target:
             if r.answer_idempotency_key != body.idempotency_key:
                 raise HTTPException(409, "答题已收到，请刷新后继续选择攻击目标")
             answer_elapsed = (r.target_started_at - r.issued_at).total_seconds() if snapshot.get("rules_version") == 2 else float(r.elapsed_seconds or 0)
             target_elapsed = max(0.0, (now - r.target_started_at).total_seconds())
-            if target_elapsed <= rules.DEFAULT_CONFIG.tower_pick_timeout and body.target is None:
+            if target_elapsed <= config.tower_pick_timeout and body.target is None:
                 return {"roundIndex": int(body.round_index), "correct": True, "needsTarget": True,
-                        "targetSeconds": max(0, rules.DEFAULT_CONFIG.tower_pick_timeout - int(target_elapsed)),
-                        "targetOptions": ["king", "guard:0", "guard:1"], "idempotentReplay": True}
-            if target_elapsed <= rules.DEFAULT_CONFIG.tower_pick_timeout and body.target not in target_choices:
-                raise HTTPException(422, "答对了，请在 5 秒内选择攻击目标")
+                        "targetSeconds": max(0, config.tower_pick_timeout - int(target_elapsed)),
+                        "targetOptions": target_options, "idempotentReplay": True}
+            if target_elapsed <= config.tower_pick_timeout and body.target not in target_choices:
+                raise HTTPException(422, f"答对了，请在 {config.tower_pick_timeout} 秒内选择攻击目标")
             elapsed = answer_elapsed
             timed_out = False
             correct = True
             selected_index = int(r.selected_index)
-            target = body.target if target_elapsed <= rules.DEFAULT_CONFIG.tower_pick_timeout and body.target in target_choices else None
+            target = body.target if target_elapsed <= config.tower_pick_timeout and body.target in target_choices else None
         else:
             elapsed = max(0.0, (now - r.issued_at).total_seconds())
-            timed_out = elapsed > rules.DEFAULT_CONFIG.question_time_limit
+            timed_out = elapsed > config.question_time_limit
             correct = bool(not timed_out and body.selected_index is not None and int(body.selected_index) == int(question["correctIndex"]))
             selected_index = body.selected_index
             target = None
@@ -539,11 +578,11 @@ def install_battle_views(implementation: Any) -> Any:
                     answer_idempotency_key=body.idempotency_key))
                 db.commit()
                 return {"roundIndex": int(body.round_index), "correct": True, "needsTarget": True,
-                        "targetSeconds": rules.DEFAULT_CONFIG.tower_pick_timeout,
-                        "targetOptions": ["king", "guard:0", "guard:1"]}
+                        "targetSeconds": config.tower_pick_timeout,
+                        "targetOptions": target_options}
         boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
         event = rules.resolve_round({
-            "p1": {"correct": correct, "elapsed": min(elapsed, 20.01) if timed_out else elapsed, "target": target,
+            "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed, "target": target,
                     "sprint_completion": snapshot.get("sprint_by_subject", {}).get(question["subject"], 0)},
              "p2": {"correct": bool(ghost.get("correct")), "elapsed": ghost.get("elapsed", 10), "target": ghost.get("target"),
                     "sprint_completion": opponent.get("sprint_by_subject", {}).get(question["subject"], 0)}}, boards)
@@ -574,18 +613,18 @@ def install_battle_views(implementation: Any) -> Any:
                     subject=question["subject"], node_key=q_node_key,
                 )
         judgment = rules.judge_winner(event["boards"], max((now - match.started_at).total_seconds(),
-            rules.DEFAULT_CONFIG.match_duration if next_index >= round_count else 0))
+            config.match_duration if next_index >= round_count else 0))
         if judgment["result"] == "ongoing" and next_index < round_count:
             db.execute(update(rounds).where(rounds.c.match_id == match_id, rounds.c.round_index == next_index).values(issued_at=now))
             next_round = _round(db, rounds, match_id, next_index)
             fresh = _row(db, matches, match_id, user)
-            outcome["nextQuestion"] = _round_payload(next_round, now)
+            outcome["nextQuestion"] = _round_payload(next_round, now, config)
             outcome["match"] = _summary(fresh)
             db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
             db.commit()
             return outcome
         if judgment["result"] == "ongoing":
-            judgment = rules.judge_winner(event["boards"], rules.DEFAULT_CONFIG.match_duration)
+            judgment = rules.judge_winner(event["boards"], config.match_duration)
         result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
         fresh = _row(db, matches, match_id, user)
         outcome["match"] = _finish(implementation, db, matches, fresh, user, result, judgment["reason"], now)
@@ -603,10 +642,11 @@ def install_battle_views(implementation: Any) -> Any:
         now = datetime.utcnow()
         boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
         elapsed = (now - match.started_at).total_seconds()
-        if body.forfeit and elapsed < rules.DEFAULT_CONFIG.match_duration:
+        config = _config_for_match(match.grade)
+        if body.forfeit and elapsed < config.match_duration:
             result, reason = "loss", "forfeit"
         else:
-            judgment = rules.judge_winner(boards, max(elapsed, rules.DEFAULT_CONFIG.match_duration if match.current_round >= _summary(match)["roundCount"] else elapsed))
+            judgment = rules.judge_winner(boards, max(elapsed, config.match_duration if match.current_round >= _summary(match)["roundCount"] else elapsed))
             if judgment["result"] == "ongoing":
                 raise HTTPException(409, "对战尚未结束；若要退出，请选择认输")
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")

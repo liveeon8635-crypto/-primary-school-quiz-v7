@@ -41,6 +41,7 @@ class BattleConfig:
     match_duration: int = 180                   # 整局时长（秒）
     default_guard_count: int = 2                # 每方默认两座守卫塔 + 一座王塔
     answer_lock_on_wrong: bool = True           # 答错即锁定本题
+    round_count: int | None = None              # 整局题量上限；None 表示沿用调用方按题库容量算出的题量
 
 
 DEFAULT_CONFIG = BattleConfig()
@@ -52,17 +53,18 @@ def config_for_grade(grade: int | None) -> BattleConfig:
     1–2 年级低段：
     - 仅数学、语文双塔（1 王塔 + 1 守卫塔）
     - 守卫塔存活时王塔减伤系数 0.5，被破后 1.0
-    - 每题限时 30 秒
-    - 先答对后选塔限时 8 秒
-    3 年级及以上（或空值）：保持标准三塔制与 20s / 5s 节奏。
+    - 每题限时 25 秒，整局固定 10 题
+    - 先答对后选塔限时 10 秒
+    3 年级及以上（或空值）：保持标准三塔制、20s / 5s 节奏与按题库容量计算的题量。
     """
     if grade is not None and int(grade) <= 2:
         return BattleConfig(
             default_guard_count=1,
             king_one_guard_reduction=0.5,
             king_no_guard_reduction=1.0,
-            question_time_limit=30,
-            tower_pick_timeout=8,
+            question_time_limit=25,
+            tower_pick_timeout=10,
+            round_count=10,
         )
     return DEFAULT_CONFIG
 
