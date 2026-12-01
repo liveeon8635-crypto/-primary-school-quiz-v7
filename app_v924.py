@@ -7027,7 +7027,7 @@ def teacher_reset_student_password(uid:int,b:ResetPasswordBody,u:User=Depends(cu
     target.password_hash=hash_password(b.new_password)
     sec.must_change_password=True
     sec.failed_login_count=0;sec.locked_until=None;sec.password_changed_at=datetime.utcnow()
-    audit(db,u,"teacher.reset_student_password",str(target.id))
+    audit(db,u,"user.reset_password",str(target.id))
     db.commit()
     return {"ok":True,"id":target.id,"username":target.username,"mustChangePassword":True,"passwordStatus":"待修改"}
 
