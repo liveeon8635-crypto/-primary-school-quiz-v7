@@ -267,13 +267,9 @@ def _match_selection(grade: Any, question_grade: Any, king_subject: Any) -> tupl
     if not playable:
         return {}, {}
     per_cap = min(MAX_ROUNDS // len(playable), *(len(_specs(int(question_grade), subject)) for subject in playable))
-    round_cost = rules.round_seconds(config)
-    budget_total = int(config.match_duration) // round_cost if round_cost > 0 else per_cap * len(playable)
-    budget_total = max(len(playable), budget_total)
-    planned = per_cap * len(playable)
-    if config.round_count:
-        planned = min(int(config.round_count), planned)
-    planned = min(planned, budget_total)
+    # 常规 180s + 加时 120s = 300s，学生平均 8–12s 一题；按充足题量抽题，避免 7 题打完提前结束无法进入加时赛
+    planned = min(per_cap * len(playable), 14 if (grade is not None and int(grade) <= 2) else 24)
+    planned = max(len(playable), planned)
     hero = _hero_subject(king_subject)
     order = [hero] + [subject for subject in SUBJECTS if subject != hero]
     order = [subject for subject in order if subject in playable]
