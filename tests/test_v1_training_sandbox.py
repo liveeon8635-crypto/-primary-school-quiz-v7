@@ -308,8 +308,14 @@ def test_student_can_rewind_answer_step_and_submit_again():
 
 def test_training_flow_covers_every_visible_role_menu_page():
     for role, page_ids in ROLE_MENU_PAGE_IDS.items():
-        flow_pages = {step["page"].split("page=", 1)[1] for step in ROLE_FLOW[role] if "page=" in step["page"]}
-        assert set(page_ids).issubset(flow_pages), (role, set(page_ids) - flow_pages)
+        flow_pages = {step["page"] for step in ROLE_FLOW[role]}
+        native_pages = {"knowledgeBattle": "/v1/knowledge-battle"}
+        missing = {
+            page_id for page_id in page_ids
+            if native_pages.get(page_id) not in flow_pages
+            and not any(page.endswith(f"page={page_id}") for page in flow_pages)
+        }
+        assert not missing, (role, missing)
 
 
 def test_every_training_step_has_role_relationship_context_or_is_core_action():
@@ -433,7 +439,7 @@ def test_training_covers_the_homework_assistant_for_teachers_and_students():
 TOUR_STEPS = {
     "teacher": ["teacher_weekend_plan", "teacher_weekend_class", "teacher_weekend_report", "teacher_knowledge_map",
                 "teacher_textbook_map", "teacher_knowledge_class", "teacher_exam_prep", "teacher_exam_goal", "teacher_kp_cards"],
-    "student": ["student_weekend", "student_knowledge_map", "student_exam_paper"],
+    "student": ["student_weekend", "student_knowledge_map", "student_exam_paper", "student_knowledge_battle"],
     "parent": ["parent_weekend_brief", "parent_exam_report"],
 }
 
@@ -464,7 +470,8 @@ TOUR_ROUTES = r'''
 with TestClient(app) as client:
     from changying.web.v1_training_sandbox import ROLE_FLOW
     pages = {s["page"] for role in ROLE_FLOW for s in ROLE_FLOW[role] if s["id"] in TOURS}
-    assert len(pages) == 9 and {"/v1/math-star-map", "/v1/math-sprints", "/v1/knowledge-map", "/v1/exam-prep"} <= pages
+    assert len(pages) == 10
+    assert {"/v1/math-star-map", "/v1/math-sprints", "/v1/knowledge-map", "/v1/exam-prep", "/v1/knowledge-battle"} <= pages
     bad = {p: client.get(p).status_code for p in sorted(pages)}
     assert all(code == 200 for code in bad.values()), bad
     html = client.get("/v1/training").text

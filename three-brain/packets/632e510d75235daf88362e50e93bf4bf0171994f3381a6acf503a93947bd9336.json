@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "repository": "liveeon8635-crypto/-primary-school-quiz-v7",
+  "baseBranch": "main",
+  "prNumber": 1255,
+  "baseSha": "a81368e3134cd3539da41d65be5447e60ef1a25a",
+  "headSha": "01ff9e49340e328a64b21fe6182c0cffaee490f9",
+  "ciRuns": [
+    {
+      "name": "smoke",
+      "runId": 142600801654,
+      "conclusion": "success",
+      "headSha": "01ff9e49340e328a64b21fe6182c0cffaee490f9"
+    },
+    {
+      "name": "guard",
+      "runId": 142600801268,
+      "conclusion": "success",
+      "headSha": "01ff9e49340e328a64b21fe6182c0cffaee490f9"
+    }
+  ],
+  "statuses": [
+    {
+      "context": "automation-boundary-guard",
+      "state": "failure"
+    }
+  ],
+  "productionCommit": null,
+  "evidenceRefs": [
+    "pr:#1255"
+  ],
+  "policyVersion": "three-brain-orchestrator-v1",
+  "taskContractHash": "sha256:71fc67cabf915039ffadf9364f680f37942d7c3e9a4d85173f16861ecaf7cecf",
+  "contentHash": "sha256:632e510d75235daf88362e50e93bf4bf0171994f3381a6acf503a93947bd9336"
+}
