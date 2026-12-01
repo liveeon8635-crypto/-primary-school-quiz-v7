@@ -178,6 +178,7 @@ from changying.web.arena_tts_views import install_arena_tts_views
 from changying.web.arena_wrongbook import install_arena_wrongbook_views
 from changying.web.arena_tasks import install_arena_tasks_views
 from changying.web.arena_self_study_views import install_arena_self_study_views
+from changying.web.battle_views import install_battle_views
 from changying.web.weekend_plan_views import install_weekend_plan
 from changying.web.weekend_practice import install_weekend_practice
 from changying.web.weekend_scoring_views import install_weekend_scoring
@@ -593,7 +594,11 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_arena_tts_views(implementation)
     install_arena_wrongbook_views(implementation)
     install_arena_tasks_views(implementation)
+<<<<<<< ours
     install_arena_self_study_views(implementation)
+=======
+    install_battle_views(implementation)
+>>>>>>> theirs
     install_paper_composition_routes(implementation)
     install_paper_import_routes(implementation)
     install_v1_classroom_presentation_review_patch()
