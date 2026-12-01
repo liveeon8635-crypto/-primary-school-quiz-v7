@@ -128,13 +128,12 @@ function cyOpenSelfStudy(opts,onStartTest){
   aiSection.style.borderRadius='10px';
   aiSection.style.background='#f8fafc';
   aiSection.style.border='1px solid #e2e8f0';
-  panel.appendChild(aiSection);
 
   var aiTitle=document.createElement('div');
   aiTitle.style.fontWeight='700';
   aiTitle.style.marginBottom='8px';
   aiTitle.style.color='#0f172a';
-  aiTitle.textContent='🤖 AI 启发式自学导师';
+  aiTitle.textContent='🤖 AI 启发式自学导师（点击提问）';
   aiSection.appendChild(aiTitle);
 
   var aiBtns=document.createElement('div');
@@ -248,12 +247,12 @@ function cyOpenSelfStudy(opts,onStartTest){
         if(res&&res.available&&res.answer){
           aiResp.textContent='💡 '+res.answer;
         }else if(res&&res.fallbackHint){
-          aiResp.textContent='💡 [导学提示] '+(res.reason?('('+res.reason+') '):'')+res.fallbackHint;
+          aiResp.textContent='💡 '+res.fallbackHint;
         }else{
-          aiResp.textContent='暂无辅导建议，多练习几次试试看！';
+          aiResp.textContent='💡 [导学提示] 围绕当前考点，先扎实理解例题的每一步推导与避坑提醒，多练习几次试试看！';
         }
       }).catch(function(err){
-        aiResp.textContent='网络开小差了，请参考卡片中的概念与易错分析自主学习。';
+        aiResp.textContent='💡 [导学提示] 请参考卡片中的概念与易错分析自主学习，扎实掌握解题步骤。';
       });
     };
     aiBtns.appendChild(b);
@@ -394,6 +393,8 @@ function cyOpenSelfStudy(opts,onStartTest){
       sec3.appendChild(pBox);
       contentBox.appendChild(sec3);
     }
+
+    contentBox.appendChild(aiSection);
   }).catch(function(e){
     contentBox.textContent='自学导读卡片加载失败，可直接点击下方按钮参加测试。';
   });
