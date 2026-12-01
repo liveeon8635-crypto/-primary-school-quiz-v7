@@ -88,6 +88,7 @@ KEEP_TABLES = (
     "teaching_programs", "teaching_lessons", "teaching_questions", "teaching_resources",
     "audit_logs", "product_feedback_attachments", "product_feedback_followup_attachments", "product_feedback_rewards",
     "schema_migrations",
+    "battle_matches", "battle_rounds",  # Preserve knowledge battle history in the retired cleanup tool.
 )
 
 CONFIRM_FLAG = "--i-have-a-backup"
