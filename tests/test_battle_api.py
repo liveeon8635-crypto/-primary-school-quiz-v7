@@ -49,7 +49,8 @@ with TestClient(app) as client:
             db.get(legacy.User, sid).grade = grade
             db.commit()
         grade_status = client.get("/student/battle/status", headers=sh).json()
-        assert grade_status["supported"] == (grade >= 3), grade_status
+        # 1–2 年级题库没有英语，但语文、数学能开局，所以低段同样 supported；英语是否可打由题库决定。
+        assert grade_status["supported"] is True, grade_status
     nav = client.get("/v1/tool?page=knowledgeBattle", follow_redirects=False)
     assert nav.status_code == 307 and nav.headers["location"] == "/v1/knowledge-battle"
 
@@ -72,7 +73,10 @@ with TestClient(app) as client:
     first_data = first.json()
     assert first_data["boards"]["p1"] and first_data["boards"]["p2"]
     assert first_data["towerSubjects"]["p1"] == {"king": "英语", "guards": ["语文", "数学"]}
-    assert first_data["roundCount"] >= 12 and "correctIndex" not in first_data["question"]
+    # 15 题 × 20 秒级单题代价会撞上 180 秒硬墙，实际题量必须装得进整局。
+    assert first_data["roundCount"] * (first_data["questionSeconds"] + first_data["pickSeconds"]) <= first_data["matchSeconds"]
+    assert first_data["roundCount"] == min(12, 180 // (first_data["questionSeconds"] + first_data["pickSeconds"]))
+    assert "correctIndex" not in first_data["question"]
     assert client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
         json={"round_index":0, "boards":{}, "idempotency_key":"tampered-key"}).status_code == 422
     assert first_data["maxBoards"]["p1"]["king_hp"] >= first_data["boards"]["p1"]["king_hp"]

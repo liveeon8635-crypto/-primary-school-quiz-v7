@@ -47,14 +47,37 @@ class BattleConfig:
 DEFAULT_CONFIG = BattleConfig()
 
 
+def round_seconds(config: BattleConfig = DEFAULT_CONFIG) -> int:
+    """一题可能占用的最长时间：答题窗口 + 先答对后选塔窗口（选塔计时在交卷之后才启动，是叠加的）。
+
+    服务端依据：``changying/web/battle_views.py`` 的 answer 路由先把题目的 ``issued_at`` 定为发题时刻，
+    玩家答对时写入 ``target_started_at = now``；随后选塔请求按 ``now - r.target_started_at`` 判定，
+    即两个窗口各走各的计时器，选塔时间不吃答题时间。整局是硬墙：``config.match_duration``。
+    """
+    return int(config.question_time_limit) + int(config.tower_pick_timeout)
+
+
+def _rounds_within_match(question_time_limit: int, tower_pick_timeout: int,
+                         match_duration: int = 180, floor: int = 3) -> int:
+    """能塞进整局硬墙的最大题量：``round_count × 单题最长时间 <= match_duration``。
+
+    取 ``floor`` 为下限，保证低段也不会少到一局只有一两题；若某天时长的压缩让下限也装不下，
+    调用方会在开局时按 ``_match_selection`` 再截一次，并把实际题量写进对局快照。
+    """
+    per_round = int(question_time_limit) + int(tower_pick_timeout)
+    if per_round <= 0:
+        return int(floor)
+    return max(int(floor), int(match_duration) // per_round)
+
+
 def config_for_grade(grade: int | None) -> BattleConfig:
     """Return a BattleConfig tailored to the student's grade band.
 
     1–2 年级低段：
     - 仅数学、语文双塔（1 王塔 + 1 守卫塔）
     - 守卫塔存活时王塔减伤系数 0.5，被破后 1.0
-    - 每题限时 25 秒，整局固定 10 题
-    - 先答对后选塔限时 10 秒
+    - 每题限时 25 秒，先答对后选塔 10 秒；两个窗口各走各的计时器，单题最多 25 + 10 = 35 秒
+    - 整局仍是 180 秒硬墙，所以题量取 5：5 × 35 = 175 <= 180（取 6 则 210 > 180，会被判超时）
     3 年级及以上（或空值）：保持标准三塔制、20s / 5s 节奏与按题库容量计算的题量。
     """
     if grade is not None and int(grade) <= 2:
@@ -64,7 +87,7 @@ def config_for_grade(grade: int | None) -> BattleConfig:
             king_no_guard_reduction=1.0,
             question_time_limit=25,
             tower_pick_timeout=10,
-            round_count=10,
+            round_count=_rounds_within_match(question_time_limit=25, tower_pick_timeout=10),
         )
     return DEFAULT_CONFIG
 
@@ -288,5 +311,6 @@ __all__ = [
     "lowest_alive_tower",
     "new_board",
     "resolve_round",
+    "round_seconds",
     "tower_hp",
 ]

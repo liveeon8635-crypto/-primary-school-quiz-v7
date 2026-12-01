@@ -6,12 +6,14 @@ import pytest
 from changying.services.battle_rules import (
     BattleConfig,
     alive_guard_count,
+    config_for_grade,
     damage,
     judge_winner,
     king_reduction,
     lowest_alive_tower,
     new_board,
     resolve_round,
+    round_seconds,
     tower_hp,
 )
 
@@ -226,3 +228,25 @@ def test_judge_winner_honours_custom_config_duration():
               "B": {"guards_hp": [9, 9], "king_hp": 2000}}
     assert judge_winner(boards, 12, config=cfg)["result"] == "win"
     assert judge_winner(boards, 5, config=cfg)["result"] == "ongoing"
+
+
+# ------------------------------------------- config_for_grade 与单题耗时预算
+def test_round_seconds_adds_answer_and_pick_windows():
+    # 服务端两段计时叠加：答题 issued_at → 交卷，选塔 target_started_at → 选定，互不占用时间。
+    assert round_seconds(BattleConfig()) == 25
+    assert round_seconds(BattleConfig(question_time_limit=25, tower_pick_timeout=10)) == 35
+
+
+@pytest.mark.parametrize("grade", [1, 2])
+def test_low_grade_rounds_fit_inside_match_duration(grade):
+    config = config_for_grade(grade)
+    assert config.round_count is not None
+    assert config.round_count * round_seconds(config) <= config.match_duration
+
+
+@pytest.mark.parametrize("grade", [1, 2, 3, 4, 5, 6])
+def test_every_grade_planned_rounds_fit_inside_match_duration(grade):
+    config = config_for_grade(grade)
+    if config.round_count is None:
+        return
+    assert config.round_count * round_seconds(config) <= config.match_duration

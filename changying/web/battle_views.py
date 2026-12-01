@@ -192,7 +192,20 @@ def _counts() -> list[dict[str, Any]]:
 
 
 def _per_subject(grade: int) -> int:
-    return min(MAX_ROUNDS // len(SUBJECTS), *(len(_specs(grade, subject)) for subject in SUBJECTS))
+    """每科最少题数：只按本年级真正有题的科目算，1–2 年级英语无题也不算 0。"""
+    playable = _playable_subjects(grade)
+    if not playable:
+        return 0
+    return min(MAX_ROUNDS // len(playable), *(len(_specs(int(grade), subject)) for subject in playable))
+
+
+def _playable_subjects(grade: Any) -> list[str]:
+    """本年级真正能出题的科目：1–2 年级题库里没有英语，只走语文、数学。"""
+    try:
+        grade_value = int(grade)
+    except (TypeError, ValueError):
+        return list(SUBJECTS)
+    return [subject for subject in SUBJECTS if _specs(grade_value, subject)]
 
 
 def _mode_seconds(field: str) -> int:
@@ -212,15 +225,51 @@ def _config_for_match(grade: Any) -> rules.BattleConfig:
         return rules.DEFAULT_CONFIG
 
 
-def _match_selection(grade: Any, question_grade: Any) -> tuple[int, int]:
-    """本场三科各取几题：优先按规则给定题量，否则按双方较低年级的题库容量计算。"""
-    capacity = _per_subject(int(question_grade))
-    fixed = _config_for_match(grade).round_count
-    if not fixed:
-        return capacity, capacity * len(SUBJECTS)
-    per_subject = max(1, ceil(int(fixed) / len(SUBJECTS)))
-    per_subject = min(per_subject, capacity)
-    return per_subject, per_subject * len(SUBJECTS)
+def _hero_subject(king_subject: Any) -> str:
+    """王塔科目：1–2 年级只在语文、数学之间选，其余年级仍可三选一。"""
+    subject = str(king_subject or "").strip()
+    return subject if subject in SUBJECTS else SUBJECTS[0]
+
+
+def _match_selection(grade: Any, question_grade: Any, king_subject: Any) -> tuple[dict[str, int], dict[str, int]]:
+    """本场各科题量：优先按规则给定题量，否则按双方较低年级的题库容量计算。
+
+    返回 ``(每科题数, 每科预算)``。语文、数学各占 1 道，剩下的按科目轮流分配，英语总是排在末尾，
+    所以 1–2 年级没有英语也能开局；整局硬墙由 ``每科预算`` 保证：
+    ``sum(每科题数) × (question_time_limit + tower_pick_timeout) <= match_duration``。
+    """
+    config = _config_for_match(grade)
+    playable = _playable_subjects(question_grade)
+    if not playable:
+        return {}, {}
+    per_cap = min(MAX_ROUNDS // len(playable), *(len(_specs(int(question_grade), subject)) for subject in playable))
+    round_cost = rules.round_seconds(config)
+    budget_total = int(config.match_duration) // round_cost if round_cost > 0 else per_cap * len(playable)
+    budget_total = max(len(playable), budget_total)
+    planned = per_cap * len(playable)
+    if config.round_count:
+        planned = min(int(config.round_count), planned)
+    planned = min(planned, budget_total)
+    hero = _hero_subject(king_subject)
+    order = [hero] + [subject for subject in SUBJECTS if subject != hero]
+    order = [subject for subject in order if subject in playable]
+    counts = {subject: 0 for subject in playable}
+    for index in range(planned):
+        counts[order[index % len(order)]] += 1
+    return counts, {subject: per_cap for subject in playable}
+
+
+def _pick_questions(sampled: list, counts: dict[str, int], caps: dict[str, int]) -> list:
+    """按各科题量从抽出的题里截取，实际题量恒等于 ``sum(counts)`` 且不超过各科容量。
+
+    每题最坏占用 ``question_time_limit + tower_pick_timeout``，而 ``counts`` 的总和已由
+    ``_match_selection`` 保证装得进整局硬墙，所以这里不能再少发题，否则学生会在结算时被判「超时」。
+    """
+    chosen = []
+    for subject, want in counts.items():
+        pool = [item for item in sampled if item.get("subject") == subject][: max(0, min(int(want), int(caps.get(subject, 0))))]
+        chosen.extend(pool)
+    return chosen[:sum(int(value) for value in counts.values())]
 
 
 def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict) -> dict:
@@ -471,10 +520,12 @@ def install_battle_views(implementation: Any) -> Any:
         else:
             opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
         question_grade = min(grade, int(opponent["grade"]))
-        per_subject, _ = _match_selection(grade, question_grade)
+        counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
-        selected = [item for subject in SUBJECTS for item in rng.sample(_specs(question_grade, subject), per_subject)]
-        rng.shuffle(selected)
+        sampled = [item for subject, want in counts.items() if want > 0
+                   for item in rng.sample(_specs(question_grade, subject), want)]
+        rng.shuffle(sampled)
+        selected = _pick_questions(sampled, counts, caps)
         snapshot["round_count"] = len(selected)
         snapshot["config"] = {"question_time_limit": config.question_time_limit,
                               "tower_pick_timeout": config.tower_pick_timeout,
@@ -505,7 +556,6 @@ def install_battle_views(implementation: Any) -> Any:
                 raise HTTPException(429, "对战场次刚刚更新，请刷新后重试")
             match_id = int(existing.id)
         created = _row(db, matches, match_id, user)
-        provider = matchmaking.get_opponent_provider("ghost")
         payload = _match_payload(db, matches, rounds, created, now)
         payload["usedToday"] = used + 1
         payload["dailyLimit"] = DAILY_MATCH_LIMIT
