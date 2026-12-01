@@ -625,6 +625,8 @@ def install_battle_views(implementation: Any) -> Any:
             "tier": tier_info,
         }
 
+        from changying.services.minor_protection import battle_curfew_state
+
         return {"grade": student_grade, "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
                 "remainingToday": max(0, DAILY_MATCH_LIMIT - used), "questionCounts": counts,
                 "supported": _per_subject(student_grade) >= MIN_PER_SUBJECT, "activeMatch": current,
@@ -632,11 +634,14 @@ def install_battle_views(implementation: Any) -> Any:
                 "nextTierTrophies": tier_info.get("nextTierTrophies"),
                 "maps": maps, "selectedMapId": selected_map_id,
                 "powerScore": power_score, "heroSkills": hero_skills, "heroRelics": hero_relics,
+                "curfew": battle_curfew_state(),
                 "summary": status_summary}
 
     @router.post("/student/battle/start")
     def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         ensure(db)
         db.execute(select(implementation.User.id).where(implementation.User.id == user.id).with_for_update()).first()
         existing = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
@@ -742,6 +747,8 @@ def install_battle_views(implementation: Any) -> Any:
     @router.post("/student/battle/{match_id}/answer")
     def answer(match_id: int, body: AnswerBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         ensure(db)
         match = _row(db, matches, match_id, user, lock=True)
         r = _round(db, rounds, match_id, body.round_index, lock=True)
@@ -1002,6 +1009,8 @@ def install_battle_views(implementation: Any) -> Any:
     @router.post("/student/battle/claim-chest")
     def claim_daily_chest(user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         ensure(db)
         now = datetime.utcnow()
         _, _, day = pcore.school_day_bounds_utc()

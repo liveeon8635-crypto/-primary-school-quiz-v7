@@ -20,8 +20,8 @@ COMMERCIAL_PLANS = {
         "limits": {"teachers": 1, "classes": 2, "students": 80},
         "features": {
             "growth_profile": True,
-            "growth_report": False,
-            "parent_communication": False,
+            "growth_report": True,
+            "parent_communication": True,
             "bulk_import": False,
             "school_backup": False,
             "school_audit": False,

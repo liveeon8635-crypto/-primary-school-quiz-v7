@@ -42,7 +42,7 @@ with TestClient(app) as client:
     r_bad_inv = client.post("/signup", json={
         "name": "张老师", "username": "zhang01", "password": "Password1",
         "workspace_name": "张老师工作室", "invite_code": "WRONG",
-        "agreed_terms": True, "challenge_id": ch["challengeId"], "challenge_answer": ans,
+        "agreed_terms": True, "agreed_children_privacy": True, "challenge_id": ch["challengeId"], "challenge_answer": ans,
     })
     assert r_bad_inv.status_code == 403
 
@@ -50,7 +50,7 @@ with TestClient(app) as client:
     r_ok = client.post("/signup", json={
         "name": "张老师", "username": "zhang01", "password": "Password1",
         "workspace_name": "张老师工作室", "invite_code": "BETA2026",
-        "agreed_terms": True, "challenge_id": ch["challengeId"], "challenge_answer": ans,
+        "agreed_terms": True, "agreed_children_privacy": True, "challenge_id": ch["challengeId"], "challenge_answer": ans,
     })
     assert r_ok.status_code == 200, r_ok.text
     body = r_ok.json()
@@ -89,7 +89,7 @@ with TestClient(app) as client:
     assert client.post("/signup", json={
         "name": "李老师", "username": "li02", "password": "Password1",
         "workspace_name": "李老师工作室", "invite_code": "VIP88",
-        "agreed_terms": True, "challenge_id": ch2["challengeId"], "challenge_answer": ans2,
+        "agreed_terms": True, "agreed_children_privacy": True, "challenge_id": ch2["challengeId"], "challenge_answer": ans2,
     }).status_code == 200
 
     ch3 = client.get("/signup/challenge").json()
@@ -98,7 +98,7 @@ with TestClient(app) as client:
     assert client.post("/signup", json={
         "name": "王老师", "username": "wang03", "password": "Password1",
         "workspace_name": "王老师工作室", "invite_code": "VIP88",
-        "agreed_terms": True, "challenge_id": ch3["challengeId"], "challenge_answer": ans3,
+        "agreed_terms": True, "agreed_children_privacy": True, "challenge_id": ch3["challengeId"], "challenge_answer": ans3,
     }).status_code == 429
 
     # 7. Operator stats

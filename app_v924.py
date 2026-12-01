@@ -4694,6 +4694,7 @@ class PersonalSignupBody(BaseModel):
     contact:str=""
     invite_code:str=""
     agreed_terms:bool=False
+    agreed_children_privacy:bool=False
     challenge_id:str=""
     challenge_answer:str=""
 
@@ -4725,6 +4726,7 @@ def personal_signup_challenge():
 def personal_signup(b:PersonalSignupBody,request:Request,db:Session=Depends(get_db)):
     _signup_require_enabled();_signup_rate_check(request)
     if not b.agreed_terms:raise HTTPException(400,"请先阅读并同意《用户协议》与《隐私政策》")
+    if not b.agreed_children_privacy:raise HTTPException(400,"请先单独阅读并同意《儿童个人信息保护规则》")
     codes=_active_signup_invite_codes()
     if codes and (b.invite_code or "").strip() not in codes:
         raise HTTPException(403,"内测邀请码无效或已停用")
@@ -4756,7 +4758,9 @@ def personal_signup(b:PersonalSignupBody,request:Request,db:Session=Depends(get_
     new_user=db.scalar(select(User).where(User.username==created["temporaryCredential"]["username"]))
     recovery_code=""
     if new_user is not None:
-        sec=security_for(db,new_user);sec.must_change_password=False;db.commit()
+        sec=security_for(db,new_user);sec.must_change_password=False
+        audit(db,new_user,"signup.consent","terms=v1.1;children_privacy=v1.0")
+        db.commit()
         from changying.services import personal_recovery as _pr
         recovery_code=_pr.issue_recovery_code(db,int(new_user.id))
     return {"ok":True,"username":created["temporaryCredential"]["username"],"workspaceName":workspace,"recoveryCode":recovery_code,"loginURL":"/v1","next":"注册成功，可直接登录使用；请妥善保存安全恢复码以备忘记密码时自助重置"}
@@ -4821,7 +4825,7 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
 <div class="card">
 <div id="formView">
 <h1>免费注册个人工作台</h1>
-<p class="sub">给一个人带班的老师用。永久免费，AI 由你自己填 Key。</p>
+<p class="sub">基础教学督学、知识地图、3D 知识对战与家长报告永久免费；可兑换官方免配 Key AI 算力卡密，也可随时填写自有 Key。</p>
 <p class="sub">已经有工作台了？<a href="/v1">去登录</a></p>
 <div id="msg" class="err" hidden><span id="msgText"></span></div>
 <form id="f">
@@ -4833,9 +4837,10 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
 <div id="inviteWrap" hidden><label>内测邀请码</label><input name="invite_code" maxlength="64" placeholder="请输入内测邀请码"></div>
 <label>验证题：<span id="q">加载中…</span></label><input name="challenge_answer" inputmode="numeric" required>
 <label style="display:flex;align-items:flex-start;gap:8px;margin-top:14px;cursor:pointer"><input type="checkbox" name="agreed_terms" style="width:auto;margin-top:3px" required><span>我已阅读并同意 <a href="/legal/terms" target="_blank">《用户协议》</a> 与 <a href="/legal/privacy" target="_blank">《隐私政策》</a></span></label>
+<label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;cursor:pointer"><input type="checkbox" name="agreed_children_privacy" style="width:auto;margin-top:3px" required><span>我已单独阅读并同意 <a href="/legal/children-privacy" target="_blank">《儿童个人信息保护规则》</a>，承诺录入不满 14 周岁未成年人信息前依法取得监护人同意</span></label>
 <button type="submit" id="go">创建我的工作台</button>
 </form>
-<div class="note">注册后即可直接登录 → 添加学生 → 在「AI 设置」填自己的 Key → 上一节课。</div>
+<div class="note">注册后即可直接登录 → 添加学生 → 免费开启晚托督学、知识地图与 3D 知识对战。</div>
 <p class="sub" style="margin-top:14px"><a href="#" id="toggleRecover">忘记密码？用安全恢复码自助重置</a></p>
 <form id="rf" hidden style="margin-top:10px;border-top:1px solid var(--line);padding-top:12px">
 <div id="rmsg" class="err" hidden></div>
@@ -4900,6 +4905,7 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
       contact:field("contact"),
       invite_code:field("invite_code"),
       agreed_terms:!!(form.elements["agreed_terms"]&&form.elements["agreed_terms"].checked),
+      agreed_children_privacy:!!(form.elements["agreed_children_privacy"]&&form.elements["agreed_children_privacy"].checked),
       challenge_id:cid,
       challenge_answer:field("challenge_answer")
     };

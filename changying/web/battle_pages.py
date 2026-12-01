@@ -247,6 +247,10 @@ button{font:inherit;cursor:pointer}
 <section class="center-modal" id="centerModal">
   <div id="startbox" class="startbox">
     <h2>神话知识竞技场</h2>
+    <div id="curfewBanner" style="display:none;margin:8px 0;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#1e293b,#312e81);color:#fef3c7;border:1px solid rgba(251,191,36,.45);font-size:13px;line-height:1.5;text-align:left">
+      <div id="curfewMsg">🌙 22:00-08:00 未成年人夜间休息保护中，神话英雄已入睡，明早 08:00 再战！</div>
+      <a href="/v1/arena-wrongbook" style="display:inline-block;margin-top:8px;padding:6px 12px;border-radius:8px;background:#10b981;color:#fff;font-weight:700;text-decoration:none;font-size:12px">📖 安静查看我的对战错题本</a>
+    </div>
     <p id="startDesc">答对可过桥进攻、筑盾防守或释放地图100%解锁大招！</p>
     <div class="map-section">
       <div class="map-section-title"><span>选择神话战场</span><span id="mapHint">段位越高解锁越多</span></div>
@@ -308,6 +312,7 @@ button{font:inherit;cursor:pointer}
       <div id="wrongList"></div>
       <a class="wrong-book-btn" href="/classic?page=wrongbook">查看我的错题本</a>
     </div>
+    <button id="posterBtn" type="button" class="tts-btn" style="margin-bottom:8px;width:100%;justify-content:center;padding:8px 0;font-weight:800">📸 生成专属战报海报（可保存转发）</button>
     <button id="again" class="primary">再来一场</button>
   </div>
   <div id="error" class="error"></div>
@@ -801,8 +806,18 @@ button{font:inherit;cursor:pointer}
    if(data.selectedMapId){selectedMapId=data.selectedMapId}
    renderMapCards(data.maps);
    renderSkillGrid();
-   el('start').disabled=!data.supported||data.remainingToday<=0;
-   text('start',!data.supported?'本年级公共题量不足':data.remainingToday<=0?'今日场次已用完':'开始对战');
+   var curfewActive=!!(data.curfew&&data.curfew.active);
+   var cb=el('curfewBanner');
+   if(cb){
+    cb.style.display=curfewActive?'block':'none';
+    if(curfewActive&&data.curfew.message){text('curfewMsg',data.curfew.message)}
+   }
+   if(el('pvpRankedBtn')){el('pvpRankedBtn').disabled=curfewActive}
+   if(el('pvpFriendBtn')){el('pvpFriendBtn').disabled=curfewActive}
+   if(el('pvp2v2Btn')){el('pvp2v2Btn').disabled=curfewActive}
+   if(curfewActive&&el('chestBtn')){el('chestBtn').disabled=true}
+   el('start').disabled=curfewActive||!data.supported||data.remainingToday<=0;
+   text('start',curfewActive?'🌙 夜间休息保护中（08:00 开启）':!data.supported?'本年级公共题量不足':data.remainingToday<=0?'今日场次已用完':'开始对战');
    if(data.activeMatch&&data.activeMatch.question){beginMatch(data.activeMatch)}
    else{previewDefaultBoards()}
   }).catch(function(err){setError(err.message+'；请先登录学生账号。');renderMapCards([]);renderSkillGrid()});
@@ -985,10 +1000,11 @@ button{font:inherit;cursor:pointer}
   var rid=pvpRoomId;stopPvp();show('pvpPanel',false);
   if(rid){request(API+'/pvp/'+rid+'/cancel','POST',{}).catch(function(){})}
  }}
+ if(el('posterBtn')){el('posterBtn').onclick=function(){if(typeof window.cyGenerateBattlePoster==='function'){window.cyGenerateBattlePoster({title:el('resultTitle')?el('resultTitle').textContent:'知识对战战报',headline:el('resultStats')?el('resultStats').textContent:'本场战绩汇总',scoreLine:el('rankBadge')?el('rankBadge').textContent:'神话知识竞技场',detail:el('resultText')?el('resultText').textContent:'边复盘错题边变强！'})}}}
  el('again').onclick=function(){stopPvp();show('resultbox',false);show('startbox',true);loadStatus()};
  obtainToken().then(function(){loadStatus()});
 })();
-</script></body></html>'''
+</script><script src="/v1/battle-poster.js" defer></script></body></html>'''
 
 
 def battle_page_html() -> str:
