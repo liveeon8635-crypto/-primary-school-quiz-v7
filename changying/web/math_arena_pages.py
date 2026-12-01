@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_self_study_js import ARENA_SELF_STUDY_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.cube_figures_js import CUBES_JS
@@ -334,7 +335,7 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
 }
 </style>"""
 
-COMMON_ARENA_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
+COMMON_ARENA_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + ARENA_SELF_STUDY_JS + r"""
 var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
 if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
 function maRenderRoleOverview(role){
@@ -520,6 +521,37 @@ function maRenderGradeBar(data,onSwitch,mobileMeta){
   return el('div',{class:'ma-grade-bar'},
     pills,semSummary,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
+}
+function cyCheckSelfStudy(opts,onPass){
+  var subj=String(opts.subject||'数学');
+  var kind=String(opts.targetKind||'map');
+  var key=String(opts.targetKey||'');
+  var tg=Number(opts.targetGrade||0);
+  var sg=Number(opts.studentGrade||0);
+  var rel=String(opts.relation||'');
+  var isAdvance=(rel==='advance'||(sg>0&&tg>sg));
+  if(!isAdvance){
+    onPass();
+    return;
+  }
+  fetch('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subj)).then(function(r){return r.json()}).then(function(d){
+    var items=(d&&d.items)||[];
+    var done=false;
+    for(var i=0;i<items.length;i++){
+      if(items[i].target_kind===kind&&items[i].target_key===key&&items[i].status==='completed'){
+        done=true;break;
+      }
+    }
+    if(done){
+      onPass();
+    }else if(typeof window.cyOpenSelfStudy==='function'){
+      window.cyOpenSelfStudy(opts,onPass);
+    }else{
+      onPass();
+    }
+  }).catch(function(){
+    onPass();
+  });
 }
 function maSpeakStem(text,ageProf,onStatus,skipOnline){
   var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
@@ -882,6 +914,31 @@ function mRenderDetail(n){
   MDETAIL.appendChild(el('div',{class:'ma-card ma-detail'},closeBtn,info,act));
 }
 function mStartQuiz(n){
+  var curG=(MSM&&MSM.grade)||MGRADE||5;
+  var stuG=(MSM&&MSM.studentGrade)||0;
+  var rel='';
+  if(MSM&&MSM.availableGrades){
+    for(var gi=0;gi<MSM.availableGrades.length;gi++){
+      if(Number(MSM.availableGrades[gi].grade)===Number(curG)){
+        rel=MSM.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'数学',
+    targetKind:'map',
+    targetKey:n.key,
+    targetName:n.name||n.key,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:n.light&&(n.light.state==='needsRepair'||n.light.needsRepair)
+  },function(){
+    _mRealStartQuiz(n);
+  });
+}
+function _mRealStartQuiz(n){
   maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
   mSay('正在准备题目…');
   api('/student/math-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(d){
@@ -1131,6 +1188,37 @@ function spLoadList(reqGrade){
   }).catch(function(e){msg(e.message)});
 }
 function spStart(slug){
+  var curG=(SPDATA&&SPDATA.grade)||SPGRADE||5;
+  var stuG=(SPDATA&&SPDATA.studentGrade)||0;
+  var spItem=null;
+  if(SPDATA&&SPDATA.items){
+    for(var si=0;si<SPDATA.items.length;si++){
+      if(SPDATA.items[si].slug===slug){spItem=SPDATA.items[si];break}
+    }
+  }
+  var rel='';
+  if(SPDATA&&SPDATA.availableGrades){
+    for(var gi=0;gi<SPDATA.availableGrades.length;gi++){
+      if(Number(SPDATA.availableGrades[gi].grade)===Number(curG)){
+        rel=SPDATA.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'数学',
+    targetKind:'sprint',
+    targetKey:slug,
+    targetName:(spItem&&spItem.title)||slug,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:false
+  },function(){
+    _spRealStart(slug);
+  });
+}
+function _spRealStart(slug){
   maSetOverviewHelperOpen(SPBOX&&SPBOX.querySelector('.ma-helper-float'),false);
   spSay('正在生成限时试卷…');
   api('/student/math-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(d){

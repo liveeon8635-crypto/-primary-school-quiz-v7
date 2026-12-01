@@ -771,6 +771,35 @@ function arenaRoleHub(role,subject,sess){
           });
         }
         card.appendChild(tBox);
+
+        /* 超本级自学记录 */
+        var ssBox=el('div',{style:'margin-top:12px;padding-top:10px;border-top:1px solid #f1e8df'},
+          el('b',{style:'font-size:13.5px',text:'超本级自主学习记录'}));
+        var ssLoading=el('p',{class:'ma-sub',style:'margin-top:4px',text:'正在获取自学记录…'});
+        ssBox.appendChild(ssLoading);
+        card.appendChild(ssBox);
+
+        (function(targetBox,loadingEl,stuId){
+          api('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subject)+'&student_id='+encodeURIComponent(stuId)).then(function(res){
+            targetBox.removeChild(loadingEl);
+            var items=(res&&res.items)||[];
+            if(!items.length){
+              targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'暂无超本级自学记录，鼓励孩子主动探索高年级考点吧！'}));
+              return;
+            }
+            items.forEach(function(sItem){
+              var isComp=sItem.status==='completed';
+              targetBox.appendChild(el('div',{class:'ma-loss-row',style:'gap:6px'},
+                el('span',{style:'font-size:13px;flex:1',text:(sItem.target_kind==='map'?'[地图] ':'[专项] ')+sItem.target_key+(sItem.target_grade?(' ('+sItem.target_grade+'年级)'):'')}),
+                el('span',{class:'ma-tag '+(isComp?'lit':'unexplored'),text:isComp?'已完成自学导读':'自学中'}),
+                sItem.reward_claimed?el('span',{class:'ma-pill',style:'background:#dcfce7;color:#15803d',text:'+2 奖励已领'}):null));
+            });
+          }).catch(function(){
+            targetBox.removeChild(loadingEl);
+            targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'超本级自学记录暂未开启或无记录。'}));
+          });
+        })(ssBox,ssLoading,ch.studentId);
+
         body.appendChild(card);
       });
     }).catch(function(e){say(e.message,true)});
