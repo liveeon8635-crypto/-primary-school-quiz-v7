@@ -635,7 +635,10 @@ def clean_view(kind: str, params: dict[str, Any], raw: Any) -> dict[str, Any]:
             idx = _int(raw.get("slideIndex", 0))
         except ValueError:
             idx = 0
-        return {"slideIndex": max(0, min(len(slides) - 1, idx)), "audioPlaying": bool(raw.get("audioPlaying"))}
+        qa_open = []
+        if isinstance(raw.get("qaOpen"), list):
+            qa_open = sorted({int(x) for x in raw["qaOpen"] if isinstance(x, int) and not isinstance(x, bool) and 0 <= x < 10})
+        return {"slideIndex": max(0, min(len(slides) - 1, idx)), "audioPlaying": bool(raw.get("audioPlaying")), "qaOpen": qa_open}
     try:
         angle, step = _int(raw.get("angle", 0)), _int(raw.get("step", 0))
     except ValueError:
