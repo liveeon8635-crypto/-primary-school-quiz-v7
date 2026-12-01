@@ -250,3 +250,161 @@ def test_every_grade_planned_rounds_fit_inside_match_duration(grade):
     if config.round_count is None:
         return
     assert config.round_count * round_seconds(config) <= config.match_duration
+
+
+# ------------------------------------------- v4: 护盾攻防、皇冠计分、段位与地图解锁
+def test_tower_board_roundtrip_and_backwards_compat():
+    from changying.services.battle_rules import TowerBoard
+
+    legacy = {"king_hp": 2000, "guards_hp": [1000, 1000]}
+    tb = TowerBoard.from_dict(legacy)
+    assert tb.king_shield is False
+    assert tb.guards_shield == (False, False)
+    d = tb.to_dict()
+    assert d == {"king_hp": 2000, "guards_hp": [1000, 1000], "king_shield": False, "guards_shield": [False, False]}
+
+
+def test_count_crowns_and_timeout_crown_priority():
+    from changying.services.battle_rules import count_crowns
+
+    assert count_crowns({"king_hp": 2000, "guards_hp": [1000, 1000]}) == 0
+    assert count_crowns({"king_hp": 2000, "guards_hp": [0, 1000]}) == 1
+    assert count_crowns({"king_hp": 2000, "guards_hp": [0, 0]}) == 2
+    assert count_crowns({"king_hp": 0, "guards_hp": [1000, 1000]}) == 3
+
+    # A 拆了 B 一座守卫塔 (1冠)，B 未拆 A 塔 (0冠)；即便 A 最低塔血量更低，超时也应按皇冠判 A 胜
+    boards = {
+        "A": {"guards_hp": [50, 1000], "king_hp": 2000},
+        "B": {"guards_hp": [0, 900], "king_hp": 2000},
+    }
+    verdict = judge_winner(boards, 180)
+    assert verdict["result"] == "win"
+    assert verdict["winner"] == "A"
+    assert verdict["reason"] == "time_out_crowns"
+    assert verdict["crowns"] == {"A": 1, "B": 0}
+
+
+def test_apply_defend_and_shield_blocks_half_damage():
+    from changying.services.battle_rules import apply_attack, apply_defend
+
+    board = {"king_hp": 2000, "guards_hp": [850, 1000], "king_shield": False, "guards_shield": [False, False]}
+    max_board = {"king_hp": 2000, "guards_hp": [1000, 1000]}
+
+    # 回血 round(100 * 0.8) = 80，上限 1000，并挂盾
+    defended = apply_defend(board, "guard:0", 100, max_board=max_board)
+    assert defended["healed"] == 80
+    assert defended["board"]["guards_hp"][0] == 930
+    assert defended["board"]["guards_shield"][0] is True
+
+    # 满血塔防守不超上限
+    defended_cap = apply_defend(defended["board"], "guard:1", 100, max_board=max_board)
+    assert defended_cap["healed"] == 0
+    assert defended_cap["board"]["guards_hp"][1] == 1000
+    assert defended_cap["board"]["guards_shield"][1] is True
+
+    # 进攻有盾塔：伤害减半且消耗护盾
+    hit1 = apply_attack(defended["board"], "guard:0", 100)
+    assert hit1["blocked_by_shield"] is True
+    assert hit1["damage"] == 50
+    assert hit1["board"]["guards_hp"][0] == 880
+    assert hit1["board"]["guards_shield"][0] is False
+
+    # 再次进攻无盾塔：全额扣血
+    hit2 = apply_attack(hit1["board"], "guard:0", 100)
+    assert hit2["blocked_by_shield"] is False
+    assert hit2["damage"] == 100
+    assert hit2["board"]["guards_hp"][0] == 780
+
+
+def test_resolve_round_defend_action():
+    boards = {
+        "A": {"guards_hp": [700, 1000], "king_hp": 2000, "king_shield": False, "guards_shield": [False, False]},
+        "B": {"guards_hp": [1000, 1000], "king_hp": 2000, "king_shield": False, "guards_shield": [False, False]},
+    }
+    max_boards = {
+        "A": {"guards_hp": [1000, 1000], "king_hp": 2000},
+        "B": {"guards_hp": [1000, 1000], "king_hp": 2000},
+    }
+    res = resolve_round(
+        {
+            "A": {"correct": True, "elapsed": 3, "action": "defend", "target": "guard:0"},
+            "B": {"correct": False, "elapsed": 5},
+        },
+        boards,
+        max_boards=max_boards,
+    )
+    assert res["action"] == "defend"
+    assert res["lane"] == "left"
+    assert res["healed"] == 80
+    assert res["damage"] == 0
+    assert res["boards"]["A"]["guards_hp"][0] == 780
+    assert res["boards"]["A"]["guards_shield"][0] is True
+
+
+def test_battle_maps_tiers_and_trophy_protection():
+    from changying.web.battle_maps import (
+        apply_trophy_delta,
+        maps_for_trophies,
+        newly_unlocked_map,
+        tier_for_trophies,
+    )
+
+    assert tier_for_trophies(0)["tier"] == "bronze"
+    assert tier_for_trophies(100)["tier"] == "silver"
+    assert tier_for_trophies(260)["tier"] == "gold"
+    assert tier_for_trophies(500)["tier"] == "king"
+
+    # 胜 +30, 平 +5, 负 -10
+    assert apply_trophy_delta(80, "win") == (110, 30)
+    assert apply_trophy_delta(80, "draw") == (85, 5)
+    assert apply_trophy_delta(80, "loss") == (70, -10)
+
+    # 大段保护：白银 105 输一局最多扣到 100，不掉回青铜
+    assert apply_trophy_delta(105, "loss") == (100, -5)
+    assert apply_trophy_delta(100, "loss") == (100, 0)
+    assert apply_trophy_delta(0, "loss") == (0, 0)
+
+    maps_bronze = maps_for_trophies(0)
+    assert len(maps_bronze) == 4
+    assert [m["unlocked"] for m in maps_bronze] == [True, False, False, False]
+    assert all(m["imageUrl"].startswith("/v1/battle-maps/") for m in maps_bronze)
+
+    unlocked = newly_unlocked_map(80, 110)
+    assert unlocked is not None and unlocked["id"] == "maliang"
+    assert newly_unlocked_map(110, 140) is None
+
+
+def test_double_damage_phase_and_overtime_sudden_death():
+    from changying.services.battle_rules import (
+        DOUBLE_DAMAGE_MULTIPLIER,
+        is_double_damage_phase,
+        judge_overtime_sudden_death,
+        should_enter_overtime,
+    )
+
+    assert not is_double_damage_phase(60)
+    assert is_double_damage_phase(120)
+    assert is_double_damage_phase(10, in_overtime=True)
+
+    tied_boards = {
+        "p1": {"guards_hp": [1000, 1000], "king_hp": 2000},
+        "p2": {"guards_hp": [1000, 1000], "king_hp": 2000},
+    }
+    assert should_enter_overtime(tied_boards, 180)
+    assert not should_enter_overtime(tied_boards, 100)
+
+    # 加时赛拆掉对方一座守卫塔 → 突然死亡即胜
+    sd_boards = {
+        "p1": {"guards_hp": [1000, 1000], "king_hp": 2000},
+        "p2": {"guards_hp": [0, 1000], "king_hp": 2000},
+    }
+    res = judge_overtime_sudden_death(sd_boards, {"p1": 0, "p2": 0}, overtime_elapsed=15)
+    assert res["result"] == "win" and res["winner"] == "p1" and res["reason"] == "sudden_death"
+
+    # 双倍爆发伤害倍率生效
+    r = resolve_round(
+        {"p1": {"correct": True, "elapsed": 4, "target": "guard:0", "damage_multiplier": DOUBLE_DAMAGE_MULTIPLIER},
+         "p2": {"correct": False, "elapsed": 8, "target": None}},
+        tied_boards,
+    )
+    assert r["damage"] == 150

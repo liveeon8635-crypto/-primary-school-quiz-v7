@@ -1,50 +1,712 @@
-"""390×844 mobile-first knowledge battle page; DOM/SVG only for Safari 12."""
+"""Full-screen vertical 390×844 3D mythology knowledge battle arena; pure ES5/DOM for Safari 12."""
 from __future__ import annotations
 
-from changying.web.classroom_window_handoff import PAGE_AUTH_JS
+import json
+
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
+from changying.web.battle_maps import battle_hero_3d_url, battle_map_url
+from changying.web.classroom_window_handoff import PAGE_AUTH_JS
+from changying.web.mythology_companions import mythology_asset_url
+
+
+def _hero_assets_json() -> str:
+    data = {
+        "数学": {
+            "name": "哪吒",
+            "avatar": mythology_asset_url("nezha_avatar.png"),
+            "sprite": battle_hero_3d_url("nezha_3d.png"),
+            "fallback": mythology_asset_url("nezha_sprite.png"),
+            "skillName": "火尖枪破盾",
+            "relicName": "风火轮",
+        },
+        "语文": {
+            "name": "马良",
+            "avatar": mythology_asset_url("maliang_avatar.png"),
+            "sprite": battle_hero_3d_url("maliang_3d.png"),
+            "fallback": mythology_asset_url("maliang_sprite.png"),
+            "skillName": "神笔绘城",
+            "relicName": "金墨砚",
+        },
+        "英语": {
+            "name": "精卫",
+            "avatar": mythology_asset_url("jingwei_avatar.png"),
+            "sprite": battle_hero_3d_url("jingwei_3d.png"),
+            "fallback": mythology_asset_url("jingwei_sprite.png"),
+            "skillName": "填海溅射",
+            "relicName": "西山石",
+        },
+        "悟空": {
+            "name": "悟空",
+            "avatar": mythology_asset_url("wukong_avatar.png"),
+            "sprite": battle_hero_3d_url("wukong_3d.png"),
+            "fallback": mythology_asset_url("wukong_avatar.png"),
+        },
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _default_map_url() -> str:
+    return battle_map_url("map_chentang.png")
 
 
 _BATTLE_HTML = r'''<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b3c"><title>长缨辅学 · 知识对战</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e1733"><title>长缨辅学 · 知识对战</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#f7f8ff;background:#101b3c}body{min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}button{font:inherit}.app{width:100%;max-width:520px;min-height:100vh;margin:0 auto;background:linear-gradient(180deg,#121d42,#1c2854 48%,#f3f5fb 48%,#f3f5fb);overflow:hidden}.top{height:54px;padding:0 14px;display:flex;align-items:center;justify-content:space-between}.back{color:#fff;text-decoration:none;font-size:14px}.top strong{font-size:16px;letter-spacing:1px}.count{font-size:12px;color:#ffe7a2}.arena{height:340px;position:relative;padding:4px 12px}.board-title{position:absolute;left:16px;top:6px;font-size:11px;color:#bac8ff}.opponent-name{position:absolute;right:16px;top:6px;font-size:12px;color:#ffe7a2}.ground{position:absolute;left:10px;right:10px;top:35px;bottom:20px;border:1px solid rgba(156,184,255,.22);border-radius:22px;background:radial-gradient(ellipse at center,#283b78 0,#182653 70%);overflow:hidden}.ground:after{content:"";position:absolute;left:8%;right:8%;top:50%;border-top:1px dashed rgba(208,220,255,.23)}.tower{position:absolute;width:84px;text-align:center;z-index:3}.tower.king{width:100px}.tower.enemy{top:18px}.tower.friendly{bottom:16px}.tower.left{left:8%}.tower.center{left:50%;margin-left:-50px}.tower.right{right:8%}.tower-shape{height:42px;width:50px;margin:0 auto 4px;border:2px solid #ffd86e;border-radius:14px 14px 9px 9px;background:linear-gradient(135deg,#c25c5e,#6e294d);box-shadow:0 5px 18px rgba(0,0,0,.3);position:relative}.friendly .tower-shape{border-color:#9be9ff;background:linear-gradient(135deg,#35a7c7,#22518e)}.king .tower-shape{height:54px;width:62px;border-radius:22px 22px 12px 12px}.tower-shape:before{content:"";position:absolute;top:-10px;left:14px;width:18px;height:14px;border:2px solid #ffd86e;border-bottom:0;border-radius:7px 7px 0 0}.friendly .tower-shape:before{border-color:#9be9ff}.tower-label{font-size:10px;color:#fff}.hpbar{height:5px;border-radius:9px;background:rgba(255,255,255,.22);margin-top:3px;overflow:hidden}.hpfill{height:100%;background:#ffcb5e;transition:width .35s}.friendly .hpfill{background:#60e6c3}.bolt{position:absolute;z-index:4;left:50%;top:48%;width:13px;height:13px;border-radius:50%;background:#fff1a6;box-shadow:0 0 14px 7px rgba(255,205,78,.7);display:none}.bolt.go{display:block;animation:shoot .55s ease-out}@keyframes shoot{0%{transform:translate(-50%,70px) scale(.5);opacity:.2}100%{transform:translate(-50%,-80px) scale(1.3);opacity:1}}.hit{animation:hit .4s}@keyframes hit{50%{filter:brightness(2);transform:scale(1.12)}}.flash{position:absolute;inset:0;z-index:5;pointer-events:none;background:rgba(255,255,255,.45);opacity:0}.flash.on{animation:flash .25s}@keyframes flash{50%{opacity:1}}.combat-line{position:absolute;left:12px;right:12px;bottom:2px;text-align:center;color:#b9c7ff;font-size:10px}.panel{background:#f3f5fb;color:#17213e;padding:12px 14px 24px;border-radius:22px 22px 0 0;min-height:410px}.meter{display:flex;justify-content:space-between;color:#63708e;font-size:11px;margin-bottom:9px}.timer{color:#d24d45;font-weight:900}.question{font-size:16px;line-height:1.45;font-weight:800;min-height:48px;margin:8px 0 10px}.subject{display:inline-block;background:#e4edff;color:#2c4e9b;border-radius:20px;padding:4px 9px;font-size:10px}.options{display:grid;grid-template-columns:1fr 1fr;gap:8px}.option,.target{min-height:46px;border:1px solid #d9dfec;border-radius:13px;background:#fff;color:#24304d;text-align:left;padding:9px 11px;font-size:13px;line-height:1.35;box-shadow:0 2px 5px rgba(20,38,83,.04)}.option.selected{border-color:#486fe0;background:#e9efff;color:#24459d;box-shadow:0 0 0 2px rgba(72,111,224,.14)}.option:disabled{opacity:.6}.primary{width:100%;height:47px;border:0;border-radius:14px;background:linear-gradient(90deg,#4168dc,#7658d8);color:#fff;font-weight:900;margin-top:10px;box-shadow:0 7px 18px rgba(66,83,191,.25)}.primary:disabled{opacity:.45}.target-area{display:none;margin-top:9px}.target-area.show{display:block}.target-title{font-size:12px;color:#9a4a1e;font-weight:800;margin-bottom:6px}.target-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.target{min-height:40px;text-align:center;padding:7px 3px;font-size:11px;border-color:#f1bd6b;background:#fff8e8}.hint{min-height:22px;margin-top:7px;color:#596783;font-size:11px;line-height:1.45}.startbox,.resultbox{padding:18px 14px;text-align:center;color:#25314d}.startbox h2,.resultbox h2{margin:7px 0 4px;font-size:19px}.startbox p,.resultbox p{font-size:12px;line-height:1.6;color:#69738a}.counts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:13px 0}.badge{background:#edf1fb;border-radius:20px;padding:6px 9px;font-size:10px;color:#465779}.history{margin-top:12px;text-align:left;border-top:1px solid #e2e6ef;padding-top:8px;font-size:11px;color:#5e6a82}.history-row{padding:5px 0;border-bottom:1px solid #e8ebf2}.hidden{display:none!important}.error{color:#b53a35;font-size:11px;min-height:18px;text-align:center;margin-top:5px}.logo{font-size:25px;color:#ffd86e}.result-mark{font-size:26px;color:#e6aa3e}.target-pulse{animation:pulse .7s infinite alternate}@keyframes pulse{to{box-shadow:0 0 0 4px rgba(244,177,75,.2)}}.ph-hero-avatar{display:inline-block;width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:6px;border:1.5px solid #ffe073;box-shadow:0 2px 6px rgba(0,0,0,.25);background:#1a2754}.cy-wukong-guide{display:flex;align-items:center;margin:8px 0;padding:8px 10px;background:#fff8e6;border:1px solid #fedb9b;border-radius:12px;font-size:12px;color:#8a4d13}.cy-wukong-guide img{width:40px;height:40px;margin-right:8px;flex-shrink:0}.cy-wukong-guide .guide-bubble{flex:1;line-height:1.4}.ma-age-g12 .question{font-size:19px;line-height:1.6}.ma-age-g12 .option{font-size:16px;min-height:54px;padding:12px 14px;border-radius:14px}.tts-btn{display:inline-flex;align-items:center;padding:3px 9px;margin-left:8px;font-size:11px;border-radius:14px;border:1px solid #b3c5ea;background:#edf2fc;color:#2c4e9b;cursor:pointer}.ma-age-g12 .tts-btn{padding:5px 12px;font-size:13px;border-radius:16px}.ph-wrong-card{margin-top:12px;padding:10px 12px;background:#fff5f5;border:1px solid #ffd0d0;border-radius:12px;text-align:left}.ph-wrong-title{font-size:12px;font-weight:bold;color:#b22d2d;margin-bottom:6px}.wrong-repair-btn{display:inline-block;margin-top:8px;padding:6px 14px;background:#e15b5b;color:#fff;border-radius:10px;font-size:12px;font-weight:bold;text-decoration:none;box-shadow:0 3px 8px rgba(225,91,91,.25)}
-</style><style>.enemy.king{top:9px}.king-choice{display:block;margin:8px 0;color:#182653}.king-choice select{font:inherit;margin-left:8px;padding:6px}.attack-svg{position:absolute;left:0;right:0;top:0;bottom:0;width:100%;height:100%;z-index:2;pointer-events:none}.attack-line{stroke:#ffe073;stroke-width:1.7;stroke-linecap:round;stroke-dasharray:4 4;stroke-dashoffset:32;opacity:0;filter:drop-shadow(0 0 3px #fff2a8)}.attack-line.active{opacity:1;animation:attack-shot .55s linear}@keyframes attack-shot{to{stroke-dashoffset:0}}</style></head><body><main class="app"><header class="top"><a class="back" href="/v1/tool">‹ 返回</a><strong>知 识 对 战</strong><span id="daily" class="count">今日 0/5 场</span><span id="matchClock" class="count hidden" aria-label="整局剩余时间"></span></header>
-<section class="arena"><div class="board-title">对手防线</div><div id="opponentName" class="opponent-name"><img id="eHero" class="ph-hero-avatar hidden" alt="对手" />等待匹配</div><div class="ground" id="ground"><div class="tower enemy left" id="eGuard0"><div class="tower-shape"></div><div class="tower-label">守卫塔</div><div class="hpbar"><div class="hpfill"></div></div></div><div class="tower enemy center king" id="eKing"><div class="tower-shape"></div><div class="tower-label">王塔</div><div class="hpbar"><div class="hpfill"></div></div></div><div class="tower enemy right" id="eGuard1"><div class="tower-shape"></div><div class="tower-label">守卫塔</div><div class="hpbar"><div class="hpfill"></div></div></div><div class="tower friendly left" id="pGuard0"><div class="tower-shape"></div><div class="tower-label">守卫塔</div><div class="hpbar"><div class="hpfill"></div></div></div><div class="tower friendly center king" id="pKing"><div class="tower-shape"></div><div class="tower-label">王塔</div><div class="hpbar"><div class="hpfill"></div></div></div><div class="tower friendly right" id="pGuard1"><div class="tower-shape"></div><div class="tower-label">守卫塔</div><div class="hpbar"><div class="hpfill"></div></div></div><svg class="attack-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line id="attackLine" class="attack-line" x1="50" y1="90" x2="50" y2="10"></line></svg><div id="bolt" class="bolt"></div><div id="flash" class="flash"></div><div id="combatLine" class="combat-line">答题守塔，击破对手王塔即可获胜</div></div></section>
-<section class="panel"><div id="startbox" class="startbox"><div class="logo">✦</div><h2>挑战知识幽灵</h2><p>按双方较低年级抽取语文、数学、英语题目。每题限时 20 秒（1–2 年级 25 秒），最先答对可选塔攻击；整局 3 分钟。</p><div id="counts" class="counts"></div><label class="king-choice">选择王塔<select id="kingSubject"><option>数学</option><option>语文</option><option>英语</option></select></label><button id="start" class="primary" disabled>开始对战</button><div id="history" class="history"></div></div>
-<div id="gamebox" class="hidden"><div class="meter"><span id="round">第 1 题</span><span class="timer">剩余 <b id="timer">20</b> 秒</span></div><span id="subject" class="subject">题目</span><button id="ttsBtn" type="button" class="tts-btn" aria-label="朗读题目">🔊 朗读</button><div id="wukongGuide" class="cy-wukong-guide hidden"><img id="wukongImg" alt="向导" /><div id="wukongBubble" class="guide-bubble"></div></div><div id="question" class="question"></div><div id="options" class="options"></div><div id="targetArea" class="target-area"><div id="targetTitle" class="target-title">答对了！选择攻击目标 <span id="targetTimer">5</span> 秒</div><div class="target-grid"><button class="target" data-target="guard:0">左守卫塔</button><button class="target" data-target="king">王塔</button><button class="target" data-target="guard:1">右守卫塔</button></div></div><button id="submit" class="primary" disabled>提交答案</button><div id="hint" class="hint"></div></div>
-<div id="resultbox" class="resultbox hidden"><div class="result-mark">✦</div><h2 id="resultTitle">对战结束</h2><p id="resultText"></p><div id="wrongCard" class="ph-wrong-card hidden"><div class="ph-wrong-title">📝 本场需修补知识点</div><div id="wrongList" class="wrong-list"></div><a id="repairBtn" class="wrong-repair-btn" href="/v1/tool">去知识地图修补</a></div><button id="again" class="primary">再来一场</button><div id="historyEnd" class="history"></div></div><div id="error" class="error"></div></section></main>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#f7f8ff;background:#0e1733;overflow:hidden}
+button{font:inherit;cursor:pointer}
+.app{width:100%;max-width:520px;height:100vh;height:100dvh;margin:0 auto;position:relative;overflow:hidden;background:#101b3c}
+.app.double-mode:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:15;box-shadow:inset 0 0 26px rgba(255,165,30,.55);animation:edgePulse 1.4s ease-in-out infinite}
+.app.overtime-mode:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:15;box-shadow:inset 0 0 32px rgba(235,55,70,.72);animation:edgePulse 1s ease-in-out infinite}
+@keyframes edgePulse{0%,100%{opacity:.55}50%{opacity:1}}
+.ground{position:absolute;inset:0;background-color:#192854;background-size:cover;background-position:center;z-index:1;transition:background-image .35s ease}
+.ground-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,18,44,.52) 0,rgba(10,18,44,.12) 22%,rgba(10,18,44,.16) 76%,rgba(10,18,44,.55) 100%);pointer-events:none;z-index:1}
+.top{position:absolute;top:0;left:0;right:0;height:46px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:5px;z-index:12;background:linear-gradient(180deg,rgba(10,16,38,.86),rgba(10,16,38,.35))}
+.back{color:#fff;text-decoration:none;font-size:13px;font-weight:800;white-space:nowrap}
+.rank-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:14px;background:rgba(255,216,110,.22);border:1px solid rgba(255,222,122,.72);color:#ffe9a6;font-size:10px;font-weight:800;white-space:nowrap}
+.power-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:14px;background:rgba(123,231,255,.18);border:1px solid rgba(123,231,255,.65);color:#bdf4ff;font-size:10px;font-weight:800;white-space:nowrap}
+.count{font-size:11px;color:#ffe7a2;font-weight:800;white-space:nowrap}
+.tower{position:absolute;width:102px;text-align:center;z-index:4;transition:opacity .3s,filter .3s}
+.tower.king{width:118px}
+.tower.ruined{opacity:.32;filter:grayscale(.85)}
+.tower.enemy{top:52px}
+.tower.enemy.king{top:46px}
+.tower.friendly{bottom:10px}
+.tower.friendly.king{bottom:8px}
+.tower.left{left:3%}
+.tower.center{left:50%;margin-left:-59px}
+.tower.right{right:3%}
+.tower-stage{position:relative;margin:0 auto 2px;width:68px;height:68px;display:flex;align-items:flex-end;justify-content:center}
+.king .tower-stage{width:82px;height:82px}
+.pedestal{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:54px;height:16px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(247,199,104,.65),rgba(39,21,58,.75));border:1.5px solid rgba(255,224,115,.8);box-shadow:0 4px 10px rgba(0,0,0,.55)}
+.friendly .pedestal{background:radial-gradient(ellipse at center,rgba(123,231,255,.65),rgba(21,53,95,.75));border-color:rgba(127,240,255,.85)}
+.king .pedestal{width:68px;height:20px;box-shadow:0 0 14px rgba(255,216,110,.65),0 4px 12px rgba(0,0,0,.55)}
+.tower.has-shield .pedestal{box-shadow:0 0 0 4px rgba(255,224,115,.85),0 0 18px rgba(255,215,90,.95)}
+.tower-img{position:relative;z-index:2;width:62px;height:62px;object-fit:contain;display:block;filter:drop-shadow(0 5px 7px rgba(0,0,0,.55));animation:heroFloat 2.8s ease-in-out infinite}
+.king .tower-img{width:76px;height:76px}
+@keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.crown-tag{position:absolute;top:-6px;left:50%;margin-left:-11px;width:22px;height:18px;line-height:18px;text-align:center;font-size:13px;z-index:4;filter:drop-shadow(0 2px 3px rgba(0,0,0,.65))}
+.shield-badge{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 5px;border-radius:8px;font-size:9px;font-weight:800;z-index:4;background:rgba(20,34,82,.92);color:#ffe694;border:1px solid rgba(255,224,115,.72)}
+.shield-badge.broken{background:rgba(93,32,48,.92);color:#ffb4b4;border-color:#ff7b7b}
+.tower-shield-dot{position:absolute;top:2px;right:2px;width:18px;height:18px;line-height:18px;border-radius:50%;background:rgba(255,216,110,.95);color:#5c3000;font-size:10px;text-align:center;display:none;z-index:4}
+.tower.has-shield .tower-shield-dot{display:block}
+.tower-label{font-size:10px;color:#fff;font-weight:800;line-height:1.2;text-shadow:0 1px 4px rgba(0,0,0,.95)}
+.tower-hp{font-size:9px;color:#e4eeff;line-height:1.15;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.hpbar{height:6px;border-radius:9px;background:rgba(10,14,28,.72);margin-top:2px;overflow:hidden;border:1px solid rgba(255,255,255,.35);box-shadow:0 2px 5px rgba(0,0,0,.45)}
+.hpfill{height:100%;background:linear-gradient(90deg,#e83b4a,#ff7a59);transition:width .35s}
+.friendly .hpfill{background:linear-gradient(90deg,#1f9bff,#4ce8d8)}
+.hit-shake{animation:hitShake .42s ease-in-out}
+@keyframes hitShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px) scale(1.05)}45%{transform:translateX(6px) scale(1.05)}70%{transform:translateX(-4px)}}
+.shield-pulse .pedestal{animation:shieldPulse .6s ease-out}
+@keyframes shieldPulse{0%{box-shadow:0 0 0 0 rgba(255,224,115,.95)}100%{box-shadow:0 0 0 18px rgba(255,224,115,0)}}
+.float-pop{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#6effc8;text-shadow:0 2px 5px rgba(0,0,0,.85);pointer-events:none;z-index:8;opacity:0}
+.float-pop.dmg{color:#ffda6b}
+.float-pop.crit{color:#ff6b4a;font-size:15px}
+.float-pop.go{animation:floatUp .95s ease-out forwards}
+@keyframes floatUp{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-30px)}}
+.crown-board{position:absolute;left:8px;top:186px;z-index:11;display:flex;flex-direction:row;gap:5px;pointer-events:none}
+.crown-pill{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:12px;font-size:11px;font-weight:900;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
+.crown-pill.enemy{background:linear-gradient(135deg,#c9374b,#8a182d)}
+.crown-pill.friendly{background:linear-gradient(135deg,#2578cf,#194596)}
+.side-guide{position:absolute;right:8px;top:178px;z-index:14;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}
+.guide-fab{width:44px;height:44px;border-radius:50%;padding:2px;border:2px solid #ffe073;background:radial-gradient(circle,#364d94,#182450);box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.guide-fab img{width:38px;height:38px;object-fit:contain;border-radius:50%}
+.guide-bubble-side{max-width:195px;background:rgba(16,25,60,.92);border:1px solid rgba(255,224,115,.72);border-radius:12px;padding:5px 8px;font-size:10px;line-height:1.35;color:#fff4cc;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:opacity .25s}
+.guide-bubble-side.fade{opacity:.3}
+.attack-svg{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+.charge-unit{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid #ffe073;background:rgba(20,34,82,.85);z-index:13;display:none;pointer-events:none;box-shadow:0 0 18px rgba(255,220,110,.9);object-fit:contain}
+.charge-unit.go{display:block;transition:top .48s cubic-bezier(.25,.8,.25,1),left .48s ease,transform .48s ease}
+.skill-banner{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%) scale(.85);z-index:16;padding:8px 18px;border-radius:20px;background:linear-gradient(90deg,#d9361e,#f5a623,#d9361e);color:#fff;font-size:15px;font-weight:900;letter-spacing:1px;border:2px solid #fff3b0;box-shadow:0 6px 24px rgba(245,140,20,.75);opacity:0;pointer-events:none;white-space:nowrap;transition:opacity .25s,transform .25s}
+.skill-banner.show{opacity:1;transform:translate(-50%,-50%) scale(1.05)}
+.center-modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84%;max-width:340px;max-height:54vh;overflow-y:auto;z-index:10;background:rgba(248,251,255,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#17213e;border-radius:20px;padding:12px 13px;box-shadow:0 12px 34px rgba(6,12,34,.55),inset 0 1px 0 rgba(255,255,255,.9);border:1.5px solid rgba(255,224,140,.65);transition:opacity .25s}
+.center-modal.dim{opacity:.14;pointer-events:none}
+.combat-line{position:absolute;left:50%;bottom:122px;transform:translateX(-50%);z-index:6;padding:3px 10px;border-radius:12px;background:rgba(14,22,52,.78);color:#e4ecff;font-size:10px;white-space:nowrap;pointer-events:none}
+.startbox h2,.resultbox h2{margin:2px 0 4px;font-size:17px;text-align:center}
+.startbox p,.resultbox p{font-size:11px;line-height:1.45;color:#5c6882;margin:3px 0;text-align:center}
+.map-section{margin:6px 0 8px}
+.map-section-title{font-size:11px;font-weight:800;color:#2c3a61;margin-bottom:5px;display:flex;justify-content:space-between}
+.map-row{display:flex;gap:7px;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}
+.map-card{flex:0 0 104px;border-radius:11px;border:2px solid #d7dfef;background:#fff;overflow:hidden;cursor:pointer;position:relative;text-align:left}
+.map-card.selected{border-color:#446ae0;box-shadow:0 0 0 2px rgba(68,106,224,.22)}
+.map-card.locked{opacity:.72;cursor:not-allowed}
+.map-thumb{width:100%;height:50px;object-fit:cover;display:block;background:#1d2c5e}
+.map-card.locked .map-thumb{filter:grayscale(.75) brightness(.7)}
+.map-lock{position:absolute;top:4px;left:4px;right:4px;background:rgba(14,22,52,.82);color:#ffe598;font-size:9px;font-weight:800;padding:2px 4px;border-radius:6px;text-align:center}
+.map-info{padding:4px 5px}
+.map-name{font-size:10px;font-weight:800;color:#1d284a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map-story{font-size:9px;color:#687491}
+.skill-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}
+.skill-chip{background:#edf2fd;border:1px solid #d5e0f7;border-radius:9px;padding:4px 5px;font-size:9px;color:#2c3e6b;text-align:center;line-height:1.3}
+.skill-chip.ready{background:#fff6dc;border-color:#f3c456;color:#7a4500}
+.skill-chip b{display:block;font-size:10px}
+.king-choice{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0;color:#182653;font-size:12px;font-weight:800}
+.king-choice select{font:inherit;padding:4px 8px;border-radius:9px;border:1px solid #ccd5ea;background:#fff;color:#182653}
+.primary{width:100%;height:40px;border:0;border-radius:12px;background:linear-gradient(90deg,#4168dc,#7658d8);color:#fff;font-weight:900;font-size:13px;margin-top:6px;box-shadow:0 5px 14px rgba(66,83,191,.28)}
+.primary:disabled{opacity:.45}
+.meter{display:flex;justify-content:space-between;align-items:center;color:#5c6882;font-size:11px;margin-bottom:5px}
+.timer{color:#d24d45;font-weight:900}
+.q-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.subject{display:inline-block;background:#e4edff;color:#2c4e9b;border-radius:14px;padding:2px 8px;font-size:10px;font-weight:800}
+.tts-btn{display:inline-flex;align-items:center;padding:2px 7px;font-size:10px;border-radius:12px;border:1px solid #b3c5ea;background:#edf2fc;color:#2c4e9b}
+.tts-btn.muted{background:#f0f2f7;color:#7a859e;border-color:#d4dae8}
+.question{font-size:14px;line-height:1.4;font-weight:800;margin:6px 0 8px}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.option,.target{min-height:40px;border:1px solid #d5dceb;border-radius:11px;background:#fff;color:#24304d;text-align:left;padding:7px 9px;font-size:12px;line-height:1.3}
+.option.selected{border-color:#486fe0;background:#e9efff;color:#24459d;box-shadow:0 0 0 2px rgba(72,111,224,.16)}
+.target-area{display:none;margin-top:6px}
+.target-area.show{display:block}
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:6px}
+.mode-tab{height:32px;border-radius:10px;border:1.5px solid #d5dceb;background:#fff;color:#3d4c73;font-size:11px;font-weight:800;padding:0 4px}
+.mode-tab.active-attack{border-color:#d9534f;background:#fff1f0;color:#b82525}
+.mode-tab.active-defend{border-color:#2c9b6b;background:#ecfdf5;color:#146c43}
+.mode-tab.active-skill{border-color:#e59b12;background:#fff8dc;color:#995900}
+.mode-tab:disabled{opacity:.42;cursor:not-allowed}
+.target-title{font-size:11px;color:#9a4a1e;font-weight:800;margin-bottom:5px}
+.target-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.target{min-height:36px;text-align:center;padding:5px 3px;font-size:10px;font-weight:800;border-color:#f1bd6b;background:#fff8e8}
+.target.defend-mode{border-color:#68d391;background:#ecfdf5;color:#14532d}
+.target.skill-mode{border-color:#f5a623;background:#fff5d1;color:#8a4500}
+.hint{min-height:16px;margin-top:5px;color:#596783;font-size:10px;line-height:1.35}
+.result-stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.result-pill{padding:4px 9px;border-radius:14px;font-size:11px;font-weight:800;background:#edf1fb;color:#273866}
+.result-pill.up{background:#e7f9ef;color:#137343}
+.result-pill.down{background:#fff0f0;color:#b82d2d}
+.unlock-banner{margin:6px 0;padding:7px 9px;border-radius:11px;background:linear-gradient(135deg,#fff6d6,#ffe5a3);border:1.5px solid #f0b83a;color:#7a4300;font-size:11px;font-weight:800;text-align:center}
+.ph-wrong-card{margin-top:8px;padding:8px 10px;background:#fff5f5;border:1px solid #ffd0d0;border-radius:11px;text-align:left}
+.ph-wrong-title{font-size:11px;font-weight:800;color:#b22d2d;margin-bottom:4px}
+.wrong-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid #ffe0e0;font-size:10px;color:#3d2525}
+.wrong-item:last-child{border-bottom:0}
+.wrong-item-btn{flex-shrink:0;padding:3px 7px;background:#e15b5b;color:#fff;border-radius:7px;font-size:10px;font-weight:700;text-decoration:none}
+.wrong-book-btn{display:inline-block;margin-top:5px;padding:4px 9px;background:#fff;color:#b22d2d;border:1px solid #e8a4a4;border-radius:8px;font-size:10px;font-weight:700;text-decoration:none}
+.ma-age-g12 .question{font-size:17px;line-height:1.5}
+.ma-age-g12 .option{font-size:14px;min-height:48px}
+.hidden{display:none!important}
+.error{color:#c53030;font-size:10px;min-height:14px;text-align:center;margin-top:4px}
+</style></head><body><main class="app" id="appRoot">
+<div class="ground" id="ground"></div>
+<div class="ground-scrim"></div>
+<header class="top">
+  <a class="back" href="/v1/tool">‹ 返回</a>
+  <span id="rankBadge" class="rank-badge">🏆 0 · 青铜·童生</span>
+  <span id="powerBadge" class="power-badge">⚔️ 战力 0</span>
+  <span id="daily" class="count">0/5</span>
+  <span id="matchClock" class="count hidden"></span>
+</header>
+<div class="tower enemy left" id="eGuard0"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="tower enemy center king" id="eKing"><div class="tower-stage"><div class="pedestal"></div><span class="crown-tag">👑</span><img class="tower-img" alt="王塔" /><span class="tower-shield-dot">🛡️</span><span class="shield-badge">🛡️50%减伤</span><span class="float-pop"></span></div><div class="tower-label">王塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="tower enemy right" id="eGuard1"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="tower friendly left" id="pGuard0"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="tower friendly center king" id="pKing"><div class="tower-stage"><div class="pedestal"></div><span class="crown-tag">👑</span><img class="tower-img" alt="王塔" /><span class="tower-shield-dot">🛡️</span><span class="shield-badge">🛡️50%减伤</span><span class="float-pop"></span></div><div class="tower-label">王塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="tower friendly right" id="pGuard1"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
+<div class="crown-board"><div class="crown-pill enemy">👑 <span id="enemyCrowns">0</span></div><div class="crown-pill friendly">👑 <span id="playerCrowns">0</span></div></div>
+<aside class="side-guide">
+  <button id="guideFab" type="button" class="guide-fab" aria-label="悟空向导"><img id="refereeImg" alt="悟空" /></button>
+  <div id="refereeBubble" class="guide-bubble-side">地图抬血解锁大招，专项抬攻解锁法宝！点我收起</div>
+</aside>
+<svg class="attack-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+<img id="chargeUnit" class="charge-unit" alt="" />
+<div id="skillBanner" class="skill-banner">⚡ 人物大招</div>
+<div id="combatLine" class="combat-line">答题过桥攻防，拆王塔夺 3 冠！</div>
+<section class="center-modal" id="centerModal">
+  <div id="startbox" class="startbox">
+    <h2>神话知识竞技场</h2>
+    <p id="startDesc">答对可过桥进攻、筑盾防守或释放地图100%解锁大招！</p>
+    <div class="map-section">
+      <div class="map-section-title"><span>选择神话战场</span><span id="mapHint">段位越高解锁越多</span></div>
+      <div id="mapRow" class="map-row"></div>
+    </div>
+    <div id="skillGrid" class="skill-grid"></div>
+    <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
+    <button id="start" class="primary" disabled>开始对战</button>
+    <button id="demoBtn" type="button" class="tts-btn" style="margin-top:6px;width:100%;justify-content:center;padding:6px 0;font-weight:800">🎬 演示对战动效（过桥暴击 / 筑盾 / 觉醒大招）</button>
+  </div>
+  <div id="gamebox" class="hidden">
+    <div class="meter"><span id="round">第 1 题</span><span class="timer">剩余 <b id="timer">20</b> 秒</span></div>
+    <div class="q-head">
+      <span id="subject" class="subject">题目</span>
+      <button id="ttsBtn" type="button" class="tts-btn">🔊 朗读</button>
+      <button id="muteBtn" type="button" class="tts-btn">自动读：开</button>
+    </div>
+    <div id="question" class="question"></div>
+    <div id="options" class="options"></div>
+    <div id="targetArea" class="target-area">
+      <div class="mode-tabs">
+        <button id="modeAttack" type="button" class="mode-tab active-attack">⚔️ 进攻</button>
+        <button id="modeDefend" type="button" class="mode-tab">🛡️ 筑盾</button>
+        <button id="modeSkill" type="button" class="mode-tab" disabled>⚡ 大招</button>
+      </div>
+      <div id="targetTitle" class="target-title">答对了！选择目标 <span id="targetTimer">5</span> 秒</div>
+      <div class="target-grid"><button class="target" data-target="guard:0">左守卫</button><button class="target" data-target="king">王塔</button><button class="target" data-target="guard:1">右守卫</button></div>
+    </div>
+    <button id="submit" class="primary" disabled>提交答案</button>
+    <div id="hint" class="hint"></div>
+  </div>
+  <div id="resultbox" class="resultbox hidden">
+    <h2 id="resultTitle">对战结束</h2>
+    <div id="resultStats" class="result-stats"></div>
+    <div id="unlockBanner" class="unlock-banner hidden"></div>
+    <p id="resultText"></p>
+    <div id="wrongCard" class="ph-wrong-card hidden">
+      <div class="ph-wrong-title">📝 本场错题直达修补</div>
+      <div id="wrongList"></div>
+      <a class="wrong-book-btn" href="/classic?page=wrongbook">查看我的错题本</a>
+    </div>
+    <button id="again" class="primary">再来一场</button>
+  </div>
+  <div id="error" class="error"></div>
+</section></main>
 <script>
 /*__PAGE_AUTH__*/
 (function(){
- var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,countsBySubject=[],lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,wukongSprite="/v1/mythology-assets/wukong_sprite.png?v=9aae7ba858b4",wukongAvatar="/v1/mythology-assets/wukong_avatar.png?v=f9f268b93205";
+ var HEROES=/*__HERO_ASSETS__*/;
+ var DEFAULT_MAP_URL='/*__DEFAULT_MAP_URL__*/';
+ var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
+ var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[];
+ function heroFor(subj){return HEROES[subj]||HEROES['数学']}
  function token(){try{var k=localStorage.getItem('v717Remember')==='1'?localStorage.getItem(tokenKey):sessionStorage.getItem(tokenKey);return k||sessionStorage.getItem(tokenKey)||localStorage.getItem(tokenKey)||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||''}catch(e){return ''}}
  function request(path,method,data){var headers={'Accept':'application/json'};var t=token();if(t){headers.Authorization='Bearer '+t}if(data){headers['Content-Type']='application/json'}return fetch(path,{method:method||'GET',headers:headers,body:data?JSON.stringify(data):undefined,cache:'no-store'}).then(function(r){return r.text().then(function(raw){var obj={};try{obj=raw?JSON.parse(raw):{}}catch(e){}if(!r.ok){throw new Error(obj.detail||'请求失败（'+r.status+'）')}return obj})})}
- function el(id){return document.getElementById(id)}function text(id,value){el(id).textContent=value==null?'':String(value)}function show(id,on){el(id).className=el(id).className.replace(/\s*hidden/g,'')+(on?'':' hidden')}
+ function el(id){return document.getElementById(id)}
+ function text(id,value){var n=el(id);if(n){n.textContent=value==null?'':String(value)}}
+ function show(id,on){var n=el(id);if(n){n.className=n.className.replace(/\s*hidden/g,'')+(on?'':' hidden')}}
  function setError(message){text('error',message||'')}
- function stopTimers(){if(matchHandle){clearInterval(matchHandle);matchHandle=null}show('matchClock',false);if(timerHandle){clearInterval(timerHandle);timerHandle=null}if(targetHandle){clearInterval(targetHandle);targetHandle=null}if(typeof cyStopArenaTTS==="function"){try{cyStopArenaTTS()}catch(_e){}}}
- function setDaily(used,limit){text('daily','今日 '+used+'/'+limit+' 场')}
- function beginMatch(data){matchId=data.matchID;roundCount=data.roundCount;towerSubjects=data.towerSubjects||{};if(data.questionSeconds){questionSeconds=data.questionSeconds}if(data.pickSeconds){pickSeconds=data.pickSeconds}text('opponentName',data.opponent.nickname);var eHero=el('eHero');if(eHero){if(data.opponent&&data.opponent.avatar){eHero.src=data.opponent.avatar;show('eHero',true)}else{show('eHero',false)}}if(matchHandle){clearInterval(matchHandle)}var deadline=Date.now()+data.matchSeconds*1000;show('matchClock',true);function tick(){var seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));text('matchClock','整局 '+seconds+' 秒');if(seconds===0&&!busy){busy=true;request(API+'/'+matchId+'/finish','POST',{forfeit:false}).then(finishScreen).catch(function(err){setError(err.message)}).then(function(){busy=false})}}matchHandle=setInterval(tick,1000);renderQuestion(data);tick();if(data.needsTarget){targetPhase(data.targetSeconds)}}
- function paintTower(id,hp,maxHp){var node=el(id);if(!node){return}var fill=node.querySelector('.hpfill'),label=node.querySelector('.tower-label');var pct=maxHp>0?Math.max(0,Math.min(100,hp/maxHp*100)):0;fill.style.width=pct+'%';var side=towerSubjects[id.charAt(0)==='p'?'p1':'p2']||{},king=id.indexOf('King')>=0,subject=king?side.king:(side.guards||[])[Number(id.slice(-1))];label.textContent=(subject||'')+(king?'王塔':'守卫塔')+' · '+hp+' HP';node.style.opacity=hp<=0?'.32':'1'}
- function paintBoards(boards,maxBoards){if(!boards){return}lastBoards=boards;if(maxBoards){lastMaxBoards=maxBoards}var a=boards.p1||{},b=boards.p2||{},ma=lastMaxBoards||boards,ma1=ma.p1||a,ma2=ma.p2||b,side;function hideGuard(prefix,index,alive){var node=el(prefix+(index===0?'Guard0':'Guard1'));if(node){node.className=node.className.replace(/\s*hidden/g,'')+(alive?'':' hidden')}}paintTower('pKing',a.king_hp||0,ma1.king_hp||a.king_hp||1);paintTower('eKing',b.king_hp||0,ma2.king_hp||b.king_hp||1);paintTower('pGuard0',(a.guards_hp||[])[0]||0,(ma1.guards_hp||[])[0]||1);paintTower('pGuard1',(a.guards_hp||[])[1]||0,(ma1.guards_hp||[])[1]||1);paintTower('eGuard0',(b.guards_hp||[])[0]||0,(ma2.guards_hp||[])[0]||1);paintTower('eGuard1',(b.guards_hp||[])[1]||0,(ma2.guards_hp||[])[1]||1);hideGuard('p',1,(a.guards_hp||[]).length>1);hideGuard('e',1,(b.guards_hp||[]).length>1);var area=el('targetArea');if(area){var btns=area.querySelectorAll('.target');for(var i=0;i<btns.length;i++){var goal=btns[i].getAttribute('data-target');if(goal==='guard:1'){btns[i].className=btns[i].className.replace(/\s*hidden/g,'')+((b.guards_hp||[]).length>1?'':' hidden')}}}}
- function animate(event){if(!event){return}if(event.voided){text('combatLine','双方本题都未命中，对战继续');return}var line=el('attackLine'),target=event.target||'king',isPlayerTarget=event.defender==='p1',x=target==='guard:0'?22:target==='guard:1'?78:50,yStart=isPlayerTarget?10:90,yEnd=isPlayerTarget?82:18;line.setAttribute('x1',String(x));line.setAttribute('x2',String(x));line.setAttribute('y1',String(yStart));line.setAttribute('y2',String(yEnd));line.setAttribute('class','attack-line');setTimeout(function(){line.setAttribute('class','attack-line active')},20);setTimeout(function(){line.setAttribute('class','attack-line')},700);var prefix=isPlayerTarget?'p':'e',tower=target==='king'?'King':target==='guard:0'?'Guard0':'Guard1',node=el(prefix+tower);node.className+=' hit';setTimeout(function(){node.className=node.className.replace(/\s*hit/g,'')},450);text('combatLine',event.voided?'双方本题都未命中，对战继续':(event.attacker==='p1'?'你的攻击造成 ':'对手的攻击造成 ')+(event.damage||0)+' 点伤害')}
- function renderQuestion(payload){current=payload;if(payload.boards){paintBoards(payload.boards,payload.maxBoards)}roundIndex=payload.roundIndex;selected=null;answerKey=payload.answerKey||'battle:'+matchId+':'+roundIndex+':'+String(new Date().getTime());show('startbox',false);show('resultbox',false);show('gamebox',true);var gb=el('gamebox');if(gb){if(userGrade&&userGrade<=2){gb.className='ma-age-g12'}else{gb.className=''}}var wGuide=el('wukongGuide');if(wGuide){if(userGrade&&userGrade<=2){el('wukongImg').src=wukongSprite;text('wukongBubble','小勇士加油！仔细听题目，看准再选哦！');show('wukongGuide',true)}else{show('wukongGuide',false)}}text('round','第 '+(roundIndex+1)+' 题 / 共 '+roundCount+' 题');text('subject',payload.question.subject+' · '+(payload.question.knowledge||'综合'));text('question',payload.question.text);var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}(payload.question.options||[]).forEach(function(value,index){var b=document.createElement('button');b.type='button';b.className='option';b.textContent=String.fromCharCode(65+index)+'  '+value;b.onclick=function(){selected=index;var all=box.querySelectorAll('.option');for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}el('submit').disabled=false};box.appendChild(b)});el('targetArea').className='target-area';el('submit').disabled=true;el('submit').textContent='提交答案';text('hint','选好答案后提交；答对再选塔，答错也会继续挑战。');remaining=Math.max(0,payload.secondsRemaining==null?questionSeconds:payload.secondsRemaining);text('timer',remaining);if(timerHandle){clearInterval(timerHandle)}timerHandle=setInterval(function(){remaining--;text('timer',Math.max(0,remaining));if(remaining<=0){clearInterval(timerHandle);timerHandle=null;submitAnswer(true)}},1000)}
- function targetPhase(seconds){if(timerHandle){clearInterval(timerHandle);timerHandle=null}el('targetArea').className='target-area show';el('submit').disabled=true;el('submit').textContent='选择目标后继续';text('hint','在 '+pickSeconds+' 秒内选择对手的塔；超时会自动攻击血量最低的塔。');targetRemaining=seconds==null?pickSeconds:Math.max(0,Number(seconds));text('targetTimer',targetRemaining);if(targetRemaining<=0){finishTarget(null);return}var buttons=el('targetArea').querySelectorAll('.target');for(var i=0;i<buttons.length;i++){var goal=buttons[i].getAttribute('data-target'),foe=towerSubjects.p2||{},name=goal==='king'?foe.king:(foe.guards||[])[Number(goal.slice(-1))];buttons[i].textContent=(name||'')+(goal==='king'?'王塔':'守卫塔');buttons[i].className='target';buttons[i].onclick=function(){if(targetHandle){clearInterval(targetHandle);targetHandle=null}for(var j=0;j<buttons.length;j++){buttons[j].className='target'}this.className='target target-pulse';finishTarget(this.getAttribute('data-target'))}}if(targetHandle){clearInterval(targetHandle)}targetHandle=setInterval(function(){targetRemaining--;text('targetTimer',Math.max(0,targetRemaining));if(targetRemaining<=0){clearInterval(targetHandle);targetHandle=null;finishTarget(null)}},1000)}
- function submitAnswer(timeout){if(!current||!matchId||busy){return}if(timerHandle){clearInterval(timerHandle);timerHandle=null}if(!timeout&&selected===null){return}el('submit').disabled=true;busy=true;request(API+'/'+matchId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,target:null,idempotency_key:answerKey}).then(function(data){busy=false;if(data.needsTarget){targetPhase(data.targetSeconds);return}handleOutcome(data)}).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null})}
- function finishTarget(target){if(busy){return}busy=true;request(API+'/'+matchId+'/answer','POST',{round_index:roundIndex,selected_index:null,target:target,idempotency_key:answerKey}).then(function(data){busy=false;if(data.needsTarget){targetPhase(data.targetSeconds||1);return}handleOutcome(data)}).catch(function(err){busy=false;setError(err.message);if(targetHandle){clearInterval(targetHandle);targetHandle=null}loadStatus()})}
- function handleOutcome(data){if(data.event){animate(data.event);if(data.boards){paintBoards(data.boards,data.maxBoards||(current&&current.maxBoards)||lastMaxBoards)}}if(data.correct){text('hint','答对了！'+(data.explanation||''))}else if(data.timedOut){text('hint','本题超时，继续下一题。')}else{text('hint','再记住这个知识点：'+(data.explanation||data.answer||''))}if(data.match&&data.match.status==='finished'){finishScreen(data.match);return}if(data.nextQuestion){matchId=data.match?data.match.matchID:matchId;renderQuestion(data.nextQuestion);return}if(data.match){setTimeout(function(){loadStatus()},700)}}
- function finishScreen(summary){stopTimers();current=null;show('startbox',false);show('gamebox',false);show('resultbox',true);var result=summary.result||'draw';text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');text('resultText','本场获得 '+(summary.pointsAwarded||0)+' 学习积分。对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵')+'。错题已收进我的错题本。');var wCard=el('wrongCard'),wList=el('wrongList');if(wCard&&wList){while(wList.firstChild){wList.removeChild(wList.firstChild)}var items=summary.wrongItems||[];if(items.length>0){items.forEach(function(item){var div=document.createElement('div');div.className='history-row';div.textContent='['+(item.subject||'')+'] '+(item.knowledge||'')+' - '+(item.text||'');wList.appendChild(div)});show('wrongCard',true)}else{show('wrongCard',false)}}loadHistory('historyEnd')}
- function loadHistory(targetId){request(API+'/history?limit=5').then(function(data){var node=el(targetId);while(node.firstChild){node.removeChild(node.firstChild)}var title=document.createElement('div');title.textContent='最近对战';node.appendChild(title);(data.items||[]).filter(function(item){return item.status==='finished'}).forEach(function(item){var line=document.createElement('div');line.className='history-row';line.textContent=(item.result==='win'?'胜利':item.result==='loss'?'完成':'平局')+' · '+(item.opponent?item.opponent.nickname:'幽灵')+' · '+(item.pointsAwarded||0)+' 分';node.appendChild(line)})}).catch(function(){})}
- function loadStatus(){setError('');request(API+'/status').then(function(data){userGrade=data.grade;setDaily(data.usedToday,data.dailyLimit);var c=el('counts');while(c.firstChild){c.removeChild(c.firstChild)}(data.questionCounts||[]).filter(function(x){return x.grade===data.grade&&x.count>0}).forEach(function(x){var badge=document.createElement('span');badge.className='badge';badge.textContent=x.subject+' '+x.count+' 题';c.appendChild(badge)});el('start').disabled=!data.supported||data.remainingToday<=0;text('start',!data.supported?'本年级三科公共题量不足':data.remainingToday<=0?'今日场次已用完':'开始对战');if(data.activeMatch){if(data.activeMatch.question){beginMatch(data.activeMatch)}}loadHistory('history')}).catch(function(err){setError(err.message+'；请先登录学生账号。')})}
- el('start').onclick=function(){setError('');el('start').disabled=true;request(API+'/start','POST',{king_subject:el('kingSubject').value,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}beginMatch(data)}).catch(function(err){setError(err.message);el('start').disabled=false})};
- el('submit').onclick=function(){submitAnswer(false)};var tBtn=el('ttsBtn');if(tBtn){tBtn.onclick=function(){if(!current||!current.question){return}var stem=current.question.text||'';var lang=current.question.subject==='英语'?'en-US':'zh-CN';if(typeof cySpeakArenaTTS==='function'){cySpeakArenaTTS(stem,lang,0.9,null,null,null)}else if(window.speechSynthesis){try{var u=new SpeechSynthesisUtterance(stem);u.lang=lang;speechSynthesis.speak(u)}catch(_e){}}}}el('again').onclick=function(){show('resultbox',false);show('startbox',true);loadStatus()};obtainToken().then(function(){loadStatus()});
+ function isLowGrade(){return userGrade!=null&&userGrade<=2}
+ function setGroundMap(url){var g=el('ground');if(g){g.style.backgroundImage='url("'+(url||DEFAULT_MAP_URL)+'")'}}
+ function setRankBadge(trophies,tier){var lbl=(tier&&tier.tierLabel)||'青铜·童生';text('rankBadge','🏆 '+(trophies||0)+' · '+lbl)}
+ function paintCrowns(crowns){if(!crowns){return}text('playerCrowns',crowns.p1==null?0:crowns.p1);text('enemyCrowns',crowns.p2==null?0:crowns.p2)}
+ function sayReferee(msg){
+  var b=el('refereeBubble');
+  text('refereeBubble',msg);
+  if(b){b.className='guide-bubble-side';show('refereeBubble',true)}
+  if(refFadeHandle){clearTimeout(refFadeHandle)}
+  refFadeHandle=setTimeout(function(){if(b&&!guideOpen){b.className='guide-bubble-side fade'}},4500);
+ }
+ function flashModalDim(ms){
+  var m=el('centerModal');if(!m){return}
+  m.className='center-modal dim';
+  setTimeout(function(){m.className='center-modal'},ms||720);
+ }
+ function showSkillBanner(txt){
+  var b=el('skillBanner');if(!b){return}
+  b.textContent=txt;b.className='skill-banner show';
+  setTimeout(function(){b.className='skill-banner'},1100);
+ }
+ function speakQuestion(q){
+  if(!q||ttsMuted){return}
+  var stem=q.text||'';if(!stem){return}
+  var lang=q.subject==='英语'?'en-US':'zh-CN';
+  if(typeof cySpeakArenaTTS==='function'){cySpeakArenaTTS(stem,lang,0.9,null,null,null)}
+  else if(window.speechSynthesis){try{var u=new SpeechSynthesisUtterance(stem);u.lang=lang;window.speechSynthesis.speak(u)}catch(_e){}}
+ }
+ function initCompanions(){
+  var wk=HEROES['悟空'];
+  var ri=el('refereeImg');
+  if(ri){ri.src=wk.sprite;ri.onerror=function(){this.onerror=null;this.src=wk.fallback}}
+  var fab=el('guideFab');
+  if(fab){fab.onclick=function(){guideOpen=!guideOpen;show('refereeBubble',guideOpen)}}
+  setGroundMap(DEFAULT_MAP_URL);
+ }
+ function stopTimers(){
+  if(matchHandle){clearInterval(matchHandle);matchHandle=null}
+  show('matchClock',false);
+  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+  if(targetHandle){clearInterval(targetHandle);targetHandle=null}
+  if(typeof cyStopArenaTTS==='function'){try{cyStopArenaTTS()}catch(_e){}}
+ }
+ function setDaily(used,limit){text('daily',used+'/'+limit+'场')}
+ function renderMapCards(maps){
+  availableMaps=maps&&maps.length?maps:[{id:'chentang',name:'陈塘关海滨',story:'哪吒闹海',minTrophies:0,unlocked:true,imageUrl:DEFAULT_MAP_URL}];
+  var row=el('mapRow');if(!row){return}
+  while(row.firstChild){row.removeChild(row.firstChild)}
+  var chosen=null;
+  availableMaps.forEach(function(m){
+   if(m.id===selectedMapId&&m.unlocked){chosen=m}
+   var card=document.createElement('div');
+   card.className='map-card'+(m.id===selectedMapId?' selected':'')+(m.unlocked?'':' locked');
+   var img=document.createElement('img');img.className='map-thumb';img.src=m.imageUrl||DEFAULT_MAP_URL;img.alt=m.name;card.appendChild(img);
+   if(!m.unlocked){var lk=document.createElement('div');lk.className='map-lock';lk.textContent='🔒 '+m.minTrophies+'杯';card.appendChild(lk)}
+   var info=document.createElement('div');info.className='map-info';
+   var nm=document.createElement('div');nm.className='map-name';nm.textContent=m.name;
+   var st=document.createElement('div');st.className='map-story';st.textContent=m.story;
+   info.appendChild(nm);info.appendChild(st);card.appendChild(info);
+   card.onclick=function(){
+    if(!m.unlocked){setError('还需达到 '+m.minTrophies+' 杯解锁「'+m.name+'」');return}
+    setError('');selectedMapId=m.id;setGroundMap(m.imageUrl);renderMapCards(availableMaps);
+   };
+   row.appendChild(card);
+  });
+  if(!chosen){chosen=availableMaps[0];selectedMapId=chosen.id}
+  setGroundMap(chosen.imageUrl);
+ }
+ function renderSkillGrid(){
+  var g=el('skillGrid');if(!g){return}
+  while(g.firstChild){g.removeChild(g.firstChild)}
+  var subjs=isLowGrade()?['数学','语文']:['数学','语文','英语'];
+  subjs.forEach(function(s){
+   var sk=heroSkills[s]||{gradePct:0,remainingNodes:0,unlocked:false,awakened:false,name:heroFor(s).skillName};
+   var rl=heroRelics[s]||{sprintPct:0,unlocked:false,name:heroFor(s).relicName};
+   var d=document.createElement('div');
+   d.className='skill-chip'+(sk.unlocked||rl.unlocked?' ready':'');
+   var b=document.createElement('b');b.textContent=s+'·'+heroFor(s).name;
+   var t1=document.createElement('div');t1.textContent='地图'+sk.gradePct+'% '+(sk.awakened?'★觉醒':sk.unlocked?'⚡大招':'差'+sk.remainingNodes+'点');
+   var t2=document.createElement('div');t2.textContent='专项'+rl.sprintPct+'% '+(rl.unlocked?'✨'+rl.name:'暴击'+(rl.critRatePct||0)+'%');
+   d.appendChild(b);d.appendChild(t1);d.appendChild(t2);g.appendChild(d);
+  });
+ }
+ function applyShield(kingId,guardsHp){
+  var node=el(kingId);if(!node){return}
+  var badge=node.querySelector('.shield-badge');if(!badge){return}
+  var alive=0,total=(guardsHp||[]).length;
+  for(var i=0;i<total;i++){if((guardsHp[i]||0)>0){alive++}}
+  if(alive<=0){badge.textContent='💥破盾';badge.className='shield-badge broken'}
+  else if(total===1||alive>=2){badge.textContent='🛡️50%减伤';badge.className='shield-badge'}
+  else{badge.textContent='🛡️25%减伤';badge.className='shield-badge'}
+ }
+ function paintTower(id,hp,maxHp,hasShield){
+  var node=el(id);if(!node){return}
+  var fill=node.querySelector('.hpfill'),label=node.querySelector('.tower-label'),hpEl=node.querySelector('.tower-hp'),img=node.querySelector('.tower-img');
+  var pct=maxHp>0?Math.max(0,Math.min(100,hp/maxHp*100)):0;
+  if(fill){fill.style.width=pct+'%'}
+  var side=towerSubjects[id.charAt(0)==='p'?'p1':'p2']||{};
+  var king=id.indexOf('King')>=0;
+  var subject=king?(side.king||'数学'):((side.guards||[])[Number(id.slice(-1))]||'语文');
+  var h=heroFor(subject);
+  if(img){
+   img.src=h.sprite;img.alt=h.name;
+   img.onerror=function(){this.onerror=null;this.src=h.fallback};
+  }
+  if(label){label.textContent=subject+'·'+h.name+(king?'(王)':'')}
+  if(hpEl){hpEl.textContent=hp+'/'+maxHp}
+  var cls=node.className.replace(/\s*(ruined|has-shield)/g,'');
+  if(hp<=0){cls+=' ruined'}
+  if(hasShield&&hp>0){cls+=' has-shield'}
+  node.className=cls;
+ }
+ function paintBoards(boards,maxBoards,crowns){
+  if(!boards){return}
+  lastBoards=boards;if(maxBoards){lastMaxBoards=maxBoards}
+  var a=boards.p1||{},b=boards.p2||{},ma=lastMaxBoards||boards,ma1=ma.p1||a,ma2=ma.p2||b;
+  var gs1=a.guards_shield||[],gs2=b.guards_shield||[];
+  function hideGuard(prefix,index,visible){
+   var node=el(prefix+(index===0?'Guard0':'Guard1'));
+   if(node){node.className=node.className.replace(/\s*hidden/g,'')+(visible?'':' hidden')}
+  }
+  paintTower('pKing',a.king_hp||0,ma1.king_hp||a.king_hp||1,!!a.king_shield);
+  paintTower('eKing',b.king_hp||0,ma2.king_hp||b.king_hp||1,!!b.king_shield);
+  paintTower('pGuard0',(a.guards_hp||[])[0]||0,(ma1.guards_hp||[])[0]||1,!!gs1[0]);
+  paintTower('pGuard1',(a.guards_hp||[])[1]||0,(ma1.guards_hp||[])[1]||1,!!gs1[1]);
+  paintTower('eGuard0',(b.guards_hp||[])[0]||0,(ma2.guards_hp||[])[0]||1,!!gs2[0]);
+  paintTower('eGuard1',(b.guards_hp||[])[1]||0,(ma2.guards_hp||[])[1]||1,!!gs2[1]);
+  applyShield('pKing',a.guards_hp||[]);applyShield('eKing',b.guards_hp||[]);
+  hideGuard('p',1,(a.guards_hp||[]).length>1);hideGuard('e',1,(b.guards_hp||[]).length>1);
+  if(crowns){paintCrowns(crowns)}
+ }
+ function showFloatPop(towerId,msg,kind){
+  var node=el(towerId);if(!node){return}
+  var pop=node.querySelector('.float-pop');if(!pop){return}
+  pop.textContent=msg;pop.className='float-pop'+(kind?' '+kind:'');
+  setTimeout(function(){pop.className='float-pop'+(kind?' '+kind:'')+' go'},20);
+ }
+ function animate(event,nextBoards){
+  if(!event){return}
+  if(event.voided){text('combatLine','双方都未命中，对战继续');sayReferee('下一题抢回先手！');return}
+  flashModalDim(750);
+  var action=event.action||'attack',target=event.target||'king';
+  var isP1Act=event.attacker==='p1';
+  var towerKey=target==='king'?'King':target==='guard:0'?'Guard0':'Guard1';
+  if(action==='skill'){
+   showSkillBanner('⚡ '+(event.skillName||'神话大招')+(event.awakened?' ★觉醒':'')+'！');
+   if(event.skillSubject==='语文'){
+    var pfx=isP1Act?'p':'e';
+    ['King','Guard0','Guard1'].forEach(function(k){showFloatPop(pfx+k,'+'+(event.healed||150)+' 🛡️','')});
+    text('combatLine','马良【神笔绘城】全塔回血并刷新护盾！');
+    sayReferee('神笔绘城！全队护盾拉满！');
+    return;
+   }
+  }
+  if(action==='defend'){
+   var dNodeId=(isP1Act?'p':'e')+towerKey,dn=el(dNodeId);
+   if(dn){dn.className=dn.className.replace(/\s*shield-pulse/g,'')+' shield-pulse';setTimeout(function(){dn.className=dn.className.replace(/\s*shield-pulse/g,'')},650)}
+   showFloatPop(dNodeId,'+'+(event.healed||0)+' HP 🛡️','');
+   text('combatLine',(isP1Act?'你':'对手')+'筑盾防守，回复 '+(event.healed||0)+' HP！');
+   sayReferee(isP1Act?'金光护盾就位！':'对手筑起了护盾！');
+   return;
+  }
+  var isPlayerTarget=event.defender==='p1',targetId=(isPlayerTarget?'p':'e')+towerKey;
+  var u=el('chargeUnit'),qSubj=(current&&current.question&&current.question.subject)||'数学';
+  var laneX=event.lane==='left'?'20%':event.lane==='right'?'80%':'50%';
+  if(u){
+   u.src=heroFor(qSubj).sprite;u.className='charge-unit';
+   u.style.left=laneX;u.style.top=isPlayerTarget?'18%':'82%';u.style.display='block';
+   setTimeout(function(){u.className='charge-unit go';u.style.top=isPlayerTarget?'80%':'20%'},25);
+   setTimeout(function(){u.style.display='none';u.className='charge-unit'},560);
+  }
+  var node=el(targetId);
+  if(node){
+   node.className=node.className.replace(/\s*hit-shake/g,'')+' hit-shake';
+   setTimeout(function(){node.className=node.className.replace(/\s*hit-shake/g,'')},460);
+  }
+  var dmgTxt='-'+(event.damage||0)+(event.crit?' 💥暴击':'')+(event.blockedByShield?' 🛡️格挡':'');
+  showFloatPop(targetId,dmgTxt,event.crit?'crit':'dmg');
+  text('combatLine',(isP1Act?'你的攻击造成 ':'对手攻击造成 ')+(event.damage||0)+' 点伤害'+(event.crit?'（专项暴击！）':''));
+  sayReferee(isP1Act?(event.crit?'专项暴击太猛啦！':'漂亮！过桥命中！'):'对手冲过来了，下题反击！');
+ }
+ function refreshTargetButtons(){
+  var area=el('targetArea');if(!area){return}
+  var buttons=area.querySelectorAll('.target');
+  var isDef=currentAction==='defend'||(currentAction==='skill'&&current&&current.question&&current.question.subject==='语文');
+  var sideKey=isDef?'p1':'p2',sideObj=towerSubjects[sideKey]||{};
+  var gCount=((lastBoards&&lastBoards[sideKey]&&lastBoards[sideKey].guards_hp)||[]).length;
+  for(var i=0;i<buttons.length;i++){
+   var goal=buttons[i].getAttribute('data-target');
+   var subj=goal==='king'?sideObj.king:(sideObj.guards||[])[Number(goal.slice(-1))];
+   var h=heroFor(subj||'数学');
+   buttons[i].textContent=(subj||'')+'·'+h.name+(goal==='king'?'(王)':'');
+   var cls='target'+(currentAction==='defend'?' defend-mode':currentAction==='skill'?' skill-mode':'');
+   if(goal==='guard:1'&&gCount<=1){cls+=' hidden'}
+   buttons[i].className=cls;
+  }
+ }
+ function setActionMode(mode){
+  currentAction=mode;
+  el('modeAttack').className='mode-tab'+(mode==='attack'?' active-attack':'');
+  el('modeDefend').className='mode-tab'+(mode==='defend'?' active-defend':'');
+  el('modeSkill').className='mode-tab'+(mode==='skill'?' active-skill':'');
+  refreshTargetButtons();
+ }
+ function beginMatch(data){
+  matchId=data.matchID;roundCount=data.roundCount;towerSubjects=data.towerSubjects||{};usedSkills=[];streak=0;warned30=false;
+  if(data.questionSeconds){questionSeconds=data.questionSeconds}
+  if(data.pickSeconds){pickSeconds=data.pickSeconds}
+  if(data.map&&data.map.imageUrl){setGroundMap(data.map.imageUrl)}
+  if(data.crowns){paintCrowns(data.crowns)}
+  if(matchHandle){clearInterval(matchHandle)}
+  var deadline=Date.now()+data.matchSeconds*1000;
+  show('matchClock',true);
+  sayReferee('开战！答对可进攻、筑盾或放大招！');
+  function tick(){
+   var seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+   text('matchClock',seconds+'s');
+   if(seconds<=30&&seconds>0&&!warned30){warned30=true;sayReferee('最后30秒，稳住冲冠！')}
+   if(seconds===0&&!busy){busy=true;request(API+'/'+matchId+'/finish','POST',{forfeit:false}).then(finishScreen).catch(function(err){setError(err.message)}).then(function(){busy=false})}
+  }
+  matchHandle=setInterval(tick,1000);
+  renderQuestion(data);tick();
+  if(data.needsTarget){targetPhase(data.targetSeconds)}
+ }
+ function renderQuestion(payload){
+  current=payload;
+  if(payload.boards){paintBoards(payload.boards,payload.maxBoards,payload.crowns)}
+  roundIndex=payload.roundIndex;selected=null;
+  answerKey=payload.answerKey||'battle:'+matchId+':'+roundIndex+':'+String(new Date().getTime());
+  show('startbox',false);show('resultbox',false);show('gamebox',true);
+  var root=el('appRoot');if(root){root.className='app'+(isLowGrade()?' ma-age-g12':'')}
+  text('round','第 '+(roundIndex+1)+'/'+roundCount+' 题');
+  text('subject',payload.question.subject+' · '+(payload.question.knowledge||'综合'));
+  text('question',payload.question.text);
+  var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
+  (payload.question.options||[]).forEach(function(value,index){
+   var b=document.createElement('button');b.type='button';b.className='option';
+   b.textContent=String.fromCharCode(65+index)+'  '+value;
+   b.onclick=function(){
+    selected=index;
+    var all=box.querySelectorAll('.option');
+    for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
+    el('submit').disabled=false;
+   };
+   box.appendChild(b);
+  });
+  el('targetArea').className='target-area';
+  el('submit').disabled=true;el('submit').textContent='提交答案';
+  remaining=Math.max(0,payload.secondsRemaining==null?questionSeconds:payload.secondsRemaining);
+  text('timer',remaining);
+  if(timerHandle){clearInterval(timerHandle)}
+  timerHandle=setInterval(function(){remaining--;text('timer',Math.max(0,remaining));if(remaining<=0){clearInterval(timerHandle);timerHandle=null;submitAnswer(true)}},1000);
+  if(isLowGrade()){speakQuestion(payload.question)}
+ }
+ function targetPhase(seconds){
+  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+  el('targetArea').className='target-area show';
+  el('submit').disabled=true;el('submit').textContent='选择目标出招';
+  var qSubj=(current&&current.question&&current.question.subject)||'数学';
+  var sk=heroSkills[qSubj];
+  var canSkill=!!(sk&&sk.unlocked&&usedSkills.indexOf(qSubj)<0);
+  el('modeSkill').disabled=!canSkill;
+  el('modeSkill').textContent=canSkill?('⚡ '+sk.name):(sk&&usedSkills.indexOf(qSubj)>=0?'已释放':'🔒 大招');
+  setActionMode('attack');
+  targetRemaining=seconds==null?pickSeconds:Math.max(0,Number(seconds));
+  text('targetTimer',targetRemaining);
+  if(targetRemaining<=0){finishTarget(null);return}
+  var buttons=el('targetArea').querySelectorAll('.target');
+  for(var i=0;i<buttons.length;i++){
+   buttons[i].onclick=function(){
+    if(targetHandle){clearInterval(targetHandle);targetHandle=null}
+    finishTarget(this.getAttribute('data-target'));
+   };
+  }
+  if(targetHandle){clearInterval(targetHandle)}
+  targetHandle=setInterval(function(){targetRemaining--;text('targetTimer',Math.max(0,targetRemaining));if(targetRemaining<=0){clearInterval(targetHandle);targetHandle=null;finishTarget(null)}},1000);
+ }
+ function submitAnswer(timeout){
+  if(!current||!matchId||busy){return}
+  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+  if(!timeout&&selected===null){return}
+  el('submit').disabled=true;busy=true;
+  request(API+'/'+matchId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,target:null,action:'attack',idempotency_key:answerKey}).then(function(data){
+   busy=false;
+   if(data.needsTarget){targetPhase(data.targetSeconds);return}
+   handleOutcome(data);
+  }).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
+ }
+ function finishTarget(target){
+  if(busy){return}
+  busy=true;
+  var qSubj=(current&&current.question&&current.question.subject)||'数学';
+  var payload={round_index:roundIndex,selected_index:null,target:target,action:currentAction,idempotency_key:answerKey};
+  if(currentAction==='skill'){payload.skill_subject=qSubj}
+  request(API+'/'+matchId+'/answer','POST',payload).then(function(data){
+   busy=false;
+   if(data.needsTarget){targetPhase(data.targetSeconds||1);return}
+   handleOutcome(data);
+  }).catch(function(err){busy=false;setError(err.message);if(targetHandle){clearInterval(targetHandle);targetHandle=null}loadStatus()});
+ }
+ function handleOutcome(data){
+  if(data.usedSkills){usedSkills=data.usedSkills}
+  if(data.event){
+   animate(data.event,data.boards);
+   if(data.boards){paintBoards(data.boards,data.maxBoards||(current&&current.maxBoards)||lastMaxBoards,data.crowns)}
+  }
+  if(data.match&&data.match.status==='finished'){setTimeout(function(){finishScreen(data.match)},760);return}
+  if(data.nextQuestion){matchId=data.match?data.match.matchID:matchId;setTimeout(function(){renderQuestion(data.nextQuestion)},760);return}
+  if(data.match){setTimeout(function(){loadStatus()},800)}
+ }
+ function finishScreen(summary){
+  stopTimers();current=null;
+  show('startbox',false);show('gamebox',false);show('resultbox',true);
+  var result=summary.result||'draw';
+  text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
+  if(summary.newTrophies!=null){setRankBadge(summary.newTrophies,summary.tier)}
+  if(summary.crowns){paintCrowns(summary.crowns)}
+  var stats=el('resultStats');
+  if(stats){
+   while(stats.firstChild){stats.removeChild(stats.firstChild)}
+   var cr=summary.crowns||{p1:0,p2:0};
+   var p1=document.createElement('span');p1.className='result-pill';p1.textContent='我方 '+cr.p1+' 👑 : 敌方 '+cr.p2+' 👑';stats.appendChild(p1);
+   var td=summary.trophyDelta==null?0:Number(summary.trophyDelta);
+   var p2=document.createElement('span');p2.className='result-pill '+(td>=0?'up':'down');p2.textContent=(td>=0?'+':'')+td+' 🏆';stats.appendChild(p2);
+  }
+  if(summary.newlyUnlockedMap&&summary.newlyUnlockedMap.name){
+   text('unlockBanner','🎉 段位晋升！解锁新战场「'+summary.newlyUnlockedMap.name+'」');show('unlockBanner',true);
+  }else{show('unlockBanner',false)}
+  text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
+  var items=summary.wrongItems||[],wCard=el('wrongCard'),wList=el('wrongList');
+  if(wCard&&wList){
+   while(wList.firstChild){wList.removeChild(wList.firstChild)}
+   if(items.length>0){
+    items.forEach(function(item){
+     var row=document.createElement('div');row.className='wrong-item';
+     var txt=document.createElement('div');txt.textContent='['+(item.subject||'数学')+'] '+(item.nodeName||'知识点');
+     var link=document.createElement('a');link.className='wrong-item-btn';link.href=item.mapUrl||MAP_ROUTES[item.subject||'数学']||'/v1/math-star-map';link.textContent='去修补';
+     row.appendChild(txt);row.appendChild(link);wList.appendChild(row);
+    });
+    show('wrongCard',true);
+   }else{show('wrongCard',false)}
+  }
+ }
+ function previewDefaultBoards(){
+  var ks=el('kingSubject')?el('kingSubject').value:'数学';
+  var guards=isLowGrade()?(ks==='数学'?['语文']:['数学']):(ks==='数学'?['语文','英语']:ks==='语文'?['数学','英语']:['数学','语文']);
+  towerSubjects={p1:{king:ks,guards:guards},p2:{king:ks,guards:guards}};
+  paintBoards({p1:{king_hp:2000,guards_hp:guards.map(function(){return 1000}),king_shield:false,guards_shield:guards.map(function(){return false})},p2:{king_hp:2000,guards_hp:guards.map(function(){return 1000}),king_shield:false,guards_shield:guards.map(function(){return false})}},{p1:{king_hp:2000,guards_hp:guards.map(function(){return 1000})},p2:{king_hp:2000,guards_hp:guards.map(function(){return 1000})}},{p1:0,p2:0});
+ }
+ function loadStatus(){
+  setError('');
+  request(API+'/status').then(function(data){
+   userGrade=data.grade;
+   setDaily(data.usedToday,data.dailyLimit);
+   setRankBadge(data.trophies||0,data.tier);
+   text('powerBadge','⚔️ 战力 '+(data.powerScore||0));
+   heroSkills=data.heroSkills||{};heroRelics=data.heroRelics||{};
+   if(data.selectedMapId){selectedMapId=data.selectedMapId}
+   renderMapCards(data.maps);
+   renderSkillGrid();
+   el('start').disabled=!data.supported||data.remainingToday<=0;
+   text('start',!data.supported?'本年级公共题量不足':data.remainingToday<=0?'今日场次已用完':'开始对战');
+   if(data.activeMatch&&data.activeMatch.question){beginMatch(data.activeMatch)}
+   else{previewDefaultBoards()}
+  }).catch(function(err){setError(err.message+'；请先登录学生账号。');renderMapCards([]);renderSkillGrid()});
+ }
+ initCompanions();
+ previewDefaultBoards();
+ renderMapCards([]);
+ renderSkillGrid();
+ if(el('kingSubject')){el('kingSubject').onchange=function(){if(!current){previewDefaultBoards()}}}
+ if(el('modeAttack')){el('modeAttack').onclick=function(){setActionMode('attack')}}
+ if(el('modeDefend')){el('modeDefend').onclick=function(){setActionMode('defend')}}
+ if(el('modeSkill')){el('modeSkill').onclick=function(){if(!this.disabled){setActionMode('skill')}}}
+ el('start').onclick=function(){
+  setError('');el('start').disabled=true;
+  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
+   if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
+   beginMatch(data);
+  }).catch(function(err){setError(err.message);el('start').disabled=false});
+ };
+ el('submit').onclick=function(){submitAnswer(false)};
+ if(el('ttsBtn')){el('ttsBtn').onclick=function(){if(current&&current.question){var old=ttsMuted;ttsMuted=false;speakQuestion(current.question);ttsMuted=old}}}
+ if(el('muteBtn')){el('muteBtn').onclick=function(){ttsMuted=!ttsMuted;text('muteBtn',ttsMuted?'自动读：关':'自动读：开');el('muteBtn').className='tts-btn'+(ttsMuted?' muted':'');if(ttsMuted&&typeof cyStopArenaTTS==='function'){try{cyStopArenaTTS()}catch(_e){}}}}
+ function runDemo(){
+  if(busy){return}
+  busy=true;
+  var demoBtn=el('demoBtn');if(demoBtn){demoBtn.disabled=true}
+  previewDefaultBoards();
+  show('startbox',false);show('resultbox',false);show('gamebox',true);
+  text('round','演示回合 · 1/3');text('subject','数学 · 哪吒');
+  text('question','如果 3/4 + 1/4 = ?（动效演示中）');
+  var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
+  ['1','1/2','3/8','2'].forEach(function(v,idx){
+   var b=document.createElement('button');b.type='button';b.className='option'+(idx===0?' selected':'');b.textContent=String.fromCharCode(65+idx)+'  '+v;box.appendChild(b);
+  });
+  el('targetArea').className='target-area show';
+  el('modeSkill').disabled=false;el('modeSkill').textContent='⚡ 火尖枪破盾';
+  setActionMode('attack');
+  sayReferee('演示开始：先看哪吒过桥专项暴击！');
+  setTimeout(function(){
+   animate({action:'attack',attacker:'p1',defender:'p2',target:'guard:0',lane:'left',damage:240,crit:true,blockedByShield:false},lastBoards);
+   paintBoards({p1:{king_hp:2000,guards_hp:[1000,1000],king_shield:false,guards_shield:[false,false]},p2:{king_hp:2000,guards_hp:[760,1000],king_shield:false,guards_shield:[false,false]}},lastMaxBoards,{p1:0,p2:0});
+  },1100);
+  setTimeout(function(){
+   setActionMode('defend');
+   animate({action:'defend',attacker:'p1',defender:'p2',target:'king',lane:'center',healed:160,damage:0},lastBoards);
+   paintBoards({p1:{king_hp:2000,guards_hp:[1000,1000],king_shield:true,guards_shield:[false,false]},p2:{king_hp:2000,guards_hp:[760,1000],king_shield:false,guards_shield:[false,false]}},lastMaxBoards,{p1:0,p2:0});
+  },2600);
+  setTimeout(function(){
+   setActionMode('skill');
+   var root=el('appRoot');if(root){root.className='app overtime-mode'}
+   showSkillBanner('⚡ 加时赛·突然死亡！火尖枪破盾！');
+   animate({action:'skill',skillSubject:'数学',skillName:'火尖枪破盾',awakened:true,attacker:'p1',defender:'p2',target:'king',lane:'center',damage:540,crit:true,blockedByShield:false},lastBoards);
+   paintBoards({p1:{king_hp:2000,guards_hp:[1000,1000],king_shield:true,guards_shield:[false,false]},p2:{king_hp:1460,guards_hp:[0,1000],king_shield:false,guards_shield:[false,false]}},lastMaxBoards,{p1:1,p2:0});
+  },4100);
+  setTimeout(function(){
+   var root=el('appRoot');if(root){root.className='app'+(isLowGrade()?' ma-age-g12':'')}
+   show('gamebox',false);show('startbox',true);
+   sayReferee('加时赛突然死亡绝杀演示完毕！');
+   if(demoBtn){demoBtn.disabled=false}
+   busy=false;
+  },5900);
+ }
+ if(el('demoBtn')){el('demoBtn').onclick=runDemo}
+ el('again').onclick=function(){show('resultbox',false);show('startbox',true);loadStatus()};
+ obtainToken().then(function(){loadStatus()});
 })();
 </script></body></html>'''
 
 
 def battle_page_html() -> str:
-    """Return the self-contained, token-authenticated mobile battle experience."""
-    return _BATTLE_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS + "\n" + ARENA_TTS_CLIENT_JS)
+    """Return the self-contained, token-authenticated full-screen 3D mobile battle experience."""
+    return (
+        _BATTLE_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS + "\n" + ARENA_TTS_CLIENT_JS)
+        .replace("/*__HERO_ASSETS__*/", _hero_assets_json())
+        .replace("/*__DEFAULT_MAP_URL__*/", _default_map_url())
+    )
 
 
 __all__ = ["battle_page_html"]

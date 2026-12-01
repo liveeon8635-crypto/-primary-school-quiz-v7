@@ -173,15 +173,28 @@ def build_snapshot(db: Any, student: dict[str, Any], maps: list[dict[str, Any]],
     return snap
 
 
+HERO_SKILL_META: dict[str, dict[str, str]] = {
+    "数学": {"id": "nezha_pierce", "hero": "哪吒", "name": "火尖枪破盾", "desc": "1.6倍伤害并无视护盾（觉醒2.0倍）"},
+    "语文": {"id": "maliang_heal", "hero": "马良", "name": "神笔绘城", "desc": "全塔回150血并刷盾（觉醒回250血）"},
+    "英语": {"id": "jingwei_splash", "hero": "精卫", "name": "填海溅射", "desc": "主目标+溅射其余敌塔50%（觉醒75%）"},
+}
+
+HERO_RELIC_META: dict[str, dict[str, str]] = {
+    "数学": {"id": "wind_fire_wheels", "hero": "哪吒", "name": "风火轮", "desc": "答对进攻额外+15%伤害"},
+    "语文": {"id": "gold_inkstone", "hero": "马良", "name": "金墨砚", "desc": "筑盾防守额外多回40HP"},
+    "英语": {"id": "xishan_stone", "hero": "精卫", "name": "西山石", "desc": "攻击护盾额外+30%破盾伤害"},
+}
+
+
 def arena_snapshot(db: Any, user: Any, grade: int, tables: dict, king_subject: str) -> dict[str, Any]:
     """Read the same mastery and sprint evidence as the three student arenas."""
     sources = {
-        "数学": (math_builtin_map.get_builtin_math_map, math_builtin_map.compute_node_light_state, exam_sprints.list_sprints),
-        "语文": (chinese_builtin_map.get_map_blueprint, chinese_builtin_map.compute_light_state, chinese_exam_sprints.list_sprints),
-        "英语": (english_builtin_map.get_map_blueprint, english_builtin_map.compute_light_state, english_exam_sprints.list_sprints),
+        "数学": (math_builtin_map.get_builtin_math_map, math_builtin_map.compute_node_light_state, exam_sprints.list_sprints, (1, 2, 3, 4, 5, 6)),
+        "语文": (chinese_builtin_map.get_map_blueprint, chinese_builtin_map.compute_light_state, chinese_exam_sprints.list_sprints, (1, 2, 3, 4, 5, 6)),
+        "英语": (english_builtin_map.get_map_blueprint, english_builtin_map.compute_light_state, english_exam_sprints.list_sprints, (3, 4, 5, 6)),
     }
-    completion, sprints, history = {}, {}, {}
-    for subject, (blueprint, light_state, list_sprints) in sources.items():
+    completion, sprints, history, hero_skills, hero_relics = {}, {}, {}, {}, {}
+    for subject, (blueprint, light_state, list_sprints, all_grades) in sources.items():
         mastery, quizzes, attempts = (tables[subject][key] for key in ("mastery", "quizzes", "sprints"))
         arc.ensure_tables_on_session(db, mastery, quizzes, attempts)
 
@@ -196,12 +209,59 @@ def arena_snapshot(db: Any, user: Any, grade: int, tables: dict, king_subject: s
             state = light_state(attempts=row.attempts, correct=row.correct, hard_correct=row.hard_correct,
                                 sprint_boost_stars=row.sprint_boost_stars, needs_repair=bool(row.needs_repair), **rate_args)
             lit += state["state"] in ("lit", "mastered")
-        completion[subject] = lit / len(nodes) if nodes else 0.0
+        total_nodes = len(nodes)
+        completion[subject] = lit / total_nodes if total_nodes else 0.0
+        grade_unlocked = total_nodes > 0 and lit >= total_nodes
+
+        # 检查是否跨全年级 100% 满阶觉醒（仅当本年级已 100% 时才检查，避免额外开销）
+        awakened = False
+        if grade_unlocked:
+            all_nodes: set[str] = set()
+            for g in all_grades:
+                try:
+                    all_nodes.update(n["key"] for n in blueprint(g)["nodes"])
+                except Exception:
+                    pass
+            if all_nodes:
+                all_lit = 0
+                for row in db.execute(owned(mastery).where(mastery.c.node_key.in_(all_nodes))):
+                    rate = int(row.best_quiz_rate_pct)
+                    rate_args = {"best_quiz_rate": rate / 100} if subject == "数学" else {"best_quiz_rate_pct": rate}
+                    st = light_state(attempts=row.attempts, correct=row.correct, hard_correct=row.hard_correct,
+                                     sprint_boost_stars=row.sprint_boost_stars, needs_repair=bool(row.needs_repair), **rate_args)
+                    all_lit += st["state"] in ("lit", "mastered")
+                awakened = all_lit >= len(all_nodes)
+
+        smeta = HERO_SKILL_META[subject]
+        hero_skills[subject] = {
+            "id": smeta["id"],
+            "hero": smeta["hero"],
+            "name": smeta["name"],
+            "desc": smeta["desc"],
+            "unlocked": grade_unlocked,
+            "awakened": awakened,
+            "gradePct": round(completion[subject] * 100),
+            "remainingNodes": max(0, total_nodes - lit),
+        }
+
         slugs = {sprint["slug"] for sprint in list_sprints(subject, grade=grade)}
         passed = {tier["code"] for tier in exam_sprints.TIERS if tier["passed"]}
         completed = {row.slug for row in db.execute(owned(attempts).where(
             attempts.c.slug.in_(slugs), attempts.c.status == "submitted", attempts.c.tier_code.in_(passed)))}
-        sprints[subject] = len(completed) / len(slugs) if slugs else 0.0
+        total_sprints = len(slugs)
+        sprints[subject] = len(completed) / total_sprints if total_sprints else 0.0
+        rmeta = HERO_RELIC_META[subject]
+        hero_relics[subject] = {
+            "id": rmeta["id"],
+            "hero": rmeta["hero"],
+            "name": rmeta["name"],
+            "desc": rmeta["desc"],
+            "unlocked": total_sprints > 0 and len(completed) >= total_sprints,
+            "sprintPct": round(sprints[subject] * 100),
+            "critRatePct": round(sprints[subject] * 30),
+            "remainingSprints": max(0, total_sprints - len(completed)),
+        }
+
         recent = db.execute(owned(quizzes).where(quizzes.c.node_key.in_(nodes), quizzes.c.status == "submitted",
                             quizzes.c.total > 0, quizzes.c.submitted_at.is_not(None))
                             .order_by(quizzes.c.submitted_at.desc(), quizzes.c.id.desc()).limit(30)).all()
@@ -209,8 +269,18 @@ def arena_snapshot(db: Any, user: Any, grade: int, tables: dict, king_subject: s
         if total:
             history[subject] = {"accuracy": sum(row.correct or 0 for row in recent) / total,
                                 "avg_time": sum(max(0, (row.submitted_at - row.created_at).total_seconds()) for row in recent) / total}
+
+    unlocked_skill_cnt = sum(1 for v in hero_skills.values() if v["unlocked"])
+    unlocked_relic_cnt = sum(1 for v in hero_relics.values() if v["unlocked"])
+    power_score = round(
+        (sum(completion.values()) / len(SUBJECTS)) * 600
+        + (sum(sprints.values()) / len(SUBJECTS)) * 400
+        + unlocked_skill_cnt * 150
+        + unlocked_relic_cnt * 120
+    )
     return {"completion_by_subject": completion, "sprint_by_subject": sprints, "history_by_subject": history,
             "overall_completion": sum(completion.values()) / len(SUBJECTS), "king_subject": king_subject,
+            "hero_skills": hero_skills, "hero_relics": hero_relics, "power_score": power_score,
             "towers": {"king_hp": br.tower_hp(br.DEFAULT_CONFIG.king_base_hp, completion[king_subject]),
                        "guards_hp": [br.tower_hp(br.DEFAULT_CONFIG.guard_base_hp, completion[subject])
                                      for subject in SUBJECTS if subject != king_subject]}}

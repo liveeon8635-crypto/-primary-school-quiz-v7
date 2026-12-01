@@ -112,8 +112,8 @@ with TestClient(app) as client:
     assert pending_replay.json()["idempotentReplay"] is True
     resolved = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
         json={**answer_request, "target":"king"})
-    assert resolved.status_code == 200 and resolved.json()["event"]["damage"] == 100, resolved.text
-    assert resolved.json()["boards"]["p2"]["king_hp"] == 1900
+    assert resolved.status_code == 200 and resolved.json()["event"]["damage"] in (100, 115), resolved.text
+    assert resolved.json()["boards"]["p2"]["king_hp"] == 2000 - resolved.json()["event"]["damage"]
     wrong_key = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
         json={**answer_request, "idempotency_key":"different-key"})
     assert wrong_key.status_code == 409
@@ -251,6 +251,91 @@ with TestClient(app) as client:
     assert "summary" in s_data
     assert "real_name" not in s_data
     assert "name" not in s_data["summary"]
+
+    # --- v4: 段位/奖杯/地图解锁/攻防护盾/皇冠计分 API 契约 ---
+    assert "trophies" in s_data and "tier" in s_data and "maps" in s_data and "selectedMapId" in s_data
+    assert s_data["summary"]["trophies"] == s_data["trophies"]
+    assert s_data["summary"]["tier"] == s_data["tier"]
+    assert len(s_data["maps"]) == 4
+    assert s_data["maps"][0]["id"] == "chentang" and s_data["maps"][0]["unlocked"] is True
+    assert s_data["maps"][1]["id"] == "maliang" and s_data["maps"][1]["unlocked"] is False
+    assert first_data["map"]["id"] == "chentang"
+    assert first_data["crowns"] == {"p1": 0, "p2": 0}
+    assert resolved.json()["crowns"] == {"p1": 0, "p2": 0}
+    assert resolved.json()["event"]["action"] == "attack"
+    assert resolved.json()["event"]["lane"] == "center"
+    assert "blockedByShield" in resolved.json()["event"]
+    assert "healed" in resolved.json()["event"]
+    assert finish.json()["trophyDelta"] == 0  # 青铜 0 杯认输受大段保护不扣成负数
+    assert finish.json()["newTrophies"] == 0
+    assert finish.json()["tier"]["tier"] == "bronze"
+    assert finish.json()["crowns"] == {"p1": 0, "p2": 0}
+
+    # 用新学生测试未解锁地图 400、防守筑盾以及 80 杯赢一局解锁白银地图
+    from changying.web.battle_views import register_battle_profile_table
+    profiles = register_battle_profile_table(legacy)
+    with legacy.SessionLocal() as db:
+        stu2 = legacy.User(school_id=school_id, username="battle-v4-stu2",
+                           password_hash=legacy.hash_password("Stu2Pass123"),
+                           name="V4 Student", role="student", grade=5, active=True)
+        db.add(stu2)
+        db.commit()
+        stu2_id = int(stu2.id)
+    sh2 = {"Authorization": "Bearer " + login_and_change(client, "battle-v4-stu2", "Stu2Pass123", "Stu2Pass1234")}
+    # 1) 未解锁白银地图开局应返回 400
+    locked_start = client.post("/student/battle/start", headers=sh2,
+        json={"idempotency_key": "v4-locked-map-001", "map_id": "maliang"})
+    assert locked_start.status_code == 400, locked_start.text
+    # 2) 正常开局并测试 defend 行动
+    v4_start = client.post("/student/battle/start", headers=sh2,
+        json={"idempotency_key": "v4-defend-test-001", "map_id": "chentang"})
+    assert v4_start.status_code == 200, v4_start.text
+    v4_mid = v4_start.json()["matchID"]
+    with legacy.SessionLocal() as db:
+        # 把 p1 guard:0 扣掉 200 血并设置幽灵答错，便于测试回血+挂盾
+        m_row = db.execute(select(matches).where(matches.c.id == v4_mid)).first()
+        p1b = json.loads(m_row.player_board_json)
+        p1b["guards_hp"][0] = max(100, p1b["guards_hp"][0] - 200)
+        db.execute(update(matches).where(matches.c.id == v4_mid).values(player_board_json=json.dumps(p1b)))
+        r0 = db.execute(select(rounds).where(rounds.c.match_id == v4_mid, rounds.c.round_index == 0)).first()
+        q0 = json.loads(r0.question_json)
+        db.execute(update(rounds).where(rounds.c.id == r0.id).values(
+            ghost_answer_json=json.dumps({"correct": False, "elapsed": 5})))
+        # 预设 80 杯，测试赢局后升到 110 杯并解锁 maliang
+        db.execute(update(profiles).where(profiles.c.student_id == stu2_id).values(trophies=80))
+        db.commit()
+    p1_ans = client.post(f"/student/battle/{v4_mid}/answer", headers=sh2,
+        json={"round_index": 0, "selected_index": q0["correctIndex"], "idempotency_key": "v4-def-ans-001"})
+    assert p1_ans.status_code == 200 and p1_ans.json()["needsTarget"] is True
+    p1_def = client.post(f"/student/battle/{v4_mid}/answer", headers=sh2,
+        json={"round_index": 0, "selected_index": q0["correctIndex"], "action": "defend",
+              "target": "guard:0", "idempotency_key": "v4-def-ans-001"})
+    assert p1_def.status_code == 200, p1_def.text
+    def_data = p1_def.json()
+    assert def_data["event"]["action"] == "defend"
+    assert def_data["event"]["lane"] == "left"
+    assert def_data["event"]["healed"] == 80
+    assert def_data["boards"]["p1"]["guards_shield"][0] is True
+    # 3) 让对方王塔归零并 finish，验证 3 冠胜、+30 杯升至 110 并解锁 maliang
+    with legacy.SessionLocal() as db:
+        m_row = db.execute(select(matches).where(matches.c.id == v4_mid)).first()
+        p2b = json.loads(m_row.opponent_board_json)
+        p2b["king_hp"] = 0
+        db.execute(update(matches).where(matches.c.id == v4_mid).values(opponent_board_json=json.dumps(p2b)))
+        db.commit()
+    v4_fin = client.post(f"/student/battle/{v4_mid}/finish", headers=sh2, json={"forfeit": False})
+    assert v4_fin.status_code == 200, v4_fin.text
+    fin_data = v4_fin.json()
+    assert fin_data["result"] == "win"
+    assert fin_data["crowns"]["p1"] == 3
+    assert fin_data["trophyDelta"] == 30
+    assert fin_data["newTrophies"] == 110
+    assert fin_data["tier"]["tier"] == "silver"
+    assert fin_data["newlyUnlockedMap"] is not None and fin_data["newlyUnlockedMap"]["id"] == "maliang"
+    # 解锁后可用 maliang 开局
+    silver_start = client.post("/student/battle/start", headers=sh2,
+        json={"idempotency_key": "v4-silver-map-001", "map_id": "maliang"})
+    assert silver_start.status_code == 200 and silver_start.json()["map"]["id"] == "maliang"
 
 print("OK")
 '''

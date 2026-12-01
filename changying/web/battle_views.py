@@ -25,6 +25,7 @@ from changying.services import battle_rules as rules
 from changying.services.builtin_question_bank import built_in_question_specs
 from changying.services import chinese_builtin_map, english_builtin_map, math_builtin_map
 from changying.web.arena_wrongbook import record_arena_outcomes, register_arena_wrongbook_table
+from changying.web import battle_maps as bmaps
 from changying.web.math_arena_views import register_math_arena_tables
 from changying.web.chinese_arena_views import register_chinese_arena_tables
 from changying.web.english_arena_views import register_english_arena_tables
@@ -39,8 +40,26 @@ MIN_PER_SUBJECT = 3
 POINTS_CONFIG = SubjectPointsConfig("知识对战", "battle", "battle", "知识对战", "知识对战", daily_cap=30)
 
 
+def register_battle_profile_table(implementation: Any) -> Table:
+    """Register the additive battle_profiles table in existing metadata."""
+    md = implementation.Base.metadata
+    if "battle_profiles" not in md.tables:
+        Table(
+            "battle_profiles",
+            md,
+            Column("id", Integer, primary_key=True),
+            Column("school_id", Integer, nullable=False, index=True),
+            Column("student_id", Integer, nullable=False, index=True),
+            Column("trophies", Integer, nullable=False, default=0, server_default="0"),
+            Column("selected_map_id", String(32), nullable=False, default=bmaps.DEFAULT_MAP_ID, server_default=bmaps.DEFAULT_MAP_ID),
+            Column("updated_at", DateTime, nullable=False),
+            UniqueConstraint("school_id", "student_id", name="uq_battle_profile_student"),
+        )
+    return md.tables["battle_profiles"]
+
+
 def register_battle_tables(implementation: Any) -> tuple[Table, Table]:
-    """Register only the two additive battle tables in the existing metadata."""
+    """Register the additive battle tables in the existing metadata."""
     md = implementation.Base.metadata
     if "battle_matches" not in md.tables:
         Table("battle_matches", md,
@@ -71,6 +90,7 @@ def register_battle_tables(implementation: Any) -> tuple[Table, Table]:
               Column("selected_index", Integer), Column("correct", Integer), Column("elapsed_seconds", Integer),
               Column("target", String(16)), Column("outcome_json", Text),
               UniqueConstraint("match_id", "round_index", name="uq_battle_round_index"))
+    register_battle_profile_table(implementation)
     return md.tables["battle_matches"], md.tables["battle_rounds"]
 
 
@@ -96,6 +116,7 @@ def ensure_battle_columns(db: Any) -> None:
 class StartBody(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=120)
     king_subject: Literal["语文", "数学", "英语"] = "数学"
+    map_id: str | None = Field(default=None, max_length=32)
 
 
 class AnswerBody(BaseModel):
@@ -104,6 +125,8 @@ class AnswerBody(BaseModel):
     round_index: int = Field(ge=0, le=MAX_ROUNDS - 1)
     selected_index: int | None = Field(default=None, ge=0, le=20)
     target: str | None = Field(default=None, max_length=16)
+    action: Literal["attack", "defend", "skill"] = "attack"
+    skill_subject: str | None = Field(default=None, max_length=12)
     idempotency_key: str = Field(min_length=8, max_length=120)
 
 
@@ -333,20 +356,110 @@ def _round(db: Any, rounds: Table, match_id: int, index: int, lock: bool = False
     return db.execute(query.with_for_update() if lock else query).first()
 
 
+def _normalize_board_shields(board: dict[str, Any]) -> dict[str, Any]:
+    out = dict(board or {})
+    guards = list(out.get("guards_hp") or [])
+    out["guards_hp"] = guards
+    out["king_hp"] = int(out.get("king_hp", 0))
+    out["king_shield"] = bool(out.get("king_shield", False))
+    raw_shields = list(out.get("guards_shield") or [])
+    if len(raw_shields) < len(guards):
+        raw_shields.extend([False] * (len(guards) - len(raw_shields)))
+    out["guards_shield"] = [bool(s) for s in raw_shields[: len(guards)]]
+    return out
+
+
+def _get_or_create_profile(
+    db: Any, profiles: Table, school_id: int, student_id: int, now: datetime | None = None, lock: bool = False
+) -> Any:
+    query = select(profiles).where(profiles.c.school_id == int(school_id), profiles.c.student_id == int(student_id))
+    row = db.execute(query.with_for_update() if lock else query).first()
+    if row is not None:
+        return row
+    ts = now or datetime.utcnow()
+    try:
+        db.execute(
+            insert(profiles).values(
+                school_id=int(school_id),
+                student_id=int(student_id),
+                trophies=0,
+                selected_map_id=bmaps.DEFAULT_MAP_ID,
+                updated_at=ts,
+            )
+        )
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+    return db.execute(query.with_for_update() if lock else query).first()
+
+
+def _ghost_decision(
+    ghost_board: dict[str, Any],
+    ghost_max_board: dict[str, Any],
+    ghost_raw: dict[str, Any],
+    match_id: int,
+    round_index: int,
+    seed: str,
+) -> tuple[str, str | None]:
+    """Deterministically choose ghost action: ~35% defend when a ghost tower is <50% HP and unshielded."""
+    gb = _normalize_board_shields(ghost_board)
+    gmax = ghost_max_board or gb
+    vulnerable: list[str] = []
+    max_guards = gmax.get("guards_hp") or gb["guards_hp"]
+    for idx, hp in enumerate(gb["guards_hp"]):
+        mhp = int(max_guards[idx]) if idx < len(max_guards) else max(1, int(hp))
+        if int(hp) > 0 and mhp > 0 and (int(hp) / float(mhp)) < 0.5 and not gb["guards_shield"][idx]:
+            vulnerable.append(f"guard:{idx}")
+    king_max = int(gmax.get("king_hp", gb["king_hp"]) or 1)
+    if gb["king_hp"] > 0 and king_max > 0 and (gb["king_hp"] / float(king_max)) < 0.5 and not gb["king_shield"]:
+        vulnerable.append("king")
+    if vulnerable:
+        digest = hashlib.sha256(f"{seed}:{match_id}:{round_index}:ghost-ai".encode("utf-8")).digest()
+        roll = int.from_bytes(digest[:4], "big") / float(2**32)
+        if roll < 0.35:
+            return "defend", vulnerable[0]
+    return "attack", ghost_raw.get("target")
+
+
 def _summary(row: Any) -> dict[str, Any]:
     opponent = _load_json(row.opponent_json, {})
     snapshot = _load_json(row.player_snapshot_json, {})
-    return {"matchID": int(row.id), "grade": int(row.grade), "status": row.status,
-            "opponent": {"nickname": opponent.get("nickname", "系统幽灵"), "power": int(opponent.get("power", 0))},
-            "result": row.result, "reason": row.result_reason, "pointsAwarded": int(row.points_awarded or 0),
-            "roundCount": int(snapshot.get("round_count", LEGACY_ROUNDS)),
-             "currentRound": int(row.current_round), "startedAt": row.started_at.isoformat() + "Z",
-            "finishedAt": row.finished_at.isoformat() + "Z" if row.finished_at else None}
+    ext = _load_json(row.ext_json, {})
+    p1_board = _load_json(row.player_board_json, {})
+    p2_board = _load_json(row.opponent_board_json, {})
+    crowns = ext.get("crowns") or {
+        "p1": rules.count_crowns(p2_board),
+        "p2": rules.count_crowns(p1_board),
+    }
+    data: dict[str, Any] = {
+        "matchID": int(row.id), "grade": int(row.grade), "status": row.status,
+        "opponent": {"nickname": opponent.get("nickname", "系统幽灵"), "power": int(opponent.get("power", 0))},
+        "result": row.result, "reason": row.result_reason, "pointsAwarded": int(row.points_awarded or 0),
+        "roundCount": int(snapshot.get("round_count", LEGACY_ROUNDS)),
+        "currentRound": int(row.current_round), "startedAt": row.started_at.isoformat() + "Z",
+        "finishedAt": row.finished_at.isoformat() + "Z" if row.finished_at else None,
+        "crowns": crowns,
+    }
+    if "trophyDelta" in ext:
+        data["trophyDelta"] = ext["trophyDelta"]
+    if "newTrophies" in ext:
+        data["newTrophies"] = ext["newTrophies"]
+    if "tier" in ext:
+        data["tier"] = ext["tier"]
+    if "newlyUnlockedMap" in ext:
+        data["newlyUnlockedMap"] = ext["newlyUnlockedMap"]
+    return data
 
 
 def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: datetime | None = None) -> dict[str, Any]:
     payload = _summary(row)
-    payload["boards"] = {"p1": _load_json(row.player_board_json, {}), "p2": _load_json(row.opponent_board_json, {})}
+    p1_board = _normalize_board_shields(_load_json(row.player_board_json, {}))
+    p2_board = _normalize_board_shields(_load_json(row.opponent_board_json, {}))
+    payload["boards"] = {"p1": p1_board, "p2": p2_board}
+    payload["crowns"] = {"p1": rules.count_crowns(p2_board), "p2": rules.count_crowns(p1_board)}
+    ext = _load_json(row.ext_json, {})
+    map_id = ext.get("mapId") or bmaps.DEFAULT_MAP_ID
+    payload["map"] = bmaps.get_map_by_id(map_id) or bmaps.get_map_by_id(bmaps.DEFAULT_MAP_ID)
     player_snapshot = _load_json(row.player_snapshot_json, {})
     opponent = _load_json(row.opponent_json, {})
     payload["towerSubjects"] = {"p1": _tower_subjects(player_snapshot), "p2": _tower_subjects(opponent)}
@@ -380,7 +493,9 @@ def _round_payload(r: Any, now: datetime, config: rules.BattleConfig | None = No
     return {"roundIndex": int(r.round_index), "secondsRemaining": remaining, "question": _public_question(q)}
 
 
-def _finish(implementation: Any, db: Any, matches: Table, row: Any, user: Any, result: str, reason: str, now: datetime) -> dict[str, Any]:
+def _finish(
+    implementation: Any, db: Any, matches: Table, profiles: Table, row: Any, user: Any, result: str, reason: str, now: datetime
+) -> dict[str, Any]:
     locked = db.execute(select(matches).where(matches.c.id == int(row.id)).with_for_update()).first()
     if locked.status == "finished":
         return _summary(locked)
@@ -390,8 +505,32 @@ def _finish(implementation: Any, db: Any, matches: Table, row: Any, user: Any, r
                                reason=f"知识对战{ {'win':'获胜','draw':'平局','loss':'完成'}[result] }",
                                note=f"对局 #{int(row.id)} 结算奖励", idempotency_key=f"battle:{int(row.id)}:{int(user.id)}",
                                related_id=int(row.id), now_utc=now)
+    profile = _get_or_create_profile(db, profiles, int(user.school_id), int(user.id), now=now, lock=True)
+    old_trophies = int(profile.trophies or 0) if profile is not None else 0
+    new_trophies, trophy_delta = bmaps.apply_trophy_delta(old_trophies, result)
+    tier_info = bmaps.tier_for_trophies(new_trophies)
+    unlocked_map = bmaps.newly_unlocked_map(old_trophies, new_trophies)
+    if profile is not None:
+        db.execute(
+            update(profiles)
+            .where(profiles.c.id == int(profile.id))
+            .values(trophies=new_trophies, updated_at=now)
+        )
+    p1_board = _load_json(locked.player_board_json, {})
+    p2_board = _load_json(locked.opponent_board_json, {})
+    crowns = {"p1": rules.count_crowns(p2_board), "p2": rules.count_crowns(p1_board)}
+    ext = _load_json(locked.ext_json, {})
+    ext.update({
+        "trophyDelta": trophy_delta,
+        "newTrophies": new_trophies,
+        "tier": tier_info,
+        "crowns": crowns,
+        "newlyUnlockedMap": unlocked_map,
+    })
     db.execute(update(matches).where(matches.c.id == int(row.id)).values(
-        status="finished", result=result, result_reason=reason, finished_at=now, points_awarded=int(awarded.get("awarded", 0))))
+        status="finished", result=result, result_reason=reason, finished_at=now,
+        points_awarded=int(awarded.get("awarded", 0)),
+        ext_json=json.dumps(ext, ensure_ascii=False)))
     db.flush()
     return _summary(db.execute(select(matches).where(matches.c.id == int(row.id))).first())
 
@@ -402,12 +541,14 @@ def install_battle_views(implementation: Any) -> Any:
     if getattr(app.state, "battle_views_installed", False):
         return app.state.battle_router
     matches, rounds = register_battle_tables(implementation)
+    profiles = register_battle_profile_table(implementation)
     wrongbook = register_arena_wrongbook_table(implementation)
     arena_tables = {"数学": register_math_arena_tables(implementation),
                     "语文": register_chinese_arena_tables(implementation),
                     "英语": register_english_arena_tables(implementation)}
     current_user, get_db, need = implementation.current_user, implementation.get_db, implementation.need
     router = APIRouter()
+    bmaps.install_battle_map_routes(router)
 
     def check_student(user: Any) -> None:
         need(user, "student")
@@ -415,7 +556,7 @@ def install_battle_views(implementation: Any) -> Any:
             raise HTTPException(409, "请先让老师为你的账号设置年级")
 
     def ensure(db: Any) -> None:
-        arc.ensure_tables_on_session(db, matches, rounds, wrongbook)
+        arc.ensure_tables_on_session(db, matches, rounds, wrongbook, profiles)
         ensure_battle_columns(db)
 
     def prepare_battle_tables() -> None:
@@ -433,6 +574,14 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/student/battle/status")
     def status(user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        ensure(db)
+        profile = _get_or_create_profile(db, profiles, int(user.school_id), int(user.id))
+        trophies = int(profile.trophies or 0) if profile is not None else 0
+        selected_map_id = str(profile.selected_map_id or bmaps.DEFAULT_MAP_ID) if profile is not None else bmaps.DEFAULT_MAP_ID
+        tier_info = bmaps.tier_for_trophies(trophies)
+        maps = bmaps.maps_for_trophies(trophies)
+        db.commit()
+
         _, _, day = pcore.school_day_bounds_utc()
         used = int(db.scalar(select(func.count()).select_from(matches).where(
             matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
@@ -441,9 +590,10 @@ def install_battle_views(implementation: Any) -> Any:
         current = _match_payload(db, matches, rounds, active) if active is not None else None
         counts = _counts()
 
-        # 三科塔战力预览
+        # 三科塔战力预览 + 技能/法宝解锁
         student_grade = int(user.grade)
         power_preview = {}
+        hero_skills, hero_relics, power_score = {}, {}, 0
         for s in SUBJECTS:
             if s == "英语" and student_grade < 3:
                 continue
@@ -452,7 +602,13 @@ def install_battle_views(implementation: Any) -> Any:
                 "kingHp": sn.get("towers", {}).get("king_hp", 2000),
                 "guardHp": (sn.get("towers", {}).get("guards_hp") or [1000])[0],
                 "completion": sn.get("overall_completion", 0.0),
+                "mapPct": round(sn.get("completion_by_subject", {}).get(s, 0.0) * 100),
+                "sprintPct": round(sn.get("sprint_by_subject", {}).get(s, 0.0) * 100),
             }
+            if not hero_skills:
+                hero_skills = sn.get("hero_skills") or {}
+                hero_relics = sn.get("hero_relics") or {}
+                power_score = int(sn.get("power_score") or 0)
 
         learning_summary = analytics.summarize_student_battle_learning(
             db, (matches, rounds), int(user.school_id), int(user.id), days=30
@@ -465,11 +621,20 @@ def install_battle_views(implementation: Any) -> Any:
             "winRatePct": learning_summary.get("winRatePct", 0.0),
             "recentMatches": learning_summary.get("recentMatches", []),
             "powerPreview": power_preview,
+            "powerScore": power_score,
+            "heroSkills": hero_skills,
+            "heroRelics": hero_relics,
+            "trophies": trophies,
+            "tier": tier_info,
         }
 
         return {"grade": student_grade, "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
                 "remainingToday": max(0, DAILY_MATCH_LIMIT - used), "questionCounts": counts,
                 "supported": _per_subject(student_grade) >= MIN_PER_SUBJECT, "activeMatch": current,
+                "trophies": trophies, "tier": tier_info,
+                "nextTierTrophies": tier_info.get("nextTierTrophies"),
+                "maps": maps, "selectedMapId": selected_map_id,
+                "powerScore": power_score, "heroSkills": hero_skills, "heroRelics": hero_relics,
                 "summary": status_summary}
 
     @router.post("/student/battle/start")
@@ -489,6 +654,22 @@ def install_battle_views(implementation: Any) -> Any:
         grade = int(user.grade)
         if _per_subject(grade) < MIN_PER_SUBJECT:
             raise HTTPException(409, f"{grade}年级公共题库题量不足，暂时不能开始对战")
+        now = datetime.utcnow()
+        profile = _get_or_create_profile(db, profiles, int(user.school_id), int(user.id), now=now, lock=True)
+        trophies = int(profile.trophies or 0) if profile is not None else 0
+        chosen_map_id = (body.map_id or (profile.selected_map_id if profile is not None else None) or bmaps.DEFAULT_MAP_ID).strip()
+        map_entry = bmaps.get_map_by_id(chosen_map_id, trophies=trophies)
+        if map_entry is None:
+            raise HTTPException(400, "未知的竞技场地图")
+        if not map_entry["unlocked"]:
+            need_more = max(1, int(map_entry["minTrophies"]) - trophies)
+            raise HTTPException(400, f"该地图尚未解锁，还差 {need_more} 奖杯解锁")
+        if profile is not None:
+            db.execute(
+                update(profiles)
+                .where(profiles.c.id == int(profile.id))
+                .values(selected_map_id=chosen_map_id, updated_at=now)
+            )
         snapshot = power.build_snapshot(db, {"id": int(user.id), "grade": grade,
             "class_id": pcore.student_class_id(implementation, db, user), "school_id": int(user.school_id)},
             [], implementation=implementation)
@@ -531,9 +712,9 @@ def install_battle_views(implementation: Any) -> Any:
                               "tower_pick_timeout": config.tower_pick_timeout,
                               "round_count": config.round_count}
         script = matchmaking.ghost_script(opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected])
-        now = datetime.utcnow()
-        player_board = snapshot["towers"]
-        ghost_board = opponent["towers"]
+        player_board = _normalize_board_shields(snapshot["towers"])
+        ghost_board = _normalize_board_shields(opponent["towers"])
+        ext_payload = {"mapId": chosen_map_id}
         try:
             created = db.execute(insert(matches).values(school_id=int(user.school_id), student_id=int(user.id),
                 local_day=day, daily_slot=used + 1, idempotency_key=body.idempotency_key, grade=grade,
@@ -541,7 +722,7 @@ def install_battle_views(implementation: Any) -> Any:
                 opponent_board_json=json.dumps(ghost_board), opponent_json=json.dumps(opponent),
                 player_snapshot_json=json.dumps(snapshot), ghost_script_json=json.dumps(script),
                 result=None, result_reason=None, points_awarded=0,
-                mode="ghost", season_id=None, rules_version="v1", ext_json=None))
+                mode="ghost", season_id=None, rules_version="v1", ext_json=json.dumps(ext_payload)))
             match_id = int(created.inserted_primary_key[0])
             for idx, spec in enumerate(selected):
                 db.execute(insert(rounds).values(match_id=match_id, round_index=idx,
@@ -581,11 +762,16 @@ def install_battle_views(implementation: Any) -> Any:
         match_elapsed = max(0.0, (now - match.started_at).total_seconds())
         config = _config_for_match(match.grade)
         if match_elapsed >= config.match_duration:
-            boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
+            boards = {
+                "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
+                "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
+            }
             judgment = rules.judge_winner(boards, match_elapsed)
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
-            summary = _finish(implementation, db, matches, match, user, result, judgment["reason"], now)
-            outcome = {"roundIndex": int(body.round_index), "correct": False, "timedOut": True, "match": summary}
+            summary = _finish(implementation, db, matches, profiles, match, user, result, judgment["reason"], now)
+            crowns = {"p1": rules.count_crowns(boards["p2"]), "p2": rules.count_crowns(boards["p1"])}
+            outcome = {"roundIndex": int(body.round_index), "correct": False, "timedOut": True,
+                       "crowns": crowns, "boards": boards, "match": summary}
             db.execute(update(rounds).where(rounds.c.id == r.id).values(
                 answered_at=now, answer_idempotency_key=body.idempotency_key,
                 outcome_json=json.dumps(outcome, ensure_ascii=False)))
@@ -630,16 +816,55 @@ def install_battle_views(implementation: Any) -> Any:
                 return {"roundIndex": int(body.round_index), "correct": True, "needsTarget": True,
                         "targetSeconds": config.tower_pick_timeout,
                         "targetOptions": target_options}
-        boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
+        boards = {
+            "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
+            "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
+        }
+        max_boards = {
+            "p1": snapshot.get("towers") or boards["p1"],
+            "p2": opponent.get("towers") or boards["p2"],
+        }
+        ghost_action, ghost_target = _ghost_decision(
+            boards["p2"], max_boards["p2"], ghost, int(match.id), int(body.round_index), str(snapshot.get("seed") or "")
+        )
+        p1_action = body.action if body.action in ("attack", "defend", "skill") else "attack"
+        match_ext = _load_json(match.ext_json, {})
+        used_skills = list(match_ext.get("usedSkills") or [])
+        p1_skills = snapshot.get("hero_skills") or {}
+        p1_relics_map = {k: bool((v or {}).get("unlocked")) for k, v in (snapshot.get("hero_relics") or {}).items()}
+        skill_subj = str(body.skill_subject or question["subject"])
+        skill_awakened = False
+        if p1_action == "skill":
+            sk_info = p1_skills.get(skill_subj) or {}
+            if not sk_info.get("unlocked"):
+                raise HTTPException(400, f"{skill_subj}人物技能尚未解锁（需完成本年级{skill_subj}知识地图 100%）")
+            if skill_subj in used_skills:
+                raise HTTPException(400, f"本局已释放过{skill_subj}人物技能")
+            skill_awakened = bool(sk_info.get("awakened"))
+        q_subj = question["subject"]
+        p1_sprint = float(snapshot.get("sprint_by_subject", {}).get(q_subj, 0))
+        p1_map_comp = float(snapshot.get("completion_by_subject", {}).get(q_subj, 0))
+        crit_rng = random.Random(f"crit:{snapshot.get('seed')}:{match.id}:{body.round_index}")
+        p1_crit = bool(correct and p1_sprint > 0 and crit_rng.random() < (p1_sprint * 0.30))
         event = rules.resolve_round({
-            "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed, "target": target,
-                    "sprint_completion": snapshot.get("sprint_by_subject", {}).get(question["subject"], 0)},
-             "p2": {"correct": bool(ghost.get("correct")), "elapsed": ghost.get("elapsed", 10), "target": ghost.get("target"),
-                    "sprint_completion": opponent.get("sprint_by_subject", {}).get(question["subject"], 0)}}, boards)
+            "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed,
+                   "target": target, "action": p1_action, "skill_subject": skill_subj, "awakened": skill_awakened,
+                   "sprint_completion": p1_sprint, "map_completion": p1_map_comp,
+                   "relics": p1_relics_map, "crit": p1_crit},
+            "p2": {"correct": bool(ghost.get("correct")), "elapsed": ghost.get("elapsed", 10),
+                   "target": ghost_target, "action": ghost_action,
+                   "sprint_completion": opponent.get("sprint_by_subject", {}).get(q_subj, 0),
+                   "map_completion": opponent.get("completion_by_subject", {}).get(q_subj, 0)},
+        }, boards, max_boards=max_boards)
+        if event.get("attacker") == "p1" and event.get("action") == "skill" and skill_subj not in used_skills:
+            used_skills.append(skill_subj)
+            match_ext["usedSkills"] = used_skills
+            db.execute(update(matches).where(matches.c.id == match.id).values(ext_json=json.dumps(match_ext, ensure_ascii=False)))
+        crowns = {"p1": rules.count_crowns(event["boards"]["p2"]), "p2": rules.count_crowns(event["boards"]["p1"])}
         outcome = {"roundIndex": int(body.round_index), "correct": correct, "timedOut": timed_out,
             "selectedIndex": selected_index, "correctIndex": int(question["correctIndex"]),
             "answer": question.get("answer", ""), "explanation": question.get("explanation", ""),
-            "effects": [],
+            "effects": event.get("effects") or [], "crowns": crowns, "usedSkills": used_skills,
             "event": {key: val for key, val in event.items() if key != "boards"}, "boards": event["boards"]}
         next_index = int(body.round_index) + 1
         db.execute(update(rounds).where(rounds.c.id == r.id).values(answered_at=now,
@@ -677,7 +902,7 @@ def install_battle_views(implementation: Any) -> Any:
             judgment = rules.judge_winner(event["boards"], config.match_duration)
         result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
         fresh = _row(db, matches, match_id, user)
-        outcome["match"] = _finish(implementation, db, matches, fresh, user, result, judgment["reason"], now)
+        outcome["match"] = _finish(implementation, db, matches, profiles, fresh, user, result, judgment["reason"], now)
         db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
         db.commit()
         return outcome
@@ -701,7 +926,7 @@ def install_battle_views(implementation: Any) -> Any:
                 raise HTTPException(409, "对战尚未结束；若要退出，请选择认输")
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             reason = judgment["reason"]
-        payload = _finish(implementation, db, matches, match, user, result, reason, now)
+        payload = _finish(implementation, db, matches, profiles, match, user, result, reason, now)
         payload["wrongItems"] = _get_match_wrong_items(db, rounds, match_id)
         db.commit()
         return payload
