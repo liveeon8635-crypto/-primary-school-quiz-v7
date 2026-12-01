@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""changying/services/arena_self_study_ai.py
+
+超本级自学机制 - AI 辅导服务
+提供 ask_self_study_tutor(...)
+prompt_kind: life_example | why_step | common_pitfall | free
+直接复用 guardian_consent.require_student_ai_authorized 与 homework_limits.student_daily_limit；
+未授权/无Key/超额 -> 返回 {"available": False, "reason": .., "fallbackHint": ..}，不抛 500。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import urllib.error
+import urllib.request
+from datetime import datetime
+from typing import Any
+
+from changying.services import guardian_consent
+from changying.services import homework_limits
+
+logger = logging.getLogger(__name__)
+
+VALID_PROMPT_KINDS = ("life_example", "why_step", "common_pitfall", "free")
+
+# 确定性高质量备用提示 (fallback hints)
+FALLBACK_HINTS: dict[str, dict[str, str]] = {
+    "life_example": {
+        "title": "生活中的类比",
+        "text": "比如在分披萨或买东西找零钱时，我们常常需要把整体切成均等部分或逐位对齐，这与本知识点的核心数学/语言逻辑是一脉相承的。尝试从实际身边的事物出发去感受它！",
+    },
+    "why_step": {
+        "title": "为什么要这一步？",
+        "text": "解题过程中的每一个关键步骤，都是为了化繁为简、消除未知。先建立对应联系，再规范转化，每一步都要有明确的依据，绝不要盲目跳步。",
+    },
+    "common_pitfall": {
+        "title": "易错点与避坑指南",
+        "text": "最常见的错误是审题时遗漏细节约束（例如隐藏的单位、运算顺序或标点符号），务必牢记：先慢一步读清已知条件，再动笔计算与核对。",
+    },
+    "free": {
+        "title": "自学锦囊",
+        "text": "遇到不懂的概念，先回到概念的基本定义，看懂例题中的前两步推导。熟能生巧，一步一个脚印，你一定能掌握它！",
+    },
+}
+
+
+def _resolve_ai_config(implementation: Any | None, db: Any | None, school_id: int | None) -> tuple[str, str, str] | None:
+    """按 implementation.ai_config_for -> 环境变量解析 (base_url, api_key, model)."""
+    if implementation is not None and db is not None and school_id is not None:
+        cfg_fn = getattr(implementation, "ai_config_for", None)
+        if callable(cfg_fn):
+            try:
+                cfg = cfg_fn(db, int(school_id), False)
+                if isinstance(cfg, dict) and cfg.get("api_key"):
+                    base = str(cfg.get("base_url") or "https://api.deepseek.com/v1").rstrip("/")
+                    return (
+                        base,
+                        str(cfg["api_key"]).strip(),
+                        str(cfg.get("model") or "deepseek-chat").strip(),
+                    )
+            except Exception:
+                pass
+
+    api_key = (
+        os.environ.get("SELF_STUDY_AI_API_KEY")
+        or os.environ.get("DEEPSEEK_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or ""
+    ).strip()
+    if not api_key:
+        return None
+
+    base_url = (
+        os.environ.get("SELF_STUDY_AI_BASE_URL")
+        or os.environ.get("DEEPSEEK_BASE_URL")
+        or os.environ.get("OPENAI_BASE_URL")
+        or "https://api.deepseek.com/v1"
+    ).rstrip("/")
+    model = (
+        os.environ.get("SELF_STUDY_AI_MODEL")
+        or os.environ.get("DEEPSEEK_MODEL")
+        or "deepseek-chat"
+    ).strip()
+    return base_url, api_key, model
+
+
+def _build_prompts(
+    subject: str,
+    target_name: str,
+    grade: int,
+    prompt_kind: str,
+    user_query: str,
+) -> tuple[str, str]:
+    """生成系统提示与用户提示."""
+    sys_prompt = (
+        f"你是一名温暖、专业的小学{grade}年级{subject}辅导AI导师。请用亲切耐心的语气，"
+        f"围绕知识点【{target_name}】启发学生自主思考。解答要通俗生动、层层递进，严禁直接照抄答案，"
+        f"多用启发式提问引导，字数在150-250字之间。"
+    )
+
+    kind_desc = {
+        "life_example": f"请为小学{grade}年级学生举一个生动贴近日常生活的例子，帮助理解【{target_name}】的核心含义。",
+        "why_step": f"请详细解释为什么在学习【{target_name}】时要按规范步骤来解题，这一步背后的道理是什么？",
+        "common_pitfall": f"请给小学{grade}年级学生列举在【{target_name}】中最容易踩的1-2个坑，并说明如何轻松避开。",
+        "free": user_query or f"请向我通俗介绍一下【{target_name}】的学习重点与方法。",
+    }.get(prompt_kind, user_query or f"请介绍【{target_name}】。")
+
+    user_prompt = f"学科：{subject}，年级：{grade}年级，知识点：{target_name}。\n问题：{kind_desc}"
+    if prompt_kind == "free" and user_query:
+        user_prompt += f"\n学生补充提问：{user_query}"
+
+    return sys_prompt, user_prompt
+
+
+def _request_ai(base_url: str, api_key: str, model: str, sys_prompt: str, user_prompt: str, timeout: float = 12.0) -> str:
+    """发送 HTTP 请求给模型接口."""
+    url = f"{base_url}/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.5,
+        "max_tokens": 500,
+    }
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+        choices = body.get("choices") or []
+        if choices:
+            return str(choices[0].get("message", {}).get("content", "")).strip()
+    return ""
+
+
+def ask_self_study_tutor(
+    *,
+    db: Any,
+    implementation: Any,
+    user: Any,
+    subject: str,
+    target_kind: str,
+    target_key: str,
+    target_name: str,
+    grade: int,
+    prompt_kind: str = "life_example",
+    query: str = "",
+) -> dict[str, Any]:
+    """超本级自学 AI 导师问答.
+
+    返回结构：
+    成功：{"available": True, "answer": ..., "promptKind": ...}
+    降级：{"available": False, "reason": ..., "fallbackHint": ..., "promptKind": ...}
+    保证不抛 500。
+    """
+    kind = prompt_kind if prompt_kind in VALID_PROMPT_KINDS else "free"
+    fb = FALLBACK_HINTS.get(kind, FALLBACK_HINTS["free"])
+    fallback_hint = f"{fb['title']}：{fb['text']}"
+
+    # 1. 检查家长 AI 授权
+    try:
+        school_id = int(getattr(user, "school_id", 0) or 0)
+        user_id = int(getattr(user, "id", 0) or 0)
+        guardian_consent.require_student_ai_authorized(
+            db,
+            implementation,
+            school_id=school_id,
+            feature="homework_help",
+            student_ids=[user_id] if user_id else None,
+            actor_user_id=user_id,
+        )
+    except Exception as exc:
+        logger.info("Self study AI not authorized: %s", exc)
+        return {
+            "available": False,
+            "reason": "家长未开启 AI 学习辅导授权或当前未被许可",
+            "fallbackHint": fallback_hint,
+            "promptKind": kind,
+        }
+
+    # 2. 检查学生今日使用限额
+    try:
+        daily_limit = homework_limits.student_daily_limit()
+        # 统计学生今日已调用的 AI 次数（自学记录或全局统计）
+        # 这里进行软保护，若实现层或 DB 有超出判断则降级
+        # 也可调用 homework_limits.check_student_call(implementation, db, user)
+        # 为避免抛 HTTPException 导致不必要截断，直接捕获
+        homework_limits.check_student_call(implementation, db, user)
+    except Exception as exc:
+        logger.info("Self study AI daily limit reached or throttled: %s", exc)
+        return {
+            "available": False,
+            "reason": "今日 AI 辅导次数已达上限或操作过于频繁，请稍后再试",
+            "fallbackHint": fallback_hint,
+            "promptKind": kind,
+        }
+
+    # 3. 解析模型配置 (base_url, api_key, model)
+    try:
+        cfg = _resolve_ai_config(implementation, db, school_id)
+        if not cfg:
+            return {
+                "available": False,
+                "reason": "系统暂未配置 AI 接口密钥",
+                "fallbackHint": fallback_hint,
+                "promptKind": kind,
+            }
+        base_url, api_key, model = cfg
+    except Exception as exc:
+        logger.warning("Failed to resolve AI config: %s", exc)
+        return {
+            "available": False,
+            "reason": "AI 配置读取异常",
+            "fallbackHint": fallback_hint,
+            "promptKind": kind,
+        }
+
+    # 4. 发起 AI 调用
+    try:
+        sys_prompt, user_prompt = _build_prompts(subject, target_name, grade, kind, query)
+        answer = _request_ai(base_url, api_key, model, sys_prompt, user_prompt)
+        if answer:
+            return {
+                "available": True,
+                "answer": answer,
+                "promptKind": kind,
+            }
+        else:
+            return {
+                "available": False,
+                "reason": "模型服务未返回有效解答",
+                "fallbackHint": fallback_hint,
+                "promptKind": kind,
+            }
+    except Exception as exc:
+        logger.warning("AI request failed with error: %s", exc)
+        return {
+            "available": False,
+            "reason": "网络请求超时或模型响应异常",
+            "fallbackHint": fallback_hint,
+            "promptKind": kind,
+        }
