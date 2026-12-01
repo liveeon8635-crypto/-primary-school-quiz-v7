@@ -45,13 +45,13 @@ _TOOL_HTML = r'''<!doctype html>
   const token=()=>{const remember=localStorage.getItem('v717Remember')==='1';return (remember?localStorage.getItem(TOKEN_KEY):sessionStorage.getItem(TOKEN_KEY))||sessionStorage.getItem(TOKEN_KEY)||localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||''};
   const menus={
     teacher:[['classes','班级学生'],['classPoints','课堂积分'],['ai','AI 助手'],['teaching','五年级定制教学'],['resources','教材教案'],['catalog','教材题库'],['papers','组卷作业'],['analytics','学情分析'],['audit','操作记录'],['leaderboard','排行榜'],['account','我的']],
-    student:[['syncLearning','同步课堂'],['rewards','积分奖励'],['assignments','我的作业'],['wrongbook','我的错题'],['practice','自主练习'],['progress','我的学情'],['leaderboard','班级排行'],['account','我的']],
+    student:[['syncLearning','同步课堂'],['knowledgeBattle','知识对战'],['rewards','积分奖励'],['assignments','我的作业'],['wrongbook','我的错题'],['practice','自主练习'],['progress','我的学情'],['leaderboard','班级排行'],['account','我的']],
     parent:[['childLearning','孩子课程'],['childRewards','课堂表现'],['childProgress','孩子学情'],['childAssignments','孩子作业'],['account','我的']],
     admin:[['admin','平台总览'],['subscription','套餐授权'],['users','账号管理'],['pointsAdmin','积分奖励'],['ai','AI 设置'],['teaching','五年级定制教学'],['resources','教材教案'],['imports','批量导入'],['catalog','教材题库'],['adminAudit','全校审计'],['system','系统设置']]
   };
   const quickMenus={
     teacher:[['workspace','▦','当前教学','/v1/workspace'],['students','◉','学生','/v1/student'],['history','◷','往期教学','/v1/history'],['transition','↗','升学衔接','/v1/transition'],['tools','⌘','全部功能','/v1/tool']],
-    student:[['syncLearning','▦','同步课堂','syncLearning'],['assignments','✓','我的作业','assignments'],['practice','✎','自主练习','practice'],['progress','◉','我的学情','progress'],['rewards','★','积分奖励','rewards']],
+    student:[['syncLearning','▦','同步课堂','syncLearning'],['knowledgeBattle','⚔','知识对战','/v1/knowledge-battle'],['assignments','✓','我的作业','assignments'],['practice','✎','自主练习','practice'],['progress','◉','我的学情','progress'],['rewards','★','积分奖励','rewards']],
     parent:[['childLearning','▦','孩子课程','childLearning'],['childAssignments','✓','孩子作业','childAssignments'],['childProgress','◉','孩子学情','childProgress'],['childRewards','★','课堂表现','childRewards'],['account','⌘','我的','account']],
     admin:[['admin','▦','平台总览','admin'],['users','◉','账号管理','users'],['pointsAdmin','★','积分奖励','pointsAdmin'],['adminAudit','◷','全校审计','adminAudit'],['system','⌘','系统设置','system']]
   };
@@ -63,7 +63,7 @@ _TOOL_HTML = r'''<!doctype html>
     const quick=quickMenus[role]||quickMenus.teacher;
     roleBottom.innerHTML=quick.map(x=>{
       const href=x[3].startsWith('/')?x[3]:'/v1/tool?page='+encodeURIComponent(x[3]);
-      const active=(x[3]===activePage)||(x[0]==='tools'&&location.pathname==='/v1/tool'&&!activePage);
+      const active=(x[3]===activePage)||(x[0]===activePage)||(x[0]==='tools'&&location.pathname==='/v1/tool'&&!activePage);
       return '<a '+(active?'class="active" ':'')+'href="'+href+'"><span>'+x[1]+'</span>'+x[2]+'</a>';
     }).join('');
   }
@@ -79,7 +79,7 @@ _TOOL_HTML = r'''<!doctype html>
     `;doc.head.appendChild(style);
   }
   function open(page,replace=true){
-    const item=find(page);page=item[0];title.textContent=item[1];picker.value=page;renderRoleBottom(page);loading.classList.remove('hidden');notice.classList.remove('show');frame.src=classicUrl(page);
+    const item=find(page);page=item[0];title.textContent=item[1];picker.value=page;renderRoleBottom(page);loading.classList.remove('hidden');notice.classList.remove('show');frame.src=page==='knowledgeBattle'?'/v1/knowledge-battle':classicUrl(page);
     const u=new URL(location.href);u.searchParams.set('page',page);if(replace)history.replaceState(null,'',u.pathname+u.search);
   }
   frame.addEventListener('load',()=>{

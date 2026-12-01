@@ -84,6 +84,8 @@ KEEP_TABLES = (
     "weekend_lesson_workflows",  # KEEP: lesson type is persistent course configuration
     "knowledge_maps",
     "kp_card_images",
+    # KEEP: knowledge-battle matches and their per-round answers are part of the student's long-term learning record
+    "battle_matches", "battle_rounds",
     "questions", "papers", "import_jobs",
     "teaching_programs", "teaching_lessons", "teaching_questions", "teaching_resources",
     "audit_logs", "product_feedback_attachments", "product_feedback_followup_attachments", "product_feedback_rewards",

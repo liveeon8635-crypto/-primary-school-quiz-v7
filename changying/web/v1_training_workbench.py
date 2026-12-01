@@ -6,6 +6,7 @@ API so users operate a complete workflow instead of reading static screenshots.\
 
 from __future__ import annotations
 
+from changying.web.classroom_window_handoff import with_open_window_script
 from changying.web.v1_ribbon_banner import BRAND_FONT_B64, RIBBON_SVG
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import HTMLResponse
@@ -193,10 +194,12 @@ TOURS.teacher_weekend_plan.push('已有教案可在“互动课件”预检导�
 TOURS.teacher_weekend_plan.push('如果网站一次只能选一个文件，就在课次行点“导入教案/整包”，上传 JSON 单文件整包；系统会同时建立教案、随堂题和互动课件草稿，随后分别审核。');
 TOURS.teacher_weekend_plan.push('作文课次行选择整包，核对预览后点“导入为备课草稿”。导入成功直接进入素材审核，以后从同一行点“继续作文备课”。检查后可批量确认已分类素材、批量忽略未分类内容；操作会记入修订历史，忽略项仍可恢复。最后仍须单独审核通过，六环节缺项或范文配图未绑定段落时不能开课。');
 TOURS.teacher_weekend_plan.push('第4环节可按已通过的随堂练习逐题配课件；课堂公布该题答案后才显示讲解，须逐题审核。');
+TOURS.student_knowledge_battle=['从学生菜单“更多”打开“知识对战”，先选一科当王塔。各科星图点亮率提高对应塔的血量，专项通关率提高该科题目的攻击伤害。','双方作答同一道公共题，题目采用双方较低年级。每题 20 秒，先答对的一方有 5 秒选塔，整局 3 分钟。每日最多 5 场。','结束后系统按比赛结果发学习积分并把答错的题收进错题本。这里不会修改知识地图掌握度、老师任务或应试专项成绩。对手用匿名昵称，你看不到对方姓名或原始成绩。'];
 function tourPage(step,roleLabel,doneId='auxDone'){
   const rel=relation(step),lines=TOURS[step.id]||[];
   const isArenaMap=(step.page==='/v1/math-star-map');
   const isArenaSprint=(step.page==='/v1/math-sprints');
+  const isKnowledgeBattle=(step.page==='/v1/knowledge-battle');
   let open='';
   if(isArenaMap){
     open='<a class="btn" href="/v1/math-star-map" target="_blank" rel="noopener">打开数学地图</a>'+
@@ -206,6 +209,8 @@ function tourPage(step,roleLabel,doneId='auxDone'){
     open='<a class="btn" href="/v1/math-sprints" target="_blank" rel="noopener">打开数学专项</a>'+
       '<a class="btn" href="/v1/english-sprints" target="_blank" rel="noopener">打开英语专项</a>'+
       '<a class="btn" href="/v1/chinese-sprints" target="_blank" rel="noopener">打开语文专项</a>';
+  }else if(isKnowledgeBattle){
+    open='<a class="btn" href="/v1/knowledge-battle" target="_blank" rel="noopener" data-cy-open-window>打开知识对战（真实对局会记录积分和错题）</a>';
   }else if(roleLabel==='教师'){
     open='<a class="btn" href="'+esc(step.page)+'" target="_blank" rel="noopener">打开真实页面（新窗口，会影响真实数据）</a>';
   }
@@ -493,7 +498,7 @@ def install_v1_training_workbench_route(app: FastAPI) -> None:
     @router.get(TRAINING_WORKBENCH_PATH, include_in_schema=False)
     def training_workbench():
         return HTMLResponse(
-            training_workbench_html(),
+            with_open_window_script(training_workbench_html()),
             headers={
                 "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                 "X-Changying-V1-Training": TRAINING_WORKBENCH_MARKER,

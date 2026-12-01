@@ -1,0 +1,260 @@
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("battle_api_helpers", ROOT / "tests" / "test_homework_solve.py")
+helpers = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = helpers
+spec.loader.exec_module(helpers)
+
+
+FLOW = r'''
+from datetime import datetime, timedelta
+
+from fastapi.testclient import TestClient
+from sqlalchemy import insert, select, update
+
+from changying.services import exam_sprints, math_builtin_map
+from changying.web.math_arena_views import register_math_arena_tables
+
+import app_v924 as legacy
+from app import app
+from changying.web.arena_wrongbook import record_arena_outcomes, register_arena_wrongbook_table
+from changying.web.battle_views import register_battle_tables
+
+with TestClient(app) as client:
+    page = client.get("/v1/knowledge-battle")
+    assert page.status_code == 200 and "svg" in page.text and "obtainToken" in page.text
+    training = client.get("/v1/training")
+    assert training.status_code == 200 and "changying_open_window_handoff_v1" in training.text
+    assert client.get("/student/battle/status").status_code == 401
+
+    th, sh, sid, school_id = setup(client)
+    assert client.get("/student/battle/status", headers=th).status_code == 403
+    with legacy.SessionLocal() as db:
+        db.get(legacy.User, sid).grade = 5
+        db.commit()
+
+    status = client.get("/student/battle/status", headers=sh)
+    assert status.status_code == 200, status.text
+    status_data = status.json()
+    assert status_data["supported"] is True and status_data["dailyLimit"] == 5
+    assert all(x["count"] > 0 for x in status_data["questionCounts"] if x["grade"] == 5)
+
+    for grade in (1, 3, 4, 6, 5):
+        with legacy.SessionLocal() as db:
+            db.get(legacy.User, sid).grade = grade
+            db.commit()
+        grade_status = client.get("/student/battle/status", headers=sh).json()
+        # 1–2 年级题库没有英语，但语文、数学能开局，所以低段同样 supported；英语是否可打由题库决定。
+        assert grade_status["supported"] is True, grade_status
+    nav = client.get("/v1/tool?page=knowledgeBattle", follow_redirects=False)
+    assert nav.status_code == 307 and nav.headers["location"] == "/v1/knowledge-battle"
+
+    assert client.get('/student/math-star-map', headers=sh).status_code == 200
+    assert client.get('/student/math-sprints', headers=sh).status_code == 200
+    tables = register_math_arena_tables(legacy)
+    nodes = math_builtin_map.get_builtin_math_map(5)['nodes']
+    active_sprints = exam_sprints.list_sprints('数学', grade=5)
+    with legacy.SessionLocal() as db:
+        db.execute(insert(tables['mastery']), [dict(school_id=school_id, student_id=sid,
+            node_key=node['key'], attempts=20, correct=20, hard_correct=10, best_quiz_rate_pct=100,
+            updated_at=datetime.utcnow()) for node in nodes])
+        db.execute(insert(tables['sprints']), [dict(school_id=school_id, student_id=sid,
+            slug=sprint['slug'], status='submitted', items_json='[]', time_limit_sec=60, tier_code='L4',
+            started_at=datetime.utcnow()) for sprint in active_sprints])
+        db.commit()
+    first = client.post("/student/battle/start", headers=sh,
+                        json={"idempotency_key":"battle-test-start-0001", "king_subject":"英语"})
+    assert first.status_code == 200, first.text
+    first_data = first.json()
+    assert first_data["boards"]["p1"] and first_data["boards"]["p2"]
+    assert first_data["towerSubjects"]["p1"] == {"king": "英语", "guards": ["语文", "数学"]}
+    # 15 题 × 20 秒级单题代价会撞上 180 秒硬墙，实际题量必须装得进整局。
+    assert first_data["roundCount"] * (first_data["questionSeconds"] + first_data["pickSeconds"]) <= first_data["matchSeconds"]
+    assert first_data["roundCount"] == min(12, 180 // (first_data["questionSeconds"] + first_data["pickSeconds"]))
+    assert "correctIndex" not in first_data["question"]
+    assert client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
+        json={"round_index":0, "boards":{}, "idempotency_key":"tampered-key"}).status_code == 422
+    assert first_data["maxBoards"]["p1"]["king_hp"] >= first_data["boards"]["p1"]["king_hp"]
+    assert first_data["maxBoards"]["p2"]["king_hp"] >= first_data["boards"]["p2"]["king_hp"]
+    replay = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0001"})
+    assert replay.status_code == 200 and replay.json()["matchID"] == first_data["matchID"]
+
+    matches, rounds = register_battle_tables(legacy)
+    wrongbook = register_arena_wrongbook_table(legacy)
+    with legacy.SessionLocal() as db:
+        qrow = db.execute(select(rounds).where(rounds.c.match_id == first_data["matchID"], rounds.c.round_index == 0)).first()
+        prepared = [json.loads(row.question_json) for row in db.execute(select(rounds)
+                    .where(rounds.c.match_id == first_data['matchID']))]
+        assert len({q['text'] for q in prepared}) == len(prepared)
+        assert {q['subject'] for q in prepared} == {'语文', '数学', '英语'}
+        assert first_data['boards']['p1']['guards_hp'] == [1000, 2000]
+        question = next(q for q in prepared if q['subject'] == '数学')
+        db.execute(update(rounds).where(rounds.c.id == qrow.id).values(
+            question_json=json.dumps(question), ghost_answer_json=json.dumps({'correct':False, 'elapsed':4})))
+        record_arena_outcomes(legacy, db, school_id=school_id, student_id=sid,
+            subject=question["subject"], source_kind="map", details=[{
+                "id": question["id"], "correct": False, "nodeKey":"old", "nodeName":"旧错题",
+                "questionType":"single_choice", "typeLabel":"选择题", "text":"旧错题", "answer":"A", "explanation":""}])
+        db.commit()
+
+    answer_key = "battle-test-answer-0001"
+    answer_request = {"round_index":0, "selected_index":question["correctIndex"], "target":"king", "idempotency_key":answer_key}
+    pending = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh, json=answer_request)
+    assert pending.status_code == 200 and pending.json()["needsTarget"] is True, pending.text
+    pending_replay = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
+        json={**answer_request, "target":None})
+    assert pending_replay.status_code == 200 and pending_replay.json()["needsTarget"] is True
+    assert pending_replay.json()["idempotentReplay"] is True
+    resolved = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
+        json={**answer_request, "target":"king"})
+    assert resolved.status_code == 200 and resolved.json()["event"]["damage"] == 100, resolved.text
+    assert resolved.json()["boards"]["p2"]["king_hp"] == 1900
+    wrong_key = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
+        json={**answer_request, "idempotency_key":"different-key"})
+    assert wrong_key.status_code == 409
+    resolved_replay = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
+        json={**answer_request, "target":"king"})
+    assert resolved_replay.status_code == 200 and resolved_replay.json().get("idempotentReplay") is True
+    assert resolved_replay.json().get("event") == resolved.json().get("event")
+    assert resolved_replay.json().get("match") == resolved.json().get("match")
+    with legacy.SessionLocal() as db:
+        item = db.execute(select(wrongbook).where(wrongbook.c.school_id == school_id,
+            wrongbook.c.student_id == sid, wrongbook.c.question_id == question["id"])).first()
+        assert item is not None and item.status == "active"
+
+    with legacy.SessionLocal() as db:
+        match = db.execute(select(matches).where(matches.c.id == first_data['matchID'])).first()
+        peer = legacy.User(school_id=school_id, username='battle-peer', password_hash='test-only',
+                           name='Hidden Peer', role='student', grade=3)
+        db.add(peer)
+        db.flush()
+        peer_snapshot = json.loads(match.player_snapshot_json)
+        peer_snapshot.update(student_id=peer.id, grade=3, nickname='测试幽灵', king_subject='语文')
+        record = db.execute(insert(matches).values(school_id=school_id, student_id=peer.id,
+            local_day=match.local_day, daily_slot=1, idempotency_key='test-peer-match', grade=3,
+            status='finished', started_at=match.started_at, player_board_json=match.player_board_json,
+            opponent_board_json=match.opponent_board_json, opponent_json='{}',
+            player_snapshot_json=json.dumps(peer_snapshot), ghost_script_json='[]'))
+        for index, subject in enumerate(('语文', '数学', '英语')):
+            db.execute(insert(rounds).values(match_id=record.inserted_primary_key[0], round_index=index,
+                question_json=json.dumps({'subject':subject}), ghost_answer_json='{}', issued_at=match.started_at,
+                answered_at=match.started_at, selected_index=0, correct=int(subject == '英语'), elapsed_seconds=2))
+        db.commit()
+    second = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0002"})
+    assert second.status_code == 200, second.text
+    second_data = second.json()
+    assert second_data['question']['grade'] == 3
+    assert second_data['towerSubjects']['p2']['king'] == '语文'
+    assert second_data['opponent']['nickname'] == '测试幽灵' and 'student_id' not in second_data['opponent']
+    with legacy.SessionLocal() as db:
+        stored_rounds = db.execute(select(rounds).where(rounds.c.match_id == second_data['matchID'])).all()
+        for row in stored_rounds:
+            q = json.loads(row.question_json)
+            assert q['grade'] == 3
+            assert json.loads(row.ghost_answer_json)['correct'] == (q['subject'] == '英语')
+    with legacy.SessionLocal() as db:
+        qrow = db.execute(select(rounds).where(rounds.c.match_id == second.json()["matchID"], rounds.c.round_index == 0)).first()
+        wrong_question = json.loads(qrow.question_json)
+    wrong_index = (wrong_question["correctIndex"] + 1) % len(wrong_question["options"])
+    wrong_answer = client.post(f"/student/battle/{second.json()['matchID']}/answer", headers=sh,
+        json={"round_index":0, "selected_index":wrong_index, "target":None, "idempotency_key":"battle-test-answer-0002"})
+    assert wrong_answer.status_code == 200 and wrong_answer.json()["correct"] is False, wrong_answer.text
+    with legacy.SessionLocal() as db:
+        wrong_item = db.execute(select(wrongbook).where(wrongbook.c.school_id == school_id,
+            wrongbook.c.student_id == sid, wrongbook.c.question_id == wrong_question["id"])).first()
+        assert wrong_item is not None and wrong_item.status == "active"
+        assert wrong_item.subject == wrong_question["subject"]
+
+    with legacy.SessionLocal() as db:
+        qrow = db.execute(select(rounds).where(rounds.c.match_id == second.json()['matchID'],
+            rounds.c.round_index == 1)).first()
+        late_question = json.loads(qrow.question_json)
+        db.execute(update(rounds).where(rounds.c.id == qrow.id).values(issued_at=datetime.utcnow()-timedelta(seconds=21)))
+        db.commit()
+    late_round = client.post(f"/student/battle/{second.json()['matchID']}/answer", headers=sh,
+        json={'round_index':1, 'selected_index':late_question['correctIndex'], 'idempotency_key':'late-round-key'})
+    assert late_round.status_code == 200 and late_round.json()['timedOut'] and not late_round.json()['correct']
+
+    finish_body = {"forfeit":True}
+    finish = client.post(f"/student/battle/{first_data['matchID']}/finish", headers=sh, json=finish_body)
+    finish_again = client.post(f"/student/battle/{first_data['matchID']}/finish", headers=sh, json=finish_body)
+    assert finish.status_code == 200 and finish_again.status_code == 200
+    assert finish.json()["result"] == "loss" and finish_again.json()["pointsAwarded"] == finish.json()["pointsAwarded"]
+    with legacy.SessionLocal() as db:
+        ledger = db.execute(select(legacy.PointLedger).where(
+            legacy.PointLedger.idempotency_key == f"battle:{first_data['matchID']}:{sid}")).scalars().all()
+        assert len(ledger) == 1
+
+    for n in range(3, 6):
+        started = client.post("/student/battle/start", headers=sh,
+            json={"idempotency_key":f"battle-test-start-{n:04d}"})
+        assert started.status_code == 200, started.text
+        if n == 3:
+            timed_match_id = started.json()["matchID"]
+            with legacy.SessionLocal() as db:
+                db.execute(update(matches).where(matches.c.id == timed_match_id).values(
+                    started_at=datetime.utcnow() - timedelta(seconds=181)))
+                db.commit()
+            late = client.post(f"/student/battle/{timed_match_id}/answer", headers=sh,
+                json={"round_index":0, "selected_index":0, "idempotency_key":"battle-timeout-answer-0003"})
+            assert late.status_code == 200 and late.json()["timedOut"] is True, late.text
+            assert late.json()["match"]["status"] == "finished"
+            assert str(late.json()["match"]["reason"]).startswith("time_out_")
+    limited = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0006"})
+    assert limited.status_code == 429, limited.text
+
+    # --- 角色门禁与脱敏断言（student / teacher / parent） ---
+    ph = {"Authorization": "Bearer " + login_and_change(client, "parent1", "123456", "Parent1234")}
+
+    # 1. 角色门禁越权拦截
+    # /student/battle/status: 仅 student 允许，teacher/parent 403
+    assert client.get("/student/battle/status", headers=th).status_code == 403
+    assert client.get("/student/battle/status", headers=ph).status_code == 403
+
+    # /teacher/battle/overview: 仅 teacher/admin 允许，student/parent 403
+    assert client.get("/teacher/battle/overview", headers=sh).status_code == 403
+    assert client.get("/teacher/battle/overview", headers=ph).status_code == 403
+    teacher_resp = client.get("/teacher/battle/overview", headers=th)
+    assert teacher_resp.status_code == 200, teacher_resp.text
+
+    # /parent/battle/children: 仅 parent 允许，student/teacher 403
+    assert client.get("/parent/battle/children", headers=sh).status_code == 403
+    assert client.get("/parent/battle/children", headers=th).status_code == 403
+    parent_resp = client.get("/parent/battle/children", headers=ph)
+    assert parent_resp.status_code == 200, parent_resp.text
+
+    # 2. 脱敏断言（绝不含真实姓名/成绩明细，仅 studentId/nickname/战力/统计）
+    t_data = teacher_resp.json()
+    assert "items" in t_data
+    for item in t_data["items"]:
+        assert "studentId" in item
+        assert "name" not in item
+        assert "real_name" not in item
+        assert "realName" not in item
+        assert "score_detail" not in item
+
+    p_data = parent_resp.json()
+    assert "items" in p_data
+    for ch_item in p_data["items"]:
+        assert "studentId" in ch_item
+        assert "name" not in ch_item
+        assert "real_name" not in ch_item
+        assert "realName" not in ch_item
+        assert "score_detail" not in ch_item
+
+    s_data = client.get("/student/battle/status", headers=sh).json()
+    assert "summary" in s_data
+    assert "real_name" not in s_data
+    assert "name" not in s_data["summary"]
+
+print("OK")
+'''
+
+
+def test_battle_real_routes_and_student_flow(tmp_path):
+    helpers.run_isolated(tmp_path, helpers.COMMON + FLOW)
