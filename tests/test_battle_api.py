@@ -203,6 +203,51 @@ with TestClient(app) as client:
             assert str(late.json()["match"]["reason"]).startswith("time_out_")
     limited = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0006"})
     assert limited.status_code == 429, limited.text
+
+    # --- 角色门禁与脱敏断言（student / teacher / parent） ---
+    ph = {"Authorization": "Bearer " + login_and_change(client, "parent1", "123456", "Parent1234")}
+
+    # 1. 角色门禁越权拦截
+    # /student/battle/status: 仅 student 允许，teacher/parent 403
+    assert client.get("/student/battle/status", headers=th).status_code == 403
+    assert client.get("/student/battle/status", headers=ph).status_code == 403
+
+    # /teacher/battle/overview: 仅 teacher/admin 允许，student/parent 403
+    assert client.get("/teacher/battle/overview", headers=sh).status_code == 403
+    assert client.get("/teacher/battle/overview", headers=ph).status_code == 403
+    teacher_resp = client.get("/teacher/battle/overview", headers=th)
+    assert teacher_resp.status_code == 200, teacher_resp.text
+
+    # /parent/battle/children: 仅 parent 允许，student/teacher 403
+    assert client.get("/parent/battle/children", headers=sh).status_code == 403
+    assert client.get("/parent/battle/children", headers=th).status_code == 403
+    parent_resp = client.get("/parent/battle/children", headers=ph)
+    assert parent_resp.status_code == 200, parent_resp.text
+
+    # 2. 脱敏断言（绝不含真实姓名/成绩明细，仅 studentId/nickname/战力/统计）
+    t_data = teacher_resp.json()
+    assert "items" in t_data
+    for item in t_data["items"]:
+        assert "studentId" in item
+        assert "name" not in item
+        assert "real_name" not in item
+        assert "realName" not in item
+        assert "score_detail" not in item
+
+    p_data = parent_resp.json()
+    assert "items" in p_data
+    for ch_item in p_data["items"]:
+        assert "studentId" in ch_item
+        assert "name" not in ch_item
+        assert "real_name" not in ch_item
+        assert "realName" not in ch_item
+        assert "score_detail" not in ch_item
+
+    s_data = client.get("/student/battle/status", headers=sh).json()
+    assert "summary" in s_data
+    assert "real_name" not in s_data
+    assert "name" not in s_data["summary"]
+
 print("OK")
 '''
 
