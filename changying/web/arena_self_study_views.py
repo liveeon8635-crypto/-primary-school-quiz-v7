@@ -174,7 +174,7 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
     ):
         need(u, "student")
         _ensure(db)
-        stu_grade = agp.resolve_student_grade(db, u)
+        stu_grade = agp.detect_user_grade(implementation, db, u)
         if grade is None:
             if target_kind == "sprint":
                 target_grade = agp.infer_grade_from_sprint_slug(target_key, stu_grade)
@@ -216,7 +216,7 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
     ):
         need(u, "student")
         _ensure(db)
-        stu_grade = agp.resolve_student_grade(db, u)
+        stu_grade = agp.detect_user_grade(implementation, db, u)
         target_grade = body.target_grade
         if target_grade is None:
             if body.target_kind == "sprint":
@@ -287,7 +287,7 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
         db: Any = Depends(get_db),
     ):
         need(u, "student")
-        stu_grade = agp.resolve_student_grade(db, u)
+        stu_grade = agp.detect_user_grade(implementation, db, u)
         target_grade = body.target_grade or stu_grade
         target_name = body.target_name or body.target_key
 
@@ -335,6 +335,12 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
                 "status": r.status,
                 "rewardClaimed": bool(r.reward_claimed),
                 "completedAt": r.completed_at.isoformat() if r.completed_at else None,
+                # 兼容蛇形命名
+                "target_kind": r.target_kind,
+                "target_key": r.target_key,
+                "target_name": r.target_name,
+                "target_grade": r.target_grade,
+                "reward_claimed": int(r.reward_claimed or 0),
             }
             for r in rows
         ]
