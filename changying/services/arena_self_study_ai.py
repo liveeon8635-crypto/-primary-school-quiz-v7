@@ -140,6 +140,31 @@ def _request_ai(base_url: str, api_key: str, model: str, sys_prompt: str, user_p
     return ""
 
 
+def _get_target_fallback_hint(subject: str, target_name: str, grade: int, prompt_kind: str) -> str:
+    """根据学科和知识点生成定制化的确定性导学锦囊."""
+    t_name = target_name or "当前知识点"
+    if "位置与方向" in t_name or "偏角" in t_name or "方向" in t_name:
+        hints = {
+            "life_example": f"【生活中的类比】好比用手机给朋友发实时共享位置：先说你在‘万达广场’（观测点），再看指南针在‘北偏东30度’（方向偏角），最后看距离‘800米’（距离）。三要素缺一不可！",
+            "why_step": f"【为什么要规范步骤】画图与描述时，必须‘先找观测中心建立十字方向标，再用量角器量偏角，最后按比例尺画线段’。若跳过找观测点，整个方向和距离就全弄反了。",
+            "common_pitfall": f"【避坑法宝】最容易混淆‘谁在谁的什么方向’。记住‘在’字后面的是观测中心！例如‘小明在小红的东偏北’是以小红为中心；两人物体对调时，方向完全相反，角度和距离保持不变。",
+            "free": f"【学习锦囊】学习《{t_name}》，关键三要素：观测点、偏角、距离。返程时方向相反，角度不变。",
+        }
+        return hints.get(prompt_kind, hints["free"])
+
+    if "乘法" in t_name or "除法" in t_name or "小数" in t_name or "分数" in t_name:
+        hints = {
+            "life_example": f"【生活中的类比】比如买零食找零或切蛋糕分块：按整数算好总金额再点上小数点，就像先拿整块再按份额切片一样自然清晰。",
+            "why_step": f"【为什么要规范步骤】数位对齐和确定小数点位置是算理核心。每一步规范书写，能把复杂的高年级混合运算拆解为最稳妥的整数运算法则。",
+            "common_pitfall": f"【避坑法宝】乘积末尾有0时，必须‘先点上小数点，再划去末尾多余的0’，绝对不能先去0再点小数点！",
+            "free": f"【学习锦囊】扎实掌握《{t_name}》的基本算理：规范对齐、细致验算、先点小数点再去末尾0。",
+        }
+        return hints.get(prompt_kind, hints["free"])
+
+    fb = FALLBACK_HINTS.get(prompt_kind, FALLBACK_HINTS["free"])
+    return f"{fb['title']}：围绕《{t_name}》，{fb['text']}"
+
+
 def ask_self_study_tutor(
     *,
     db: Any,
@@ -161,8 +186,7 @@ def ask_self_study_tutor(
     保证不抛 500。
     """
     kind = prompt_kind if prompt_kind in VALID_PROMPT_KINDS else "free"
-    fb = FALLBACK_HINTS.get(kind, FALLBACK_HINTS["free"])
-    fallback_hint = f"{fb['title']}：{fb['text']}"
+    fallback_hint = _get_target_fallback_hint(subject, target_name, grade, kind)
 
     # 1. 检查家长 AI 授权
     try:
