@@ -165,13 +165,6 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
     def _ensure(db: Any) -> None:
         arc.ensure_tables_on_session(db, tbl)
 
-    def _prepare() -> None:
-        with implementation.SessionLocal() as db:
-            arc.ensure_tables_on_session(db, tbl)
-            db.commit()
-
-    app.router.on_startup.append(_prepare)
-
     @router.get("/v1/student/arena/self-study/card")
     def get_self_study_card(
         subject: str = Query(..., description="数学 / 英语 / 语文"),
@@ -182,6 +175,7 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
         db: Any = Depends(get_db),
     ):
         need(u, "student")
+        _ensure(db)
         stu_grade = agp.detect_user_grade(implementation, db, u)
         if grade is None:
             if target_kind == "sprint":
@@ -320,6 +314,7 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
         db: Any = Depends(get_db),
     ):
         need(u, "student")
+        _ensure(db)
         query = select(tbl).where(
             tbl.c.school_id == int(u.school_id),
             tbl.c.student_id == int(u.id),
