@@ -944,10 +944,28 @@ def install_battle_views(implementation: Any) -> Any:
         boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
         elapsed = (now - match.started_at).total_seconds()
         config = _config_for_match(match.grade)
+        match_ext = _load_json(match.ext_json, {})
+        in_overtime = bool(match_ext.get("inOvertime"))
+        total_rounds = int(_summary(match).get("roundCount") or 0)
+        if not body.forfeit and not in_overtime and int(match.current_round or 0) < total_rounds and rules.should_enter_overtime(boards, elapsed, in_overtime=False, config=config):
+            crowns = {"p1": rules.count_crowns(boards["p2"]), "p2": rules.count_crowns(boards["p1"])}
+            match_ext["inOvertime"] = True
+            match_ext["overtimeStartedAt"] = now.isoformat()
+            match_ext["overtimeStartCrowns"] = crowns
+            db.execute(update(matches).where(matches.c.id == match.id).values(ext_json=json.dumps(match_ext, ensure_ascii=False)))
+            db.commit()
+            return {"status": "active", "inOvertime": True, "overtimeSeconds": rules.OVERTIME_SECONDS, "crowns": crowns}
         if body.forfeit and elapsed < config.match_duration:
             result, reason = "loss", "forfeit"
+        elif in_overtime:
+            ot_start_raw = match_ext.get("overtimeStartedAt")
+            ot_elapsed = (now - datetime.fromisoformat(ot_start_raw)).total_seconds() if ot_start_raw else rules.OVERTIME_SECONDS
+            ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
+            judgment = rules.judge_overtime_sudden_death(boards, ot_crowns, max(ot_elapsed, rules.OVERTIME_SECONDS))
+            result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
+            reason = judgment["reason"]
         else:
-            judgment = rules.judge_winner(boards, max(elapsed, config.match_duration if match.current_round >= _summary(match)["roundCount"] else elapsed))
+            judgment = rules.judge_winner(boards, max(elapsed, config.match_duration if match.current_round >= total_rounds else elapsed))
             if judgment["result"] == "ongoing":
                 raise HTTPException(409, "对战尚未结束；若要退出，请选择认输")
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
