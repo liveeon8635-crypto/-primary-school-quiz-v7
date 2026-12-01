@@ -175,7 +175,6 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
         db: Any = Depends(get_db),
     ):
         need(u, "student")
-        _ensure(db)
         stu_grade = agp.detect_user_grade(implementation, db, u)
         if grade is None:
             if target_kind == "sprint":
@@ -194,16 +193,23 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
             student_id=int(u.id),
         )
 
-        # 查询该生历史自学记录
-        row = db.execute(
-            select(tbl).where(
+        # 查询该生历史自学记录（GET 读路由不执行建表 DDL，若表未初始化则优雅降级）
+        row = None
+        try:
+            q_stmt = select(tbl).where(
                 tbl.c.school_id == int(u.school_id),
                 tbl.c.student_id == int(u.id),
                 tbl.c.subject == subject,
                 tbl.c.target_kind == target_kind,
                 tbl.c.target_key == target_key,
             )
-        ).first()
+            if hasattr(db, "begin_nested"):
+                with db.begin_nested():
+                    row = db.execute(q_stmt).first()
+            else:
+                row = db.execute(q_stmt).first()
+        except Exception:
+            row = None
 
         card["studyStatus"] = row.status if row else "not_started"
         card["rewardClaimed"] = bool(row and row.reward_claimed)
@@ -314,14 +320,20 @@ def install_arena_self_study_views(implementation: Any) -> APIRouter:
         db: Any = Depends(get_db),
     ):
         need(u, "student")
-        _ensure(db)
         query = select(tbl).where(
             tbl.c.school_id == int(u.school_id),
             tbl.c.student_id == int(u.id),
         )
         if subject:
             query = query.where(tbl.c.subject == subject)
-        rows = db.execute(query.order_by(tbl.c.updated_at.desc())).all()
+        try:
+            if hasattr(db, "begin_nested"):
+                with db.begin_nested():
+                    rows = db.execute(query.order_by(tbl.c.updated_at.desc())).all()
+            else:
+                rows = db.execute(query.order_by(tbl.c.updated_at.desc())).all()
+        except Exception:
+            rows = []
 
         completed_count = sum(1 for r in rows if r.status == "completed")
         rewarded_count = sum(1 for r in rows if r.reward_claimed == 1)
