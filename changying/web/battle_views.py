@@ -960,7 +960,10 @@ def install_battle_views(implementation: Any) -> Any:
             result, reason = "loss", "forfeit"
         elif in_overtime:
             ot_start_raw = match_ext.get("overtimeStartedAt")
-            ot_elapsed = (now - datetime.fromisoformat(ot_start_raw)).total_seconds() if ot_start_raw else rules.OVERTIME_SECONDS
+            ot_elapsed = (now - datetime.fromisoformat(ot_start_raw)).total_seconds() if ot_start_raw else 0.0
+            if ot_elapsed + 2.0 < rules.OVERTIME_SECONDS and int(match.current_round or 0) < total_rounds:
+                rem_ot = max(1, int(rules.OVERTIME_SECONDS - ot_elapsed))
+                return {"status": "active", "inOvertime": True, "overtimeSeconds": rem_ot}
             ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
             judgment = rules.judge_overtime_sudden_death(boards, ot_crowns, max(ot_elapsed, rules.OVERTIME_SECONDS))
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
@@ -1052,6 +1055,28 @@ def install_battle_views(implementation: Any) -> Any:
             "days": days,
             "items": items,
         }
+
+    from changying.web.battle_pvp_views import install_battle_pvp_routes
+
+    def _sample_pvp_questions(q_grade: int, king_subject: str) -> list[dict[str, Any]]:
+        counts, caps = _match_selection(q_grade, q_grade, king_subject)
+        rng = random.Random(secrets.token_hex(8))
+        sampled = [item for subject, want in counts.items() if want > 0
+                   for item in rng.sample(_specs(q_grade, subject), min(want, len(_specs(q_grade, subject))))]
+        rng.shuffle(sampled)
+        picked = _pick_questions(sampled, counts, caps)
+        return [_question(spec, idx) for idx, spec in enumerate(picked)]
+
+    install_battle_pvp_routes(
+        router,
+        implementation,
+        profiles=profiles,
+        arena_tables=arena_tables,
+        check_student=check_student,
+        ensure_fn=ensure,
+        get_profile_fn=_get_or_create_profile,
+        sample_questions_fn=_sample_pvp_questions,
+    )
 
     app.include_router(router)
     app.state.battle_views_installed = True

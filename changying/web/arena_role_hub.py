@@ -747,7 +747,24 @@ function arenaRoleHub(role,subject,sess){
           var row=el('div',{class:'ma-row',style:'gap:6px;margin-top:8px;flex-wrap:wrap'});
           row.appendChild(el('span',{class:'ma-sub',text:'高频失分知识点：'}));
           topWeak.forEach(function(lbl){
-            row.appendChild(el('span',{class:'ma-tag repair',text:lbl+' ('+weakCounts[lbl]+'次)'}));
+            var parts=lbl.split('·');
+            var wSubj=parts[0]||subject;
+            var wNode=parts[1]||lbl;
+            var wrap=el('span',{style:'display:inline-flex;align-items:center;gap:4px'});
+            wrap.appendChild(el('span',{class:'ma-tag repair',text:lbl+' ('+weakCounts[lbl]+'次)'}));
+            var dispBtn=el('button',{type:'button',class:'ma-btn ma-btn-ghost ma-btn-sm',style:'padding:2px 6px;font-size:11px',text:'一键派单'});
+            dispBtn.onclick=function(){
+              dispBtn.disabled=true;
+              api('/teacher/arena/tasks',{method:'POST',json:{subject:wSubj,class_id:curClassId,target_kind:'map_node',target_key:wNode,target_title:wNode,goal_label:'修补对战高频失分点'}}).then(function(){
+                dispBtn.textContent='✓ 已派单';
+                say('已为班级布置「'+lbl+'」修补任务！');
+              }).catch(function(err){
+                dispBtn.disabled=false;
+                say((err&&err.message)||'派单失败，请先选择具体班级',true);
+              });
+            };
+            wrap.appendChild(dispBtn);
+            row.appendChild(wrap);
           });
           card.appendChild(row);
         }
