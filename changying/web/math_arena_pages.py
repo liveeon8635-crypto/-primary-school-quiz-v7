@@ -336,10 +336,10 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
 .ma-book-body{display:contents}
 @media(max-width:640px){
   .ma-map-detail{display:none!important}
-  html[data-ma-theme] .ma-book-stack{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0 3px 5px}
+  html[data-ma-theme] .ma-book-stack{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:8px 3px 5px}
   html[data-ma-theme] .ma-book-stack>.ma-book-page{position:relative;display:block;margin:0;padding:0 0 16px;border:1px solid var(--ma-theme-line);border-top:3px solid var(--ma-accent);border-radius:13px 13px 5px 5px;background:var(--ma-theme-wash);box-shadow:2px 3px 0 #fff,3px 5px 0 var(--ma-theme-shadow),0 7px 12px rgba(40,30,50,.10);overflow:visible}
   html[data-ma-theme] .ma-book-stack>.ma-book-page{margin-top:-8px;flex-shrink:0}
-  html[data-ma-theme] .ma-book-stack>.ma-book-page[data-active="true"]{order:-1;margin-top:0}
+  html[data-ma-theme] .ma-book-stack>.ma-book-page[data-active="true"]{order:1}
   html[data-ma-theme] .ma-book-stack>.ma-book-page:nth-child(even){margin-left:3px;margin-right:-3px}
   html[data-ma-theme] .ma-book-header{display:block;position:relative;width:100%;min-height:44px;box-sizing:border-box;padding:14px 12px 18px;border:0;border-radius:10px 10px 0 0;text-align:left;font:inherit;color:var(--ma-button);background:transparent;cursor:pointer;box-shadow:none;transform:none}
   html[data-ma-theme] .ma-book-header[aria-expanded="true"]{background:var(--ma-brand-soft)}
@@ -811,8 +811,8 @@ var BOOK_PAGES=(function(){
       active=index;
       each(cards,function(card,i){var on=i===active;card.setAttribute('data-active',on?'true':'false');card.querySelector('.ma-book-header').setAttribute('aria-expanded',on?'true':'false')});
       if(reveal&&window.matchMedia('(max-width:640px)').matches){
-        var header=cards[active].querySelector('.ma-book-header'),bar=document.querySelector('body>header');
-        window.scrollTo(0,Math.max(0,window.pageYOffset+header.getBoundingClientRect().top-(bar?bar.getBoundingClientRect().height:44)-8));
+        var bar=document.querySelector('body>header');
+        window.scrollTo(0,Math.max(0,window.pageYOffset+host.getBoundingClientRect().top-(bar?bar.getBoundingClientRect().height:44)-8));
       }
     }
     each(cards,function(card,i){
