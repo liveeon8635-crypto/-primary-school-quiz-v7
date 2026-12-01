@@ -1,0 +1,792 @@
+"""知识对战 API：公共题库、异步幽灵结算与学生历史。"""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import secrets
+from datetime import datetime
+from functools import lru_cache
+from math import ceil
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Column, DateTime, Integer, String, Table, Text, UniqueConstraint, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
+
+from changying.services import arena_points_core as pcore
+from changying.services import arena_review_and_custom as arc
+from changying.services import battle_analytics as analytics
+from changying.services import battle_matchmaking as matchmaking
+from changying.services import battle_power as power
+from changying.services import battle_rules as rules
+from changying.services.builtin_question_bank import built_in_question_specs
+from changying.services import chinese_builtin_map, english_builtin_map, math_builtin_map
+from changying.web.arena_wrongbook import record_arena_outcomes, register_arena_wrongbook_table
+from changying.web.math_arena_views import register_math_arena_tables
+from changying.web.chinese_arena_views import register_chinese_arena_tables
+from changying.web.english_arena_views import register_english_arena_tables
+from changying.services.arena_points_core import SubjectPointsConfig
+
+SUBJECTS = ("语文", "数学", "英语")
+GRADES = tuple(range(1, 7))
+DAILY_MATCH_LIMIT = 5
+LEGACY_ROUNDS = 9
+MAX_ROUNDS = 36
+MIN_PER_SUBJECT = 3
+POINTS_CONFIG = SubjectPointsConfig("知识对战", "battle", "battle", "知识对战", "知识对战", daily_cap=30)
+
+
+def register_battle_tables(implementation: Any) -> tuple[Table, Table]:
+    """Register only the two additive battle tables in the existing metadata."""
+    md = implementation.Base.metadata
+    if "battle_matches" not in md.tables:
+        Table("battle_matches", md,
+              Column("id", Integer, primary_key=True),
+              Column("school_id", Integer, nullable=False, index=True),
+              Column("student_id", Integer, nullable=False, index=True),
+              Column("local_day", String(10), nullable=False), Column("daily_slot", Integer, nullable=False),
+              Column("idempotency_key", String(120), nullable=False), Column("grade", Integer, nullable=False),
+              Column("status", String(16), nullable=False), Column("started_at", DateTime, nullable=False),
+              Column("finished_at", DateTime), Column("current_round", Integer, nullable=False, default=0),
+              Column("player_board_json", Text, nullable=False), Column("opponent_board_json", Text, nullable=False),
+              Column("opponent_json", Text, nullable=False), Column("player_snapshot_json", Text, nullable=False),
+              Column("ghost_script_json", Text, nullable=False),
+              Column("result", String(16)), Column("result_reason", String(40)), Column("points_awarded", Integer, nullable=False, default=0),
+              Column("mode", String(24), nullable=False, server_default="ghost"),
+              Column("season_id", String(32), nullable=True),
+              Column("rules_version", String(16), nullable=False, server_default="v1"),
+              Column("ext_json", Text, nullable=True),
+              UniqueConstraint("school_id", "student_id", "idempotency_key", name="uq_battle_start_idempotency"),
+              UniqueConstraint("school_id", "student_id", "local_day", "daily_slot", name="uq_battle_daily_slot"))
+    if "battle_rounds" not in md.tables:
+        Table("battle_rounds", md,
+              Column("id", Integer, primary_key=True), Column("match_id", Integer, nullable=False, index=True),
+              Column("round_index", Integer, nullable=False), Column("question_json", Text, nullable=False),
+              Column("ghost_answer_json", Text, nullable=False), Column("issued_at", DateTime, nullable=False),
+              Column("target_started_at", DateTime), Column("answered_at", DateTime),
+              Column("answer_idempotency_key", String(120)),
+              Column("selected_index", Integer), Column("correct", Integer), Column("elapsed_seconds", Integer),
+              Column("target", String(16)), Column("outcome_json", Text),
+              UniqueConstraint("match_id", "round_index", name="uq_battle_round_index"))
+    return md.tables["battle_matches"], md.tables["battle_rounds"]
+
+
+def ensure_battle_columns(db: Any) -> None:
+    """Idempotently add new Phase 3 columns to battle_matches on existing instances."""
+    from sqlalchemy import inspect, text as sql_text
+    conn = db.connection()
+    inspector = inspect(conn)
+    if not inspector.has_table("battle_matches"):
+        return
+    existing_cols = {c["name"] for c in inspector.get_columns("battle_matches")}
+    wanted = [
+        ("mode", "VARCHAR(24) DEFAULT 'ghost' NOT NULL"),
+        ("season_id", "VARCHAR(32)"),
+        ("rules_version", "VARCHAR(16) DEFAULT 'v1' NOT NULL"),
+        ("ext_json", "TEXT"),
+    ]
+    for col_name, ddl_type in wanted:
+        if col_name not in existing_cols:
+            conn.execute(sql_text(f"ALTER TABLE battle_matches ADD COLUMN {col_name} {ddl_type}"))
+
+
+class StartBody(BaseModel):
+    idempotency_key: str = Field(min_length=8, max_length=120)
+    king_subject: Literal["语文", "数学", "英语"] = "数学"
+
+
+class AnswerBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    round_index: int = Field(ge=0, le=MAX_ROUNDS - 1)
+    selected_index: int | None = Field(default=None, ge=0, le=20)
+    target: str | None = Field(default=None, max_length=16)
+    idempotency_key: str = Field(min_length=8, max_length=120)
+
+
+class FinishBody(BaseModel):
+    forfeit: bool = False
+
+
+def _load_json(value: Any, fallback: Any) -> Any:
+    try:
+        return json.loads(value) if value else fallback
+    except (ValueError, TypeError):
+        return fallback
+
+
+def _arena_specs(grade: int, subject: str):
+    if subject == "数学":
+        groups = ((node, math_builtin_map.generate_node_questions(node["key"], count=12, seed=0,
+                   types=["single_choice", "true_false"])) for node in math_builtin_map.get_builtin_math_map(grade)["nodes"])
+    else:
+        bank = chinese_builtin_map if subject == "语文" else english_builtin_map
+        if subject == "英语" and grade < 3:
+            return
+        groups = ((node, bank.QUESTION_BANK.get(node["key"], [])) for node in bank.get_map_blueprint(grade)["nodes"])
+    for node, items in groups:
+        for item in items:
+            if any(item.get(key) for key in ("figure", "audioText", "passage")):
+                continue
+            kind = item.get("questionType")
+            if kind not in ("single_choice", "true_false", "basic_choice", "sentence_choice", "reading_choice"):
+                continue
+            yield {**item, "question_type": "true_false" if kind == "true_false" else "single_choice",
+                   "correct_index": item.get("correctIndex"), "knowledge": node["name"]}
+
+
+@lru_cache(maxsize=18)
+def _specs(grade: int, subject: str) -> list[dict[str, Any]]:
+    """Keep only actual public-bank single-choice/true-false items with usable option indexes."""
+    result = []
+    seen = set()
+    for raw in built_in_question_specs(grade, subject) or _arena_specs(grade, subject):
+        spec = dict(raw)
+        options = spec.get("options")
+        kind = str(spec.get("question_type") or "").strip().lower()
+        try:
+            correct = int(spec.get("correct_index", -1))
+        except (TypeError, ValueError):
+            continue
+        if not kind and isinstance(options, list) and len(options) >= 2 and 0 <= correct < len(options):
+            kind = "single_choice"
+        if kind not in {"single_choice", "true_false"} or not isinstance(options, list) or len(options) < 2 or not 0 <= correct < len(options):
+            continue
+        spec["question_type"] = kind
+        if not str(spec.get("text") or "").strip():
+            continue
+        stem = " ".join(spec["text"].split())
+        if stem in seen:
+            continue
+        seen.add(stem)
+        identity = "|".join((str(grade), subject, spec["text"], str(spec.get("unit")), str(spec.get("knowledge"))))
+        spec.update(id=hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24], grade=grade, subject=subject, correct_index=correct)
+        result.append(spec)
+    return result
+
+
+def _question(spec: dict[str, Any], index: int) -> dict[str, Any]:
+    answer_json = spec.get("answer_json") or {}
+    if isinstance(answer_json, str):
+        answer_json = _load_json(answer_json, {})
+    options = [str(x) for x in spec["options"]]
+    correct_index = int(spec["correct_index"])
+    answer = str(answer_json.get("answer") or (options[correct_index] if 0 <= correct_index < len(options) else ""))
+    return {"id": spec["id"], "index": index, "grade": spec["grade"], "subject": spec["subject"],
+            "knowledge": str(spec.get("knowledge") or "")[:120], "text": str(spec.get("text") or ""),
+            "options": options, "questionType": spec["question_type"],
+            "correctIndex": correct_index, "answer": answer,
+            "explanation": str(spec.get("explanation") or "")}
+
+
+def _public_question(q: dict[str, Any]) -> dict[str, Any]:
+    return {key: q[key] for key in ("id", "index", "grade", "subject", "knowledge", "text", "options", "questionType") if key in q}
+
+
+def _counts() -> list[dict[str, Any]]:
+    return [{"grade": grade, "subject": subject, "count": len(_specs(grade, subject))}
+            for grade in GRADES for subject in SUBJECTS]
+
+
+def _per_subject(grade: int) -> int:
+    """每科最少题数：只按本年级真正有题的科目算，1–2 年级英语无题也不算 0。"""
+    playable = _playable_subjects(grade)
+    if not playable:
+        return 0
+    return min(MAX_ROUNDS // len(playable), *(len(_specs(int(grade), subject)) for subject in playable))
+
+
+def _playable_subjects(grade: Any) -> list[str]:
+    """本年级真正能出题的科目：1–2 年级题库里没有英语，只走语文、数学。"""
+    try:
+        grade_value = int(grade)
+    except (TypeError, ValueError):
+        return list(SUBJECTS)
+    return [subject for subject in SUBJECTS if _specs(grade_value, subject)]
+
+
+def _mode_seconds(field: str) -> int:
+    """该计时字段在所有年级档位里的最大值，用于历史采样与旧对局兼容。"""
+    return max(int(getattr(rules.config_for_grade(grade), field)) for grade in (1, 3))
+
+
+def _history_time_cap() -> int:
+    return _mode_seconds("question_time_limit")
+
+
+def _config_for_match(grade: Any) -> rules.BattleConfig:
+    """按学生年级取本场对战的规则配置：1–2 年级低段走 config_for_grade 的缩短用时与固定题量。"""
+    try:
+        return rules.config_for_grade(int(grade) if grade is not None else None)
+    except (TypeError, ValueError):
+        return rules.DEFAULT_CONFIG
+
+
+def _hero_subject(king_subject: Any) -> str:
+    """王塔科目：1–2 年级只在语文、数学之间选，其余年级仍可三选一。"""
+    subject = str(king_subject or "").strip()
+    return subject if subject in SUBJECTS else SUBJECTS[0]
+
+
+def _match_selection(grade: Any, question_grade: Any, king_subject: Any) -> tuple[dict[str, int], dict[str, int]]:
+    """本场各科题量：优先按规则给定题量，否则按双方较低年级的题库容量计算。
+
+    返回 ``(每科题数, 每科预算)``。语文、数学各占 1 道，剩下的按科目轮流分配，英语总是排在末尾，
+    所以 1–2 年级没有英语也能开局；整局硬墙由 ``每科预算`` 保证：
+    ``sum(每科题数) × (question_time_limit + tower_pick_timeout) <= match_duration``。
+    """
+    config = _config_for_match(grade)
+    playable = _playable_subjects(question_grade)
+    if not playable:
+        return {}, {}
+    per_cap = min(MAX_ROUNDS // len(playable), *(len(_specs(int(question_grade), subject)) for subject in playable))
+    round_cost = rules.round_seconds(config)
+    budget_total = int(config.match_duration) // round_cost if round_cost > 0 else per_cap * len(playable)
+    budget_total = max(len(playable), budget_total)
+    planned = per_cap * len(playable)
+    if config.round_count:
+        planned = min(int(config.round_count), planned)
+    planned = min(planned, budget_total)
+    hero = _hero_subject(king_subject)
+    order = [hero] + [subject for subject in SUBJECTS if subject != hero]
+    order = [subject for subject in order if subject in playable]
+    counts = {subject: 0 for subject in playable}
+    for index in range(planned):
+        counts[order[index % len(order)]] += 1
+    return counts, {subject: per_cap for subject in playable}
+
+
+def _pick_questions(sampled: list, counts: dict[str, int], caps: dict[str, int]) -> list:
+    """按各科题量从抽出的题里截取，实际题量恒等于 ``sum(counts)`` 且不超过各科容量。
+
+    每题最坏占用 ``question_time_limit + tower_pick_timeout``，而 ``counts`` 的总和已由
+    ``_match_selection`` 保证装得进整局硬墙，所以这里不能再少发题，否则学生会在结算时被判「超时」。
+    """
+    chosen = []
+    for subject, want in counts.items():
+        pool = [item for item in sampled if item.get("subject") == subject][: max(0, min(int(want), int(caps.get(subject, 0))))]
+        chosen.extend(pool)
+    return chosen[:sum(int(value) for value in counts.values())]
+
+
+def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict) -> dict:
+    rows = db.execute(select(rounds.c.question_json, rounds.c.correct, rounds.c.elapsed_seconds)
+        .select_from(rounds.join(matches, rounds.c.match_id == matches.c.id))
+        .where(matches.c.school_id == user.school_id, matches.c.student_id == opponent["student_id"],
+               matches.c.status == "finished", rounds.c.answered_at.is_not(None),
+               rounds.c.selected_index.is_not(None), rounds.c.correct.is_not(None),
+               rounds.c.elapsed_seconds.between(0, _history_time_cap()))
+        .order_by(rounds.c.answered_at.desc()).limit(300)).all()
+    history = dict(opponent.get("history_by_subject", {}))
+    for subject in SUBJECTS:
+        samples = [row for row in rows if _load_json(row.question_json, {}).get("subject") == subject][:50]
+        if samples:
+            history[subject] = {"accuracy": sum(row.correct for row in samples) / len(samples),
+                                "avg_time": sum(row.elapsed_seconds for row in samples) / len(samples)}
+    return history
+
+
+def _tower_subjects(snapshot: dict[str, Any]) -> dict[str, Any]:
+    king = snapshot.get("king_subject")
+    return {"king": king, "guards": [subject for subject in SUBJECTS if subject != king]} if king else {}
+
+
+def _get_match_wrong_items(db: Any, rounds: Table, match_id: int) -> list[dict[str, Any]]:
+    """收集一场对战中学生答错的题目详情，用于战后复盘与错题修补。"""
+    rows = db.execute(
+        select(rounds.c.question_json, rounds.c.correct)
+        .where(rounds.c.match_id == int(match_id))
+        .order_by(rounds.c.round_index.asc())
+    ).fetchall()
+    wrong_items = []
+    for r in rows:
+        if r.correct == 0 and r.question_json:
+            q = _load_json(r.question_json, {})
+            subj = q.get("subject", "数学")
+            node_key = q.get("nodeKey") or q.get("node_key") or q.get("knowledge") or ""
+            node_name = q.get("nodeName") or q.get("node_name") or q.get("knowledge") or node_key or "基础题"
+            map_base = analytics.SUBJECT_MAP_ROUTES.get(subj, "/v1/math-star-map")
+            map_url = f"{map_base}?nodeKey={node_key}" if node_key else ""
+            wrong_items.append({
+                "subject": subj,
+                "nodeKey": node_key,
+                "nodeName": node_name,
+                "questionText": q.get("text", ""),
+                "mapUrl": map_url,
+            })
+    return wrong_items
+
+
+def _row(db: Any, table: Table, match_id: int, user: Any, lock: bool = False) -> Any:
+    query = select(table).where(table.c.id == match_id, table.c.school_id == int(user.school_id), table.c.student_id == int(user.id))
+    found = db.execute(query.with_for_update() if lock else query).first()
+    if found is None:
+        raise HTTPException(404, "没有找到这场知识对战")
+    return found
+
+
+def _round(db: Any, rounds: Table, match_id: int, index: int, lock: bool = False) -> Any:
+    query = select(rounds).where(rounds.c.match_id == match_id, rounds.c.round_index == index)
+    return db.execute(query.with_for_update() if lock else query).first()
+
+
+def _summary(row: Any) -> dict[str, Any]:
+    opponent = _load_json(row.opponent_json, {})
+    snapshot = _load_json(row.player_snapshot_json, {})
+    return {"matchID": int(row.id), "grade": int(row.grade), "status": row.status,
+            "opponent": {"nickname": opponent.get("nickname", "系统幽灵"), "power": int(opponent.get("power", 0))},
+            "result": row.result, "reason": row.result_reason, "pointsAwarded": int(row.points_awarded or 0),
+            "roundCount": int(snapshot.get("round_count", LEGACY_ROUNDS)),
+             "currentRound": int(row.current_round), "startedAt": row.started_at.isoformat() + "Z",
+            "finishedAt": row.finished_at.isoformat() + "Z" if row.finished_at else None}
+
+
+def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: datetime | None = None) -> dict[str, Any]:
+    payload = _summary(row)
+    payload["boards"] = {"p1": _load_json(row.player_board_json, {}), "p2": _load_json(row.opponent_board_json, {})}
+    player_snapshot = _load_json(row.player_snapshot_json, {})
+    opponent = _load_json(row.opponent_json, {})
+    payload["towerSubjects"] = {"p1": _tower_subjects(player_snapshot), "p2": _tower_subjects(opponent)}
+    payload["maxBoards"] = {
+        "p1": player_snapshot.get("towers") or payload["boards"]["p1"],
+        "p2": opponent.get("towers") or payload["boards"]["p2"],
+    }
+    current_time = now or datetime.utcnow()
+    config = _config_for_match(row.grade)
+    payload["matchSeconds"] = max(0, ceil(config.match_duration - (current_time - row.started_at).total_seconds()))
+    payload["questionSeconds"] = config.question_time_limit
+    payload["pickSeconds"] = config.tower_pick_timeout
+    payload["towerTargets"] = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
+    if row.status == "finished":
+        payload["wrongItems"] = _get_match_wrong_items(db, rounds, int(row.id))
+    current = _round(db, rounds, int(row.id), int(row.current_round)) if row.status == "active" else None
+    if current is not None:
+        payload.update(_round_payload(current, current_time, config))
+        if current.correct == 1 and current.target_started_at is not None and current.answered_at is None:
+            remaining = max(0, config.tower_pick_timeout - int((current_time - current.target_started_at).total_seconds()))
+            payload["needsTarget"] = True
+            payload["targetSeconds"] = remaining
+            payload["answerKey"] = current.answer_idempotency_key
+    return payload
+
+
+def _round_payload(r: Any, now: datetime, config: rules.BattleConfig | None = None) -> dict[str, Any]:
+    config = config or rules.DEFAULT_CONFIG
+    q = _load_json(r.question_json, {})
+    remaining = max(0, config.question_time_limit - int(max(0, (now - r.issued_at).total_seconds())))
+    return {"roundIndex": int(r.round_index), "secondsRemaining": remaining, "question": _public_question(q)}
+
+
+def _finish(implementation: Any, db: Any, matches: Table, row: Any, user: Any, result: str, reason: str, now: datetime) -> dict[str, Any]:
+    locked = db.execute(select(matches).where(matches.c.id == int(row.id)).with_for_update()).first()
+    if locked.status == "finished":
+        return _summary(locked)
+    db.execute(select(implementation.User.id).where(implementation.User.id == user.id).with_for_update()).first()
+    points = {"win": 10, "draw": 5, "loss": 3}[result]
+    awarded = pcore.award_once(POINTS_CONFIG, implementation, db, user, source="battle", raw_points=points,
+                               reason=f"知识对战{ {'win':'获胜','draw':'平局','loss':'完成'}[result] }",
+                               note=f"对局 #{int(row.id)} 结算奖励", idempotency_key=f"battle:{int(row.id)}:{int(user.id)}",
+                               related_id=int(row.id), now_utc=now)
+    db.execute(update(matches).where(matches.c.id == int(row.id)).values(
+        status="finished", result=result, result_reason=reason, finished_at=now, points_awarded=int(awarded.get("awarded", 0))))
+    db.flush()
+    return _summary(db.execute(select(matches).where(matches.c.id == int(row.id))).first())
+
+
+def install_battle_views(implementation: Any) -> Any:
+    """Install the student game page and authenticated API routes once per app."""
+    app = implementation.app
+    if getattr(app.state, "battle_views_installed", False):
+        return app.state.battle_router
+    matches, rounds = register_battle_tables(implementation)
+    wrongbook = register_arena_wrongbook_table(implementation)
+    arena_tables = {"数学": register_math_arena_tables(implementation),
+                    "语文": register_chinese_arena_tables(implementation),
+                    "英语": register_english_arena_tables(implementation)}
+    current_user, get_db, need = implementation.current_user, implementation.get_db, implementation.need
+    router = APIRouter()
+
+    def check_student(user: Any) -> None:
+        need(user, "student")
+        if not user.grade:
+            raise HTTPException(409, "请先让老师为你的账号设置年级")
+
+    def ensure(db: Any) -> None:
+        arc.ensure_tables_on_session(db, matches, rounds, wrongbook)
+        ensure_battle_columns(db)
+
+    def prepare_battle_tables() -> None:
+        with implementation.SessionLocal() as db:
+            ensure(db)
+            db.commit()
+
+    app.router.on_startup.append(prepare_battle_tables)
+
+    @router.get("/v1/knowledge-battle", response_class=HTMLResponse, include_in_schema=False)
+    def battle_page():
+        from changying.web.battle_pages import battle_page_html
+        return HTMLResponse(battle_page_html(), headers={"Cache-Control": "no-store"})
+
+    @router.get("/student/battle/status")
+    def status(user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        _, _, day = pcore.school_day_bounds_utc()
+        used = int(db.scalar(select(func.count()).select_from(matches).where(
+            matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
+        active = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
+            matches.c.student_id == int(user.id), matches.c.status == "active").order_by(matches.c.started_at.desc())).first()
+        current = _match_payload(db, matches, rounds, active) if active is not None else None
+        counts = _counts()
+
+        # 三科塔战力预览
+        student_grade = int(user.grade)
+        power_preview = {}
+        for s in SUBJECTS:
+            if s == "英语" and student_grade < 3:
+                continue
+            sn = power.arena_snapshot(db, user, student_grade, arena_tables, s)
+            power_preview[s] = {
+                "kingHp": sn.get("towers", {}).get("king_hp", 2000),
+                "guardHp": (sn.get("towers", {}).get("guards_hp") or [1000])[0],
+                "completion": sn.get("overall_completion", 0.0),
+            }
+
+        learning_summary = analytics.summarize_student_battle_learning(
+            db, (matches, rounds), int(user.school_id), int(user.id), days=30
+        )
+        status_summary = {
+            "usedToday": used,
+            "remainingToday": max(0, DAILY_MATCH_LIMIT - used),
+            "totalMatches": learning_summary.get("totalMatches", 0),
+            "wins": learning_summary.get("wins", 0),
+            "winRatePct": learning_summary.get("winRatePct", 0.0),
+            "recentMatches": learning_summary.get("recentMatches", []),
+            "powerPreview": power_preview,
+        }
+
+        return {"grade": student_grade, "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
+                "remainingToday": max(0, DAILY_MATCH_LIMIT - used), "questionCounts": counts,
+                "supported": _per_subject(student_grade) >= MIN_PER_SUBJECT, "activeMatch": current,
+                "summary": status_summary}
+
+    @router.post("/student/battle/start")
+    def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        ensure(db)
+        db.execute(select(implementation.User.id).where(implementation.User.id == user.id).with_for_update()).first()
+        existing = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
+            matches.c.student_id == int(user.id), matches.c.idempotency_key == body.idempotency_key)).first()
+        if existing is not None:
+            return _match_payload(db, matches, rounds, existing)
+        _, _, day = pcore.school_day_bounds_utc()
+        used = int(db.scalar(select(func.count()).select_from(matches).where(
+            matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
+        if used >= DAILY_MATCH_LIMIT:
+            raise HTTPException(429, "今天的 5 场知识对战已用完，明天再来挑战")
+        grade = int(user.grade)
+        if _per_subject(grade) < MIN_PER_SUBJECT:
+            raise HTTPException(409, f"{grade}年级公共题库题量不足，暂时不能开始对战")
+        snapshot = power.build_snapshot(db, {"id": int(user.id), "grade": grade,
+            "class_id": pcore.student_class_id(implementation, db, user), "school_id": int(user.school_id)},
+            [], implementation=implementation)
+        config = _config_for_match(grade)
+        snapshot.update(power.arena_snapshot(db, user, grade, arena_tables, body.king_subject))
+        snapshot["power"] += round(snapshot["overall_completion"] * power.COMPLETION_POWER_WEIGHT)
+        snapshot["seed"] = secrets.token_hex(16)
+        snapshot["rules_version"] = 2
+        seed = snapshot["seed"]
+        users = implementation.User
+        prior_rows = db.execute(select(matches.c.student_id, matches.c.player_snapshot_json, users.grade)
+            .join(users, users.id == matches.c.student_id)
+            .where(matches.c.school_id == user.school_id, matches.c.status == "finished",
+                   users.school_id == user.school_id, users.id != user.id, users.active.is_(True),
+                   users.role == "student", users.grade.in_(GRADES))
+            .order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(100)).all()
+        candidates = {}
+        for row in prior_rows:
+            candidate = _load_json(row.player_snapshot_json, {})
+            if candidate.get("king_subject") and candidate.get("grade") == row.grade and _per_subject(min(grade, row.grade)) >= MIN_PER_SUBJECT:
+                candidates.setdefault(row.student_id, candidate)
+        picked = matchmaking.match_student(snapshot, list(candidates.values()), seed=seed)
+        if picked["source"] == "peer":
+            opponent_id = picked["opponent"]["student_id"]
+            peer = db.get(users, opponent_id)
+            opponent = dict(candidates[opponent_id])
+            opponent.update(power.arena_snapshot(db, peer, int(peer.grade), arena_tables, opponent["king_subject"]))
+            opponent["history_by_subject"] = _recent_history(db, matches, rounds, user, opponent)
+        else:
+            opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
+        question_grade = min(grade, int(opponent["grade"]))
+        counts, caps = _match_selection(grade, question_grade, body.king_subject)
+        rng = random.Random(seed)
+        sampled = [item for subject, want in counts.items() if want > 0
+                   for item in rng.sample(_specs(question_grade, subject), want)]
+        rng.shuffle(sampled)
+        selected = _pick_questions(sampled, counts, caps)
+        snapshot["round_count"] = len(selected)
+        snapshot["config"] = {"question_time_limit": config.question_time_limit,
+                              "tower_pick_timeout": config.tower_pick_timeout,
+                              "round_count": config.round_count}
+        script = matchmaking.ghost_script(opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected])
+        now = datetime.utcnow()
+        player_board = snapshot["towers"]
+        ghost_board = opponent["towers"]
+        try:
+            created = db.execute(insert(matches).values(school_id=int(user.school_id), student_id=int(user.id),
+                local_day=day, daily_slot=used + 1, idempotency_key=body.idempotency_key, grade=grade,
+                status="active", started_at=now, current_round=0, player_board_json=json.dumps(player_board),
+                opponent_board_json=json.dumps(ghost_board), opponent_json=json.dumps(opponent),
+                player_snapshot_json=json.dumps(snapshot), ghost_script_json=json.dumps(script),
+                result=None, result_reason=None, points_awarded=0,
+                mode="ghost", season_id=None, rules_version="v1", ext_json=None))
+            match_id = int(created.inserted_primary_key[0])
+            for idx, spec in enumerate(selected):
+                db.execute(insert(rounds).values(match_id=match_id, round_index=idx,
+                    question_json=json.dumps(_question(spec, idx), ensure_ascii=False),
+                    ghost_answer_json=json.dumps(script[idx]), issued_at=now))
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
+                matches.c.student_id == int(user.id), matches.c.idempotency_key == body.idempotency_key)).first()
+            if existing is None:
+                raise HTTPException(429, "对战场次刚刚更新，请刷新后重试")
+            match_id = int(existing.id)
+        created = _row(db, matches, match_id, user)
+        payload = _match_payload(db, matches, rounds, created, now)
+        payload["usedToday"] = used + 1
+        payload["dailyLimit"] = DAILY_MATCH_LIMIT
+        return payload
+
+    @router.post("/student/battle/{match_id}/answer")
+    def answer(match_id: int, body: AnswerBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        ensure(db)
+        match = _row(db, matches, match_id, user, lock=True)
+        r = _round(db, rounds, match_id, body.round_index, lock=True)
+        if r is None:
+            raise HTTPException(404, "没有找到这道对战题")
+        if r.answered_at is not None:
+            if r.answer_idempotency_key == body.idempotency_key:
+                return {**_load_json(r.outcome_json, {}), "idempotentReplay": True}
+            raise HTTPException(409, "这道题已经提交过了")
+        if match.status != "active":
+            raise HTTPException(409, "这场对战已经结束")
+        if int(body.round_index) != int(match.current_round):
+            raise HTTPException(409, "题目顺序已变化，请刷新当前对战")
+        now = datetime.utcnow()
+        match_elapsed = max(0.0, (now - match.started_at).total_seconds())
+        config = _config_for_match(match.grade)
+        if match_elapsed >= config.match_duration:
+            boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
+            judgment = rules.judge_winner(boards, match_elapsed)
+            result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
+            summary = _finish(implementation, db, matches, match, user, result, judgment["reason"], now)
+            outcome = {"roundIndex": int(body.round_index), "correct": False, "timedOut": True, "match": summary}
+            db.execute(update(rounds).where(rounds.c.id == r.id).values(
+                answered_at=now, answer_idempotency_key=body.idempotency_key,
+                outcome_json=json.dumps(outcome, ensure_ascii=False)))
+            db.commit()
+            return outcome
+        question = _load_json(r.question_json, {})
+        ghost = _load_json(r.ghost_answer_json, {})
+        snapshot = _load_json(match.player_snapshot_json, {})
+        opponent = _load_json(match.opponent_json, {})
+        round_count = snapshot.get("round_count", LEGACY_ROUNDS)
+        target_options = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
+        target_choices = set(target_options)
+        pending_target = bool(r.correct == 1 and r.target_started_at is not None and r.answered_at is None)
+        if pending_target:
+            if r.answer_idempotency_key != body.idempotency_key:
+                raise HTTPException(409, "答题已收到，请刷新后继续选择攻击目标")
+            answer_elapsed = (r.target_started_at - r.issued_at).total_seconds() if snapshot.get("rules_version") == 2 else float(r.elapsed_seconds or 0)
+            target_elapsed = max(0.0, (now - r.target_started_at).total_seconds())
+            if target_elapsed <= config.tower_pick_timeout and body.target is None:
+                return {"roundIndex": int(body.round_index), "correct": True, "needsTarget": True,
+                        "targetSeconds": max(0, config.tower_pick_timeout - int(target_elapsed)),
+                        "targetOptions": target_options, "idempotentReplay": True}
+            if target_elapsed <= config.tower_pick_timeout and body.target not in target_choices:
+                raise HTTPException(422, f"答对了，请在 {config.tower_pick_timeout} 秒内选择攻击目标")
+            elapsed = answer_elapsed
+            timed_out = False
+            correct = True
+            selected_index = int(r.selected_index)
+            target = body.target if target_elapsed <= config.tower_pick_timeout and body.target in target_choices else None
+        else:
+            elapsed = max(0.0, (now - r.issued_at).total_seconds())
+            timed_out = elapsed > config.question_time_limit
+            correct = bool(not timed_out and body.selected_index is not None and int(body.selected_index) == int(question["correctIndex"]))
+            selected_index = body.selected_index
+            target = None
+            wins_race = not ghost.get("correct") or elapsed <= float(ghost.get("elapsed", 10))
+            if correct and (wins_race or not snapshot.get("rules_version")):
+                db.execute(update(rounds).where(rounds.c.id == r.id).values(
+                    selected_index=selected_index, correct=1, elapsed_seconds=int(elapsed), target_started_at=now,
+                    answer_idempotency_key=body.idempotency_key))
+                db.commit()
+                return {"roundIndex": int(body.round_index), "correct": True, "needsTarget": True,
+                        "targetSeconds": config.tower_pick_timeout,
+                        "targetOptions": target_options}
+        boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
+        event = rules.resolve_round({
+            "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed, "target": target,
+                    "sprint_completion": snapshot.get("sprint_by_subject", {}).get(question["subject"], 0)},
+             "p2": {"correct": bool(ghost.get("correct")), "elapsed": ghost.get("elapsed", 10), "target": ghost.get("target"),
+                    "sprint_completion": opponent.get("sprint_by_subject", {}).get(question["subject"], 0)}}, boards)
+        outcome = {"roundIndex": int(body.round_index), "correct": correct, "timedOut": timed_out,
+            "selectedIndex": selected_index, "correctIndex": int(question["correctIndex"]),
+            "answer": question.get("answer", ""), "explanation": question.get("explanation", ""),
+            "effects": [],
+            "event": {key: val for key, val in event.items() if key != "boards"}, "boards": event["boards"]}
+        next_index = int(body.round_index) + 1
+        db.execute(update(rounds).where(rounds.c.id == r.id).values(answered_at=now,
+            answer_idempotency_key=body.idempotency_key, selected_index=selected_index,
+            correct=1 if correct else 0, elapsed_seconds=int(elapsed), target=target))
+        db.execute(update(matches).where(matches.c.id == match.id).values(
+            player_board_json=json.dumps(event["boards"]["p1"]), opponent_board_json=json.dumps(event["boards"]["p2"]), current_round=next_index))
+        if not correct:
+            q_node_key = str(question.get("knowledge") or question.get("nodeKey") or "")[:24]
+            q_node_name = str(question.get("knowledge") or question.get("nodeName") or "")[:120]
+            record_arena_outcomes(implementation, db, school_id=int(user.school_id), student_id=int(user.id),
+                subject=question["subject"], source_kind="map", details=[{
+                    "id": question["id"], "correct": False, "nodeKey": q_node_key,
+                    "nodeName": q_node_name, "questionType": question.get("questionType", "single_choice"),
+                    "typeLabel": "判断题" if question.get("questionType") == "true_false" else "选择题",
+                    "text": question.get("text", ""), "answer": question.get("answer", ""), "explanation": question.get("explanation", "")}],
+                default_node_key=q_node_key, default_node_name=q_node_name)
+            if q_node_key:
+                analytics.mark_battle_wrong_node_for_repair(
+                    implementation, db, school_id=int(user.school_id), student_id=int(user.id),
+                    subject=question["subject"], node_key=q_node_key,
+                )
+        judgment = rules.judge_winner(event["boards"], max((now - match.started_at).total_seconds(),
+            config.match_duration if next_index >= round_count else 0))
+        if judgment["result"] == "ongoing" and next_index < round_count:
+            db.execute(update(rounds).where(rounds.c.match_id == match_id, rounds.c.round_index == next_index).values(issued_at=now))
+            next_round = _round(db, rounds, match_id, next_index)
+            fresh = _row(db, matches, match_id, user)
+            outcome["nextQuestion"] = _round_payload(next_round, now, config)
+            outcome["match"] = _summary(fresh)
+            db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
+            db.commit()
+            return outcome
+        if judgment["result"] == "ongoing":
+            judgment = rules.judge_winner(event["boards"], config.match_duration)
+        result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
+        fresh = _row(db, matches, match_id, user)
+        outcome["match"] = _finish(implementation, db, matches, fresh, user, result, judgment["reason"], now)
+        db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
+        db.commit()
+        return outcome
+
+    @router.post("/student/battle/{match_id}/finish")
+    def finish(match_id: int, body: FinishBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        ensure(db)
+        match = _row(db, matches, match_id, user, lock=True)
+        if match.status == "finished":
+            return _summary(match)
+        now = datetime.utcnow()
+        boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
+        elapsed = (now - match.started_at).total_seconds()
+        config = _config_for_match(match.grade)
+        if body.forfeit and elapsed < config.match_duration:
+            result, reason = "loss", "forfeit"
+        else:
+            judgment = rules.judge_winner(boards, max(elapsed, config.match_duration if match.current_round >= _summary(match)["roundCount"] else elapsed))
+            if judgment["result"] == "ongoing":
+                raise HTTPException(409, "对战尚未结束；若要退出，请选择认输")
+            result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
+            reason = judgment["reason"]
+        payload = _finish(implementation, db, matches, match, user, result, reason, now)
+        payload["wrongItems"] = _get_match_wrong_items(db, rounds, match_id)
+        db.commit()
+        return payload
+
+    @router.get("/student/battle/history")
+    def history(limit: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        rows = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
+            matches.c.student_id == int(user.id)).order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(max(1, min(limit, 100)))).all()
+        return {"items": [_summary(row) for row in rows]}
+
+    @router.get("/student/battle/analytics")
+    def student_analytics(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        return analytics.summarize_student_battle_learning(
+            db, (matches, rounds), int(user.school_id), int(user.id), days=days
+        )
+
+    @router.get("/teacher/battle/overview")
+    def teacher_overview(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(user, "teacher", "admin")
+        from changying.services import arena_scope as ascope
+        students = ascope.teacher_visible_students(implementation, db, user, limit=100)
+        items = []
+        for stu in students:
+            summary = analytics.summarize_student_battle_learning(
+                db, (matches, rounds), int(stu.school_id), int(stu.id), days=days
+            )
+            # 严格脱敏：严禁出现其他学生真实姓名，仅展示 studentId 与统计指标
+            items.append({
+                "studentId": int(stu.id),
+                "grade": getattr(stu, "grade", None),
+                "totalMatches": summary.get("totalMatches", 0),
+                "wins": summary.get("wins", 0),
+                "winRatePct": summary.get("winRatePct", 0.0),
+                "bySubject": summary.get("bySubject", {}),
+                "weakNodes": summary.get("weakNodes", [])[:5],
+            })
+        return {
+            "role": user.role,
+            "days": days,
+            "totalStudents": len(items),
+            "items": items,
+        }
+
+    @router.get("/parent/battle/children")
+    def parent_children(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(user, "parent")
+        User = implementation.User
+        ParentStudent = getattr(implementation, "ParentStudent", None)
+        children: list[Any] = []
+        if ParentStudent is not None:
+            sids = list(
+                db.scalars(
+                    select(ParentStudent.student_id).where(
+                        ParentStudent.parent_id == user.id,
+                    )
+                ).all()
+            )
+            if sids:
+                children = db.scalars(select(User).where(User.school_id == user.school_id, User.id.in_(sids))).all()
+        items = []
+        for c in children:
+            summary = analytics.summarize_student_battle_learning(
+                db, (matches, rounds), int(c.school_id), int(c.id), days=days
+            )
+            items.append({
+                "studentId": int(c.id),
+                "grade": getattr(c, "grade", None),
+                "totalMatches": summary.get("totalMatches", 0),
+                "wins": summary.get("wins", 0),
+                "winRatePct": summary.get("winRatePct", 0.0),
+                "bySubject": summary.get("bySubject", {}),
+                "weakNodes": summary.get("weakNodes", []),
+            })
+        return {
+            "role": "parent",
+            "days": days,
+            "items": items,
+        }
+
+    app.include_router(router)
+    app.state.battle_views_installed = True
+    app.state.battle_router = router
+    return router
+
+
+__all__ = ["DAILY_MATCH_LIMIT", "install_battle_views", "register_battle_tables"]

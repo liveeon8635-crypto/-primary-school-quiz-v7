@@ -35,6 +35,7 @@ TOOL_HUB_MENUS: dict[str, list[tuple[str, str, str]]] = {
         ("assignments", "我的作业", "查看并完成待办作业"),
         ("wrongbook", "我的错题", "回看错题并继续巩固"),
         ("practice", "自主练习", "练习、针对性训练与错题巩固"),
+        ("knowledgeBattle", "知识对战", "选王塔、答题挑战匿名幽灵"),
         ("progress", "我的学情", "查看学习进度与掌握情况"),
         ("leaderboard", "班级排行", "课堂积分与班级表现排行"),
         ("account", "我的", "账号、安全与个人数据"),

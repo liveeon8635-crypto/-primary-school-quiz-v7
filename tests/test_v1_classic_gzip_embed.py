@@ -72,9 +72,14 @@ def test_v1_tool_without_page_is_native_v1_hub_not_classic_redirect():
         assert "'/v1/tool?page='" in response.text
         assert "/v1/auth-handoff" in response.text
 
-    # Every card must open a page the redirect actually allows.
+    # Legacy cards remain allowlisted and the native battle card has its own redirect.
+    native_pages = {"knowledgeBattle": "/v1/knowledge-battle"}
     for items in TOOL_HUB_MENUS.values():
-        assert {page for page, *_ in items} <= _ALLOWED_TOOL_PAGES
+        assert {page for page, *_ in items} <= _ALLOWED_TOOL_PAGES | native_pages.keys()
+    assert any(page == "knowledgeBattle" for page, *_ in TOOL_HUB_MENUS["student"])
+    for page, url in native_pages.items():
+        response = client.get(f"/v1/tool?page={page}")
+        assert response.status_code == 307 and response.headers["location"] == url
 
 
 def test_unknown_tool_page_is_safely_normalized():
