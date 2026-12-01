@@ -986,6 +986,40 @@ def install_battle_views(implementation: Any) -> Any:
             matches.c.student_id == int(user.id)).order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(max(1, min(limit, 100)))).all()
         return {"items": [_summary(row) for row in rows]}
 
+    @router.get("/student/learning/unified-summary")
+    def unified_learning_summary(user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        from changying.services import unified_learning_sync as uls
+        data = uls.collect_student_weak_nodes(
+            db, implementation, arena_tables,
+            school_id=int(user.school_id), student_id=int(user.id), grade=int(getattr(user, "grade", 5) or 5),
+        )
+        return {
+            "weakNodes": data["weakNodes"],
+            "recommendedSprints": data["recommendedSprints"],
+        }
+
+    @router.post("/student/battle/claim-chest")
+    def claim_daily_chest(user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        ensure(db)
+        now = datetime.utcnow()
+        _, _, day = pcore.school_day_bounds_utc()
+        used = int(db.scalar(select(func.count()).select_from(matches).where(
+            matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
+        if used < 3:
+            raise HTTPException(400, f"今日还需完成 {3 - used} 场对战即可开启每日皇冠宝箱")
+        awarded = pcore.award_once(
+            POINTS_CONFIG, implementation, db, user,
+            source="battle_chest", raw_points=15,
+            reason="知识对战每日皇冠宝箱奖励",
+            note=f"{day} 每日皇冠宝箱",
+            idempotency_key=f"battle-chest:{int(user.id)}:{day}",
+            related_id=0, now_utc=now,
+        )
+        db.commit()
+        return {"ok": True, "pointsAwarded": int(awarded.get("awarded", 0)), "alreadyClaimed": int(awarded.get("awarded", 0)) == 0}
+
     @router.get("/student/battle/analytics")
     def student_analytics(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)

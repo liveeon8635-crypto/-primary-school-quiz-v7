@@ -21,7 +21,7 @@ PVP_ROOM_EXPIRE_SECONDS = 300
 class PvpCreateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    room_type: Literal["friend", "ranked"] = "friend"
+    room_type: Literal["friend", "ranked", "coop_2v2"] = "friend"
     king_subject: str = Field(default="数学", max_length=12)
     map_id: str | None = Field(default=None, max_length=32)
 
@@ -262,7 +262,13 @@ def install_battle_pvp_routes(
         m_info = bmaps.get_map_by_id(chosen_map, trophies)
         if m_info is None or not m_info.get("unlocked"):
             chosen_map = bmaps.DEFAULT_MAP_ID
-        code = _gen_room_code(db, rooms) if body.room_type == "friend" else None
+        code = _gen_room_code(db, rooms) if body.room_type in ("friend", "coop_2v2") else None
+        # 运维加固：顺手清理超过 1 小时的僵尸 waiting 房间，防表膨胀
+        try:
+            stale_cut = now - timedelta(hours=1)
+            db.execute(update(rooms).where(rooms.c.status == "waiting", rooms.c.updated_at < stale_cut).values(status="cancelled"))
+        except Exception:
+            pass
         created = db.execute(
             insert(rooms).values(
                 school_id=int(user.school_id),
@@ -303,6 +309,53 @@ def install_battle_pvp_routes(
         if int(room.host_student_id) == int(user.id):
             raise HTTPException(400, "不能加入自己创建的房间")
         return _activate_room(db, room, user, body.king_subject, now)
+
+    @router.post("/student/battle/pvp/{room_id}/start-2v2")
+    def pvp_start_2v2(room_id: int, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        """Start a 2v2 co-op room immediately against dual ghosts (boosted 4000/2000 HP)."""
+        check_student(user)
+        _ensure_rooms(db)
+        now = datetime.utcnow()
+        room = db.execute(select(rooms).where(rooms.c.id == room_id, rooms.c.school_id == int(user.school_id))).first()
+        if room is None:
+            raise HTTPException(404, "房间不存在")
+        if int(room.host_student_id) != int(user.id):
+            raise HTTPException(403, "仅房主可开启 2v2 对战")
+        if room.status != "waiting":
+            return _viewer_state(room, int(user.id), now)
+        q_grade = int(room.grade or 5)
+        questions = sample_questions_fn(q_grade, room.host_king_subject)
+        subjs_all = ["数学", "语文"] if q_grade <= 2 else ["数学", "语文", "英语"]
+        guards = [s for s in subjs_all if s != room.host_king_subject]
+        coop_board = {"king_hp": 4000, "guards_hp": [2000] * len(guards), "king_shield": False, "guards_shield": [False] * len(guards)}
+        state = {
+            "startedAt": now.isoformat(),
+            "currentRound": 0,
+            "eventSeq": 0,
+            "lastEvent": None,
+            "inOvertime": False,
+            "is2v2": True,
+            "questions": questions,
+            "roundAnswers": {},
+            "pendingPicker": None,
+            "boards": {"host": dict(coop_board), "guest": dict(coop_board)},
+            "maxBoards": {"host": dict(coop_board), "guest": dict(coop_board)},
+            "towerSubjects": {
+                "host": {"king": room.host_king_subject, "guards": guards},
+                "guest": {"king": room.host_king_subject, "guards": guards},
+            },
+            "nicknames": {"host": power.nickname_for(int(user.id)) + " 蓝队", "guest": "双幽灵红队"},
+            "snapshots": {"host": {}, "guest": {}},
+            "usedSkills": {"host": [], "guest": []},
+        }
+        db.execute(
+            update(rooms)
+            .where(rooms.c.id == room_id)
+            .values(status="active", match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now)
+        )
+        db.commit()
+        fresh = db.execute(select(rooms).where(rooms.c.id == room_id)).first()
+        return _viewer_state(fresh, int(user.id), now)
 
     @router.post("/student/battle/pvp/{room_id}/cancel")
     def pvp_cancel(room_id: int, user: Any = Depends(current_user), db: Any = Depends(get_db)):
