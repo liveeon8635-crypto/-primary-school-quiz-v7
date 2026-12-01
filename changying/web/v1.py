@@ -22,7 +22,11 @@ PERSONAL_HOME_JS = r"""(function(){
       return /(?:^|; )cy_personal_home=1(?:;|$)/.test(document.cookie||"");
     }
     function isHomePath(p,q){
-      return p==="/"||p==="/v1"||p==="/v1/"||p==="/classic"||p==="/classic/"||(p==="/v1/workspace"&&q.indexOf("view=all")<0);
+      var qs=String(q||"");
+      if(p==="/classic"||p==="/classic/"){
+        return qs.indexOf("page=")<0&&qs.indexOf("embedded=1")<0;
+      }
+      return p==="/"||p==="/v1"||p==="/v1/"||(p==="/v1/workspace"&&qs.indexOf("view=all")<0);
     }
     function redirectIfHome(p,q){
       if(!isPersonalCookie())return false;

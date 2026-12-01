@@ -1192,12 +1192,23 @@ function cwRenderOneSlide(p,cur,idx,total,big,view,teacher){
       var qrow=el('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:10px'});
       var qtxt=el('div',{style:'font-weight:700;color:#1f2937;line-height:1.65;'+(big?'font-size:2.2vh':'font-size:14px'),text:'思考 '+(qi+1)+'：'+item.q});
       qrow.appendChild(qtxt);
-      var ansBox=item.a?el('div',{hidden:true,style:'margin-top:8px;padding:8px 10px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d;line-height:1.7;white-space:pre-wrap;'+(big?'font-size:2.1vh':'font-size:14px')}):null;
+      var qaOpenList=Array.isArray(view&&view.qaOpen)?view.qaOpen:[];
+      var isQaOpen=qaOpenList.indexOf(qi)>=0;
+      var ansBox=item.a?el('div',{hidden:!isQaOpen,style:'margin-top:8px;padding:8px 10px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d;line-height:1.7;white-space:pre-wrap;'+(big?'font-size:2.1vh':'font-size:14px')}):null;
       if(ansBox){
         cwAppendRichText(ansBox,'参考点拨：'+item.a);
-        var toggle=el('button',{type:'button',style:'flex:none;font-size:12px;padding:4px 10px',text:'查看点拨',onclick:function(){
+        var toggle=el('button',{type:'button',style:'flex:none;font-size:12px;padding:4px 10px',text:isQaOpen?'收起点拨':'查看点拨',onclick:function(){
           ansBox.hidden=!ansBox.hidden;
           toggle.textContent=ansBox.hidden?'查看点拨':'收起点拨';
+          if(view){
+            var arr=Array.isArray(view.qaOpen)?view.qaOpen.slice():[];
+            var pos=arr.indexOf(qi);
+            if(!ansBox.hidden&&pos<0)arr.push(qi);
+            if(ansBox.hidden&&pos>=0)arr.splice(pos,1);
+            arr.sort(function(a,b){return a-b});
+            view.qaOpen=arr;
+            if(view._qaOnChange)view._qaOnChange();
+          }
         }});
         qrow.appendChild(toggle);
       }
@@ -1257,14 +1268,14 @@ function cwControl(box,c,sid,opts){
   function publicView(v){var out={};Object.keys(v||{}).sort().forEach(function(k){if(k.charAt(0)!=='_')out[k]=v[k]});return out}
   function send(){var publicState={};Object.keys(view||{}).sort().forEach(function(k){if(k.charAt(0)!=='_')publicState[k]=view[k]});publicState=JSON.parse(JSON.stringify(publicState));var sentJson=JSON.stringify(publicState);var seq=++revision;CW_PENDING++;CW_VERSION++;
     pending=pending.then(function(){return api('/teacher/weekend/sessions/'+sid+'/courseware/view',{json:{view:publicState,stageNo:c.stageNo,page:c.page}})}).then(function(r){if(seq===revision){var nextClean=publicView(r.view),same=JSON.stringify(nextClean)===sentJson;view=r.view;msg.textContent='';if(!same)draw()}}).catch(function(e){msg.textContent=e.message}).then(function(){CW_PENDING--});}
-  function draw(){if(syncSteps)syncSteps();if(syncSlide)syncSlide();if(c.kind==='steps'&&c.params.figure&&c.params.figure.type==='calendar_compare')view._calendarOnChange=send;cwRender(stage,c,view,false,false,c.kind==='reading'?function(i){var k=view.highlight.indexOf(i);if(k>=0)view.highlight.splice(k,1);else view.highlight.push(i);draw();send()}:null)}
+  function draw(){if(syncSteps)syncSteps();if(syncSlide)syncSlide();if(c.kind==='steps'&&c.params.figure&&c.params.figure.type==='calendar_compare')view._calendarOnChange=send;if(c.kind==='slide')view._qaOnChange=send;cwRender(stage,c,view,false,false,c.kind==='reading'?function(i){var k=view.highlight.indexOf(i);if(k>=0)view.highlight.splice(k,1);else view.highlight.push(i);draw();send()}:null)}
   box._cwSyncView=function(nextView){
     if(!nextView||CW_PENDING)return;
     var curJson=JSON.stringify(publicView(view));
     var nextClean=publicView(nextView);
     var nextJson=JSON.stringify(nextClean);
     if(nextJson===curJson)return;
-    var sameSlide=c.kind==='slide'&&Number(nextClean.slideIndex||0)===Number(view.slideIndex||0);
+    var sameSlide=c.kind==='slide'&&Number(nextClean.slideIndex||0)===Number(view.slideIndex||0)&&JSON.stringify(nextClean.qaOpen||[])===JSON.stringify(view.qaOpen||[]);
     view=JSON.parse(nextJson);
     if(!sameSlide)draw();
   };

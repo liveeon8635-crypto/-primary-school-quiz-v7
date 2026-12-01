@@ -36,6 +36,33 @@ CURATED_STUDY_GUIDES: dict[tuple[str, str], dict[str, Any]] = {
         "pitfalls": ["计算面积时，底必须与对应的高相乘，切勿将底与邻边或不对应的高相乘！"],
         "summary": "转化思想：平行四边形沿高剪开平移成矩形，底不变，高不变。",
     },
+    ("数学", "G6-M2-1"): {
+        "concept": "描述物体位置必须具备三要素：观测点、方向（偏角）和距离。例如“小岛在轮船的北偏东30°方向1000米处”。",
+        "pitfalls": [
+            "方向说反：搞混观测点（“A在B的…”是以B为观测点，“B在A的…”是以A为观测点）。",
+            "偏角量错：北偏东30°是以“正北”为基准向东偏转30°，不要看成东偏北60°或混淆起始边。",
+            "相对位置与返程混淆：两物体互为观测点时，距离不变，方向正好完全相反（东↔西，南↔北，偏角角度相同，如北偏东30° ↔ 南偏西30°）。",
+        ],
+        "summary": "确定位置看三样：观测中心、偏转角度、实际距离；相对观测互看时：距离不变，偏向倒转。",
+    },
+    ("数学", "G6-M3-2"): {
+        "concept": "表示两个比相等的式子叫作比例（如 a:b = c:d）。比例的基本性质：在比例里，两个外项的积等于两个内项的积（a×d = b×c）。解比例就是利用这一性质把比例转化为方程来求解未知项。",
+        "pitfalls": [
+            "外项与内项看错：写成 a:b = c:d 时，外项是两端的 a 和 d，内项是中间的 b 和 c；写成分数形式 a/b = c/d 时，记住“交叉相乘积相等”。",
+            "含分数或小数的比例忘记先化简或统一格式，导致计算过程繁琐出错；建议先交叉相乘，再约分求解。",
+            "解出未知数后忘记代回原比例检验左右两边比值是否相等。",
+        ],
+        "summary": "解比例口诀：两内项积等于两外项积，分数形式交叉乘，转化方程细心算，代入检验保准确。",
+    },
+    ("数学", "G6-M4-2"): {
+        "concept": "分数工程问题的核心是把工作总量看作单位“1”。核心数量关系：工作效率 = 1 ÷ 工作时间；合作效率 = 各自效率之和；合作时间 = 1 ÷ (效率之和)。",
+        "pitfalls": [
+            "把合修时间错误地计算为两人时间的和或平均数（如 20天 + 30天 = 50天，或除以2得25天，这是绝对错误的！合做必定比任何一人单独做都要快！）。",
+            "混淆效率与时间：甲单独做20天，每天完成 1/20；乙单独做30天，每天完成 1/30；合作一天完成 (1/20 + 1/30) = 1/12，两队合修需要 1 ÷ 1/12 = 12天。",
+            "受具体修路长度多余数据干扰：不论修路是600米还是1200米，分率推导出的合作天数完全相同。",
+        ],
+        "summary": "工程问题抓三量：总量设为1、效率是倒数、合作用和除。两队合修天数一定少于任一队的单独天数！",
+    },
     ("英语", "G5-EN-01"): {
         "concept": "现在进行时表示现在正在进行的动作，基本结构为：主语 + be动词(am/is/are) + 动词-ing形式。",
         "pitfalls": ["容易遗漏 be 动词，或者写错动词 ing 变化规则（如双写尾字母、去不发音e等）。"],
@@ -232,9 +259,16 @@ def _check_prereqs_status(
             elif subject in ("语文", "chinese"):
                 table_name = "chinese_node_mastery"
 
-            from sqlalchemy import text
-            stmt = f"SELECT node_key, best_quiz_rate_pct FROM {table_name} WHERE student_id = :sid AND node_key IN :keys"
-            res = db.execute(text(stmt), {"sid": student_id, "keys": tuple(prereqs)}).fetchall()
+            from sqlalchemy import bindparam, text
+            stmt = text(
+                f"SELECT node_key, best_quiz_rate_pct FROM {table_name} "
+                f"WHERE student_id = :sid AND node_key IN :keys"
+            ).bindparams(bindparam("keys", expanding=True))
+            if hasattr(db, "begin_nested"):
+                with db.begin_nested():
+                    res = db.execute(stmt, {"sid": student_id, "keys": list(prereqs)}).fetchall()
+            else:
+                res = db.execute(stmt, {"sid": student_id, "keys": list(prereqs)}).fetchall()
             for row in res:
                 mastery_map[str(row[0])] = bool(int(row[1] or 0) >= 80)
         except Exception:

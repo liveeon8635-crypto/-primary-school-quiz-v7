@@ -114,10 +114,10 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/chinese-sprints": [
-      "e5df88473d5bfe181dcdbaac658e371129cd74d94916cc6969b37194f9aba8de"
+      "fded83d10270b610005f0e4d5a84f29ef24f7eda3b68f7e576dd3dc9562ab9d5"
     ],
     "/v1/chinese-star-map": [
-      "b3ef4d3bb86ff1ad48c6c1c6f5393ddd9574105e9ef5bc245f2cd07dc133088d"
+      "73e1bb7bbc39d622115196fe38d12b0b2f9d2b2c29721f73cee62883ae717cc7"
     ],
     "/v1/classroom-board/1": [
       "532cb73732c3b89e316d8433083d85385c1b5ce201905faad2f0385f900969a9"
@@ -278,10 +278,10 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/english-sprints": [
-      "229bd59a9415d7304c100a3906007b6d1bdde0515d6f6b24123b126bfecb9d93"
+      "edba15a4e18d536b375aebb62eea2a6a05945cb280db8296cbe0779425eaf820"
     ],
     "/v1/english-star-map": [
-      "2fc979f8086a1f3d2a2f849b5891badca1918173e7a9e3a7d937dc100857713f"
+      "750921dbadbf3d86965d0bd812ca461cb2ef4b649be2de8dabab1ca8e9a627fc"
     ],
     "/v1/exam-paper": [
       "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec"
@@ -365,10 +365,10 @@
       "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef"
     ],
     "/v1/math-sprints": [
-      "f1b1f8b61aff33055e9e489605d63ea17b26ea1350db724dca15d46bd5737193"
+      "1826246b914c27365ec07eebdc57d0754616b44b05da5d3a4fa2b71a2596bbeb"
     ],
     "/v1/math-star-map": [
-      "e8963ae1bbaebedb2ad41fff3d80493bd7187db32d4a862f59ea0af2686811c7"
+      "fbb0bcbf1e851e58c47cd9da2a26e7e2af3e638efd75d7f207851ff5876c8d4a"
     ],
     "/v1/my-knowledge-map": [
       "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd"
@@ -444,19 +444,19 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/weekend": [
-      "36db8edb9d5169ef6f37e4fb8472cf53bbb06d1f545eb94e7cfdbef1780a47aa"
+      "3a697e819b412f26e72ab0ea337852f270830dc50fc31ca20d39216e045d8ce2"
     ],
     "/v1/weekend-board": [
-      "3543c43c857e9ea2f46ccec8772bc9a5c546e3107fc5f3da606997ab65ebcf61"
+      "64b6133e38f32ab3227487eba5027165cbaea38dd5d5e2c0758a7d0a142264f1"
     ],
     "/v1/weekend-brief": [
       "001038d084ebbf806b1a10de1f3367f87f49007b7aacd33e633367b467672c80"
     ],
     "/v1/weekend-plan": [
-      "f643363ed129b9d5738eb2c03cd0aa4a65a057a6909cfbaaeb312c8c2844f7b6"
+      "214e7aa0277f6dd3e72ec7b846a47f8959d208417064feb814ca32fa7ada4992"
     ],
     "/v1/weekend-practice": [
-      "231ce31407a2a38e7753feee70f1c5666ca88ee59480dada6e0ae93891461321"
+      "11e10d222421fd95deec8bdceb621ad29d0d90c6b86e78f531b047c6c0e353bf"
     ],
     "/v1/weekend-report": [
       "6b0778c942bbcc9198706d3e2c30c4d7785d03115d13ba1e93a49e2524ce6f59"
@@ -524,10 +524,20 @@
       "sourceBytes": 23573,
       "compiledBytes": 24251
     },
+    "11e10d222421fd95deec8bdceb621ad29d0d90c6b86e78f531b047c6c0e353bf": {
+      "unchanged": true,
+      "sourceBytes": 174662,
+      "compiledBytes": 174662
+    },
     "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef": {
       "unchanged": true,
       "sourceBytes": 66815,
       "compiledBytes": 66815
+    },
+    "1826246b914c27365ec07eebdc57d0754616b44b05da5d3a4fa2b71a2596bbeb": {
+      "unchanged": true,
+      "sourceBytes": 136255,
+      "compiledBytes": 136255
     },
     "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d": {
       "unchanged": true,
@@ -539,15 +549,10 @@
       "sourceBytes": 2156,
       "compiledBytes": 2156
     },
-    "229bd59a9415d7304c100a3906007b6d1bdde0515d6f6b24123b126bfecb9d93": {
+    "214e7aa0277f6dd3e72ec7b846a47f8959d208417064feb814ca32fa7ada4992": {
       "unchanged": true,
-      "sourceBytes": 128487,
-      "compiledBytes": 128487
-    },
-    "231ce31407a2a38e7753feee70f1c5666ca88ee59480dada6e0ae93891461321": {
-      "unchanged": true,
-      "sourceBytes": 174026,
-      "compiledBytes": 174026
+      "sourceBytes": 266879,
+      "compiledBytes": 266879
     },
     "248d6c2291be02a088324ae890398e9e78b52691eb5b7a7a8c0762323a27015e": {
       "unchanged": true,
@@ -564,35 +569,25 @@
       "sourceBytes": 1671,
       "compiledBytes": 1671
     },
-    "2fc979f8086a1f3d2a2f849b5891badca1918173e7a9e3a7d937dc100857713f": {
-      "unchanged": true,
-      "sourceBytes": 132940,
-      "compiledBytes": 132940
-    },
     "333f5ec5354ec172e372167c58baa40d9f7ca7ba7aa7926041066968fa983458": {
       "unchanged": false,
       "sourceBytes": 16346,
       "compiledBytes": 17049
-    },
-    "3543c43c857e9ea2f46ccec8772bc9a5c546e3107fc5f3da606997ab65ebcf61": {
-      "unchanged": true,
-      "sourceBytes": 139241,
-      "compiledBytes": 139241
     },
     "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b": {
       "unchanged": false,
       "sourceBytes": 14476,
       "compiledBytes": 13174
     },
-    "36db8edb9d5169ef6f37e4fb8472cf53bbb06d1f545eb94e7cfdbef1780a47aa": {
-      "unchanged": true,
-      "sourceBytes": 195722,
-      "compiledBytes": 195722
-    },
     "3776d7a237224279edb9c17695fc7d925c3b3e16a4f6bc39f7bf7e431a56a1d7": {
       "unchanged": true,
       "sourceBytes": 2291,
       "compiledBytes": 2291
+    },
+    "3a697e819b412f26e72ab0ea337852f270830dc50fc31ca20d39216e045d8ce2": {
+      "unchanged": true,
+      "sourceBytes": 196358,
+      "compiledBytes": 196358
     },
     "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd": {
       "unchanged": true,
@@ -654,6 +649,11 @@
       "sourceBytes": 6511,
       "compiledBytes": 6556
     },
+    "64b6133e38f32ab3227487eba5027165cbaea38dd5d5e2c0758a7d0a142264f1": {
+      "unchanged": true,
+      "sourceBytes": 139877,
+      "compiledBytes": 139877
+    },
     "66710ec91f6845d1b948ed4cf0fda251342f882c5133a043b0cad217370f727e": {
       "unchanged": false,
       "sourceBytes": 293330,
@@ -673,6 +673,16 @@
       "unchanged": false,
       "sourceBytes": 12343,
       "compiledBytes": 12107
+    },
+    "73e1bb7bbc39d622115196fe38d12b0b2f9d2b2c29721f73cee62883ae717cc7": {
+      "unchanged": true,
+      "sourceBytes": 131377,
+      "compiledBytes": 131377
+    },
+    "750921dbadbf3d86965d0bd812ca461cb2ef4b649be2de8dabab1ca8e9a627fc": {
+      "unchanged": true,
+      "sourceBytes": 134253,
+      "compiledBytes": 134253
     },
     "7cc44f6c70308767d9ee5a5c6c6c634da5bf88b5d65a4a7b4966f1e66302348a": {
       "unchanged": true,
@@ -728,11 +738,6 @@
       "unchanged": false,
       "sourceBytes": 5875,
       "compiledBytes": 6410
-    },
-    "b3ef4d3bb86ff1ad48c6c1c6f5393ddd9574105e9ef5bc245f2cd07dc133088d": {
-      "unchanged": true,
-      "sourceBytes": 130064,
-      "compiledBytes": 130064
     },
     "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff": {
       "unchanged": false,
@@ -799,11 +804,6 @@
       "sourceBytes": 1255,
       "compiledBytes": 1255
     },
-    "e5df88473d5bfe181dcdbaac658e371129cd74d94916cc6969b37194f9aba8de": {
-      "unchanged": true,
-      "sourceBytes": 126037,
-      "compiledBytes": 126037
-    },
     "e6df90d263162fafcebc9bae11f4fb73303004fce3b5b9c6c60efbac5965e2aa": {
       "unchanged": true,
       "sourceBytes": 11332,
@@ -813,11 +813,6 @@
       "unchanged": false,
       "sourceBytes": 16989,
       "compiledBytes": 16879
-    },
-    "e8963ae1bbaebedb2ad41fff3d80493bd7187db32d4a862f59ea0af2686811c7": {
-      "unchanged": true,
-      "sourceBytes": 144371,
-      "compiledBytes": 144371
     },
     "e936802f99ef57c194067ecab80586ae2412bfb1c364f0a2075291ad135c2bb7": {
       "unchanged": false,
@@ -829,6 +824,11 @@
       "sourceBytes": 5562,
       "compiledBytes": 5521
     },
+    "edba15a4e18d536b375aebb62eea2a6a05945cb280db8296cbe0779425eaf820": {
+      "unchanged": true,
+      "sourceBytes": 129800,
+      "compiledBytes": 129800
+    },
     "ee5533e5aa24ae842b701cde971f1698e870e01f981d8d7cbfbc6eec1271d381": {
       "unchanged": false,
       "sourceBytes": 7290,
@@ -839,11 +839,6 @@
       "sourceBytes": 281488,
       "compiledBytes": 290182
     },
-    "f1b1f8b61aff33055e9e489605d63ea17b26ea1350db724dca15d46bd5737193": {
-      "unchanged": true,
-      "sourceBytes": 134942,
-      "compiledBytes": 134942
-    },
     "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8": {
       "unchanged": false,
       "sourceBytes": 52140,
@@ -853,11 +848,6 @@
       "unchanged": false,
       "sourceBytes": 6918,
       "compiledBytes": 6697
-    },
-    "f643363ed129b9d5738eb2c03cd0aa4a65a057a6909cfbaaeb312c8c2844f7b6": {
-      "unchanged": true,
-      "sourceBytes": 266243,
-      "compiledBytes": 266243
     },
     "f8f56c33f77910ed27ccfcd07ceabe918d7a478077bf789b962e71dc84f0b6cd": {
       "unchanged": false,
