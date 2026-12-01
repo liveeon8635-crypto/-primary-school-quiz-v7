@@ -261,7 +261,31 @@ button{font:inherit;cursor:pointer}
  var HEROES=/*__HERO_ASSETS__*/;
  var DEFAULT_MAP_URL='/*__DEFAULT_MAP_URL__*/';
  var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
- var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[];
+ var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null;
+ function unlockAudio(){try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC){return}if(!audioCtx){audioCtx=new AC()}if(audioCtx.state==='suspended'){audioCtx.resume()}}catch(_e){}}
+ function playTone(freq,dur,type,vol,delay){
+  if(ttsMuted){return}
+  try{
+   unlockAudio();if(!audioCtx){return}
+   var t0=audioCtx.currentTime+(delay||0);
+   var osc=audioCtx.createOscillator(),g=audioCtx.createGain();
+   osc.type=type||'sine';osc.frequency.setValueAtTime(freq,t0);
+   g.gain.setValueAtTime(vol||0.14,t0);
+   g.gain.exponentialRampToValueAtTime(0.001,t0+(dur||0.14));
+   osc.connect(g);g.connect(audioCtx.destination);
+   osc.start(t0);osc.stop(t0+(dur||0.14)+0.02);
+  }catch(_e){}
+ }
+ function sfx(kind){
+  if(kind==='tap'){playTone(520,0.06,'triangle',0.1,0)}
+  else if(kind==='correct'){playTone(587,0.1,'sine',0.14,0);playTone(880,0.16,'sine',0.16,0.08)}
+  else if(kind==='wrong'){playTone(220,0.14,'sawtooth',0.1,0);playTone(170,0.18,'sawtooth',0.1,0.1)}
+  else if(kind==='attack'){playTone(320,0.09,'sawtooth',0.12,0);playTone(140,0.18,'square',0.15,0.07)}
+  else if(kind==='crit'){playTone(660,0.08,'square',0.14,0);playTone(990,0.12,'triangle',0.16,0.06);playTone(180,0.2,'sawtooth',0.16,0.12)}
+  else if(kind==='shield'){playTone(440,0.1,'sine',0.12,0);playTone(660,0.12,'sine',0.12,0.07);playTone(880,0.18,'triangle',0.14,0.14)}
+  else if(kind==='skill'){playTone(523,0.1,'triangle',0.16,0);playTone(659,0.1,'triangle',0.16,0.08);playTone(784,0.12,'triangle',0.18,0.16);playTone(1046,0.28,'sine',0.2,0.24)}
+  else if(kind==='win'){playTone(523,0.12,'sine',0.15,0);playTone(659,0.12,'sine',0.15,0.1);playTone(784,0.14,'sine',0.16,0.2);playTone(1046,0.32,'triangle',0.18,0.32)}
+ }
  function heroFor(subj){return HEROES[subj]||HEROES['数学']}
  function token(){try{var k=localStorage.getItem('v717Remember')==='1'?localStorage.getItem(tokenKey):sessionStorage.getItem(tokenKey);return k||sessionStorage.getItem(tokenKey)||localStorage.getItem(tokenKey)||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||''}catch(e){return ''}}
  function request(path,method,data){var headers={'Accept':'application/json'};var t=token();if(t){headers.Authorization='Bearer '+t}if(data){headers['Content-Type']='application/json'}return fetch(path,{method:method||'GET',headers:headers,body:data?JSON.stringify(data):undefined,cache:'no-store'}).then(function(r){return r.text().then(function(raw){var obj={};try{obj=raw?JSON.parse(raw):{}}catch(e){}if(!r.ok){throw new Error(obj.detail||'请求失败（'+r.status+'）')}return obj})})}
@@ -414,6 +438,7 @@ button{font:inherit;cursor:pointer}
   var isP1Act=event.attacker==='p1';
   var towerKey=target==='king'?'King':target==='guard:0'?'Guard0':'Guard1';
   if(action==='skill'){
+   sfx('skill');
    showSkillBanner('⚡ '+(event.skillName||'神话大招')+(event.awakened?' ★觉醒':'')+'！');
    if(event.skillSubject==='语文'){
     var pfx=isP1Act?'p':'e';
@@ -424,6 +449,7 @@ button{font:inherit;cursor:pointer}
    }
   }
   if(action==='defend'){
+   sfx('shield');
    var dNodeId=(isP1Act?'p':'e')+towerKey,dn=el(dNodeId);
    if(dn){dn.className=dn.className.replace(/\s*shield-pulse/g,'')+' shield-pulse';setTimeout(function(){dn.className=dn.className.replace(/\s*shield-pulse/g,'')},650)}
    showFloatPop(dNodeId,'+'+(event.healed||0)+' HP 🛡️','');
@@ -431,6 +457,7 @@ button{font:inherit;cursor:pointer}
    sayReferee(isP1Act?'金光护盾就位！':'对手筑起了护盾！');
    return;
   }
+  sfx(event.crit?'crit':'attack');
   var isPlayerTarget=event.defender==='p1',targetId=(isPlayerTarget?'p':'e')+towerKey;
   var u=el('chargeUnit'),qSubj=(current&&current.question&&current.question.subject)||'数学';
   var laneX=event.lane==='left'?'20%':event.lane==='right'?'80%':'50%';
@@ -531,6 +558,7 @@ button{font:inherit;cursor:pointer}
    var b=document.createElement('button');b.type='button';b.className='option';
    b.textContent=String.fromCharCode(65+index)+'  '+value;
    b.onclick=function(){
+    unlockAudio();sfx('tap');
     selected=index;
     var all=box.querySelectorAll('.option');
     for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
@@ -606,6 +634,7 @@ button{font:inherit;cursor:pointer}
   stopTimers();current=null;
   show('startbox',false);show('gamebox',false);show('resultbox',true);
   var result=summary.result||'draw';
+  if(result==='win'){sfx('win')}
   text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
   if(summary.newTrophies!=null){setRankBadge(summary.newTrophies,summary.tier)}
   if(summary.crowns){paintCrowns(summary.crowns)}
@@ -667,6 +696,7 @@ button{font:inherit;cursor:pointer}
  if(el('modeDefend')){el('modeDefend').onclick=function(){setActionMode('defend')}}
  if(el('modeSkill')){el('modeSkill').onclick=function(){if(!this.disabled){setActionMode('skill')}}}
  el('start').onclick=function(){
+  unlockAudio();sfx('tap');
   setError('');el('start').disabled=true;
   request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
@@ -678,6 +708,7 @@ button{font:inherit;cursor:pointer}
  if(el('muteBtn')){el('muteBtn').onclick=function(){ttsMuted=!ttsMuted;text('muteBtn',ttsMuted?'自动读：关':'自动读：开');el('muteBtn').className='tts-btn'+(ttsMuted?' muted':'');if(ttsMuted&&typeof cyStopArenaTTS==='function'){try{cyStopArenaTTS()}catch(_e){}}}}
  function runDemo(){
   if(busy){return}
+  unlockAudio();sfx('tap');
   busy=true;
   var demoBtn=el('demoBtn');if(demoBtn){demoBtn.disabled=true}
   previewDefaultBoards();
