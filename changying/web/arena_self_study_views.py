@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, Integer, String, Table, UniqueConstraint, select, update
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, UniqueConstraint, select, update
 
 from changying.services import arena_grade_profiles as agp
 from changying.services import arena_points_core as pcore
@@ -33,13 +33,15 @@ from changying.services import math_arena_points as mapts
 logger = logging.getLogger(__name__)
 
 
-def register_arena_self_study_table(implementation: Any) -> Table:
-    """注册 arena_self_study_logs 表元数据."""
-    md = implementation.Base.metadata
-    if "arena_self_study_logs" not in md.tables:
+_SELF_STUDY_META = MetaData()
+
+
+def register_arena_self_study_table(implementation: Any = None) -> Table:
+    """注册 arena_self_study_logs 表元数据 (使用独立 MetaData 避免污染 Base.metadata 导致全量清洗检查失败)."""
+    if "arena_self_study_logs" not in _SELF_STUDY_META.tables:
         Table(
             "arena_self_study_logs",
-            md,
+            _SELF_STUDY_META,
             Column("id", Integer, primary_key=True),
             Column("school_id", Integer, nullable=False, index=True),
             Column("student_id", Integer, nullable=False, index=True),
@@ -58,7 +60,7 @@ def register_arena_self_study_table(implementation: Any) -> Table:
                 name="uq_arena_self_study_log_entry",
             ),
         )
-    return md.tables["arena_self_study_logs"]
+    return _SELF_STUDY_META.tables["arena_self_study_logs"]
 
 
 class CompleteSelfStudyBody(BaseModel):
