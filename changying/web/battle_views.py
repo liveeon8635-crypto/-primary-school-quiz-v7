@@ -887,13 +887,39 @@ def install_battle_views(implementation: Any) -> Any:
                     implementation, db, school_id=int(user.school_id), student_id=int(user.id),
                     subject=question["subject"], node_key=q_node_key,
                 )
-        judgment = rules.judge_winner(event["boards"], max((now - match.started_at).total_seconds(),
-            config.match_duration if next_index >= round_count else 0))
+        elapsed_match = (now - match.started_at).total_seconds()
+        in_overtime = bool(match_ext.get("inOvertime"))
+        if in_overtime:
+            ot_start_raw = match_ext.get("overtimeStartedAt")
+            ot_elapsed = (now - datetime.fromisoformat(ot_start_raw)).total_seconds() if ot_start_raw else 0.0
+            ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
+            judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, ot_elapsed)
+            if judgment["result"] == "ongoing" and next_index >= round_count:
+                judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, rules.OVERTIME_SECONDS)
+        else:
+            if rules.should_enter_overtime(event["boards"], elapsed_match, in_overtime=False, config=config) and next_index < round_count:
+                in_overtime = True
+                match_ext["inOvertime"] = True
+                match_ext["overtimeStartedAt"] = now.isoformat()
+                match_ext["overtimeStartCrowns"] = crowns
+                db.execute(update(matches).where(matches.c.id == match.id).values(ext_json=json.dumps(match_ext, ensure_ascii=False)))
+                judgment = {"result": "ongoing", "winner": None, "reason": "overtime_started", "crowns": crowns}
+            else:
+                judgment = rules.judge_winner(event["boards"], max(elapsed_match,
+                    config.match_duration if next_index >= round_count else 0))
         if judgment["result"] == "ongoing" and next_index < round_count:
             db.execute(update(rounds).where(rounds.c.match_id == match_id, rounds.c.round_index == next_index).values(issued_at=now))
             next_round = _round(db, rounds, match_id, next_index)
             fresh = _row(db, matches, match_id, user)
-            outcome["nextQuestion"] = _round_payload(next_round, now, config)
+            next_q_payload = _round_payload(next_round, now, config)
+            if in_overtime:
+                next_q_payload["inOvertime"] = True
+                next_q_payload["overtimeSeconds"] = rules.OVERTIME_SECONDS
+                if next_q_payload["question"].get("subject") == "英语" or next_q_payload["question"].get("questionType") in ("fill_blank", "listening"):
+                    next_q_payload["secondsRemaining"] = max(30, int(next_q_payload.get("secondsRemaining", 20)))
+                    next_q_payload["autoSpeak"] = True
+            outcome["inOvertime"] = in_overtime
+            outcome["nextQuestion"] = next_q_payload
             outcome["match"] = _summary(fresh)
             db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
             db.commit()

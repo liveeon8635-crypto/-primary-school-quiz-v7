@@ -499,10 +499,16 @@ button{font:inherit;cursor:pointer}
   roundIndex=payload.roundIndex;selected=null;
   answerKey=payload.answerKey||'battle:'+matchId+':'+roundIndex+':'+String(new Date().getTime());
   show('startbox',false);show('resultbox',false);show('gamebox',true);
-  var root=el('appRoot');if(root){root.className='app'+(isLowGrade()?' ma-age-g12':'')}
-  text('round','第 '+(roundIndex+1)+'/'+roundCount+' 题');
+  var root=el('appRoot');
+  if(root){
+   var rCls='app'+(isLowGrade()?' ma-age-g12':'');
+   if(payload.inOvertime){rCls+=' overtime-mode';showSkillBanner('⚡ 加时赛 120 秒 · 突然死亡！');sayReferee('加时赛开启！再拆任意一塔立刻绝杀！')}
+   root.className=rCls;
+  }
+  text('round',(payload.inOvertime?'⚡加时 · ':'')+'第 '+(roundIndex+1)+'/'+roundCount+' 题');
   text('subject',payload.question.subject+' · '+(payload.question.knowledge||'综合'));
   text('question',payload.question.text);
+  if(payload.autoSpeak){speakQuestion(payload.question)}
   var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
   (payload.question.options||[]).forEach(function(value,index){
    var b=document.createElement('button');b.type='button';b.className='option';
