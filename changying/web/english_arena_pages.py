@@ -4,7 +4,7 @@ from __future__ import annotations
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
-from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS
+from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS, BOOK_PAGES_JS
 from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
@@ -1002,7 +1002,7 @@ function emLoad(){
 eaBoot(emLoad);
 """
 
-ENGLISH_SPRINTS_JS = COMMON_ENGLISH_JS + r"""
+ENGLISH_SPRINTS_JS = COMMON_ENGLISH_JS + BOOK_PAGES_JS + r"""
 var ES_DATA=null,ES_TASKS=[],ES_ATT=null,ES_ANS={},ES_IDX=0,ES_PLAY={},ES_TIMER=null,ES_LEFT=0,ES_QLEFT=0,ES_SUBMITTING=false;
 var ES_BOX=el('div',{class:'ma-wrap'}),ES_TOP=el('div'),ES_NOTE=el('div',{class:'ma-notice'}),ES_BODY=el('div');
 root.textContent='';
@@ -1059,6 +1059,7 @@ function esRenderLobby(){
           el('span',{class:'ma-pill',text:'最高：'+tierTxt}))),
       go));
   });
+  BOOK_PAGES.mount(grid,'.ma-sprint');
   ES_BODY.appendChild(grid);
 }
 
