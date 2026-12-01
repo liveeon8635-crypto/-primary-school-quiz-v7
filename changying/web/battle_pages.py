@@ -153,9 +153,15 @@ button{font:inherit;cursor:pointer}
 .skill-chip{display:block;text-decoration:none;background:#edf2fd;border:1px solid #d5e0f7;border-radius:9px;padding:4px 5px;font-size:9px;color:#2c3e6b;text-align:center;line-height:1.3}
 .skill-chip.ready{background:#fff6dc;border-color:#f3c456;color:#7a4500}
 .skill-chip b{display:block;font-size:10px}
-.pvp-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
-.pvp-btn{height:34px;border-radius:10px;border:1.5px solid #cbd6f0;background:#fff;color:#243563;font-size:11px;font-weight:800}
+.pvp-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:6px}
+.pvp-btn{height:32px;border-radius:10px;border:1.5px solid #cbd6f0;background:#fff;color:#243563;font-size:10px;font-weight:800;padding:0 3px}
 .pvp-btn.ranked{border-color:#e89b2d;background:#fff8e6;color:#8a4d00}
+.pvp-btn.coop{border-color:#38a169;background:#ecfdf5;color:#14532d}
+.chest-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding:5px 8px;border-radius:10px;background:linear-gradient(90deg,#fff6d6,#ffebb0);border:1px solid #f0be4a;font-size:10px;color:#7a4400;font-weight:800}
+.chest-btn{padding:3px 9px;border-radius:8px;border:0;background:#e58e09;color:#fff;font-size:10px;font-weight:800}
+.chest-btn:disabled{opacity:.45}
+.confetti-piece{position:absolute;width:8px;height:8px;border-radius:2px;pointer-events:none;z-index:25;animation:confettiFall 1.3s ease-out forwards}
+@keyframes confettiFall{0%{transform:translate(0,0) rotate(0deg);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(540deg);opacity:0}}
 .pvp-panel{margin-top:6px;padding:7px 8px;border-radius:10px;background:#eef3ff;border:1px solid #cddaf8;font-size:11px;color:#223463;text-align:center}
 .pvp-code-row{display:flex;gap:5px;margin-top:5px}
 .pvp-input{flex:1;min-width:0;height:32px;border-radius:8px;border:1px solid #b7c7eb;padding:0 8px;font-size:12px;text-align:center;font-weight:800}
@@ -250,8 +256,13 @@ button{font:inherit;cursor:pointer}
     <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
     <button id="start" class="primary" disabled>⚔️ 开始幽灵对战</button>
     <div class="pvp-row">
-      <button id="pvpRankedBtn" type="button" class="pvp-btn ranked">🌐 真人排位匹配</button>
-      <button id="pvpFriendBtn" type="button" class="pvp-btn">🤝 好友房间约战</button>
+      <button id="pvpRankedBtn" type="button" class="pvp-btn ranked">🌐 真人排位</button>
+      <button id="pvpFriendBtn" type="button" class="pvp-btn">🤝 好友约战</button>
+      <button id="pvp2v2Btn" type="button" class="pvp-btn coop">👥 2v2组队</button>
+    </div>
+    <div id="chestBar" class="chest-bar">
+      <span id="chestText">🎁 每日宝箱：今日 0/3 场解锁 +15 积分</span>
+      <button id="chestBtn" type="button" class="chest-btn" disabled>领取</button>
     </div>
     <div id="pvpPanel" class="pvp-panel hidden">
       <div id="pvpStatusText">选择创建 4 位房间码或输入好友房间码加入（友谊切磋不掉杯）</div>
@@ -261,6 +272,7 @@ button{font:inherit;cursor:pointer}
         <input id="pvpCodeInput" class="pvp-input" maxlength="4" placeholder="4位房间码" />
         <button id="pvpJoinBtn" type="button" class="pvp-btn ranked" style="padding:0 10px">加入</button>
       </div>
+      <button id="pvpStart2v2Btn" type="button" class="pvp-btn coop hidden" style="margin-top:5px;width:100%">⚡ 立即开战 2v2（对战双幽灵）</button>
       <button id="pvpCancelBtn" type="button" class="tts-btn hidden" style="margin-top:5px">取消等待 / 转幽灵对战</button>
     </div>
     <button id="demoBtn" type="button" class="tts-btn" style="margin-top:6px;width:100%;justify-content:center;padding:6px 0;font-weight:800">🎬 演示对战动效（过桥暴击 / 筑盾 / 觉醒大招）</button>
@@ -739,7 +751,7 @@ button{font:inherit;cursor:pointer}
   stopTimers();current=null;
   show('startbox',false);show('gamebox',false);show('resultbox',true);
   var result=summary.result||'draw';
-  if(result==='win'){sfx('win')}
+  if(result==='win'){sfx('win');fireConfetti()}
   text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
   if(summary.newTrophies!=null){setRankBadge(summary.newTrophies,summary.tier)}
   if(summary.crowns){paintCrowns(summary.crowns)}
@@ -780,6 +792,9 @@ button{font:inherit;cursor:pointer}
   request(API+'/status').then(function(data){
    userGrade=data.grade;
    setDaily(data.usedToday,data.dailyLimit);
+   var usedCnt=Number(data.usedToday||0);
+   text('chestText',usedCnt>=3?'🎁 每日皇冠宝箱已就绪！（+15 积分）':'🎁 每日宝箱：今日 '+usedCnt+'/3 场解锁 +15 积分');
+   if(el('chestBtn')){el('chestBtn').disabled=usedCnt<3}
    setRankBadge(data.trophies||0,data.tier);
    text('powerBadge','⚔️ 战力 '+(data.powerScore||0));
    heroSkills=data.heroSkills||{};heroRelics=data.heroRelics||{};
@@ -907,6 +922,41 @@ button{font:inherit;cursor:pointer}
    request(API+'/pvp/'+pvpRoomId+'/state').then(applyPvpState).catch(function(){});
   },1000);
  }
+ function fireConfetti(){
+  var root=el('appRoot');if(!root){return}
+  var cols=['#ffd84d','#ff5c6c','#4cd9ff','#6effa0','#c77dff'];
+  for(var i=0;i<22;i++){
+   var d=document.createElement('span');d.className='confetti-piece';
+   d.style.left=(20+Math.random()*60)+'%';d.style.top='42%';
+   d.style.background=cols[i%cols.length];
+   d.style.setProperty('--dx',Math.round((Math.random()-0.5)*220)+'px');
+   d.style.setProperty('--dy',Math.round(-80+Math.random()*240)+'px');
+   root.appendChild(d);
+   (function(node){setTimeout(function(){if(node&&node.parentNode){node.parentNode.removeChild(node)}},1350)})(d);
+  }
+ }
+ if(el('pvp2v2Btn')){el('pvp2v2Btn').onclick=function(){
+  unlockAudio();startBgm();sfx('tap');setError('');
+  show('pvpPanel',true);show('pvpFriendControls',false);show('pvpCancelBtn',true);
+  request(API+'/pvp/create','POST',{room_type:'coop_2v2',king_subject:el('kingSubject').value,map_id:selectedMapId}).then(function(st){
+   text('pvpStatusText','2v2 组队房已建好！队友输码加入蓝队，或直接开打双幽灵：');
+   text('pvpCodeShow',st.roomCode||'----');show('pvpCodeShow',true);show('pvpStart2v2Btn',true);
+   startPvpPolling(st.roomId);
+  }).catch(function(err){setError(err.message);show('pvpPanel',false)});
+ }}
+ if(el('pvpStart2v2Btn')){el('pvpStart2v2Btn').onclick=function(){
+  if(!pvpRoomId){return}
+  unlockAudio();sfx('skill');
+  request(API+'/pvp/'+pvpRoomId+'/start-2v2','POST',{}).then(function(st){show('pvpStart2v2Btn',false);applyPvpState(st)}).catch(function(err){setError(err.message)});
+ }}
+ if(el('chestBtn')){el('chestBtn').onclick=function(){
+  unlockAudio();sfx('crown');
+  request(API+'/claim-chest','POST',{}).then(function(res){
+   fireConfetti();
+   el('chestBtn').disabled=true;
+   text('chestText',res.alreadyClaimed?'🎁 今日皇冠宝箱已领取！':'🎉 领取成功！获得 +'+(res.pointsAwarded||15)+' 积分！');
+  }).catch(function(err){setError(err.message)});
+ }}
  if(el('pvpFriendBtn')){el('pvpFriendBtn').onclick=function(){unlockAudio();sfx('tap');show('pvpPanel',true);show('pvpFriendControls',true);show('pvpCodeShow',false);show('pvpCancelBtn',false);text('pvpStatusText','创建 4 位房间码或输入好友房间码加入（友谊切磋不掉杯）')}}
  if(el('pvpRankedBtn')){el('pvpRankedBtn').onclick=function(){
   unlockAudio();sfx('tap');setError('');show('pvpPanel',true);show('pvpFriendControls',false);show('pvpCodeShow',false);show('pvpCancelBtn',true);
