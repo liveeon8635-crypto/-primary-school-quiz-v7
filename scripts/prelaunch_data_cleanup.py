@@ -89,6 +89,7 @@ KEEP_TABLES = (
     "audit_logs", "product_feedback_attachments", "product_feedback_followup_attachments", "product_feedback_rewards",
     "schema_migrations",
     "battle_matches", "battle_rounds",  # Preserve knowledge battle history in the retired cleanup tool.
+    "arena_self_study_logs",
 )
 
 CONFIRM_FLAG = "--i-have-a-backup"

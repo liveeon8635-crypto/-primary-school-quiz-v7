@@ -30,6 +30,7 @@ from changying.services import arena_semester as asem
 from changying.services import exam_sprints as es
 from changying.services import math_arena_points as mapts
 from changying.services import math_builtin_map as mbm
+from changying.web.arena_self_study_views import process_self_study_reward
 from changying.web.arena_wrongbook import record_arena_outcomes
 from changying.web.knowledge_map_views import NO_CACHE
 
@@ -469,6 +470,11 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
             subject="数学", source_kind="map", details=details,
             default_node_key=key, default_node_name=node_name,
         )
+        if passed_light:
+            process_self_study_reward(
+                implementation, db, u,
+                subject="数学", target_kind="map", target_key=key,
+            )
         db.commit()
         map_payload = build_map_payload(db, u, grade=target_grade)
         return {
@@ -721,6 +727,11 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
             implementation, db, school_id=int(u.school_id), student_id=int(u.id),
             subject="数学", source_kind="sprint", details=result["details"],
         )
+        if result["tier"]["passed"]:
+            process_self_study_reward(
+                implementation, db, u,
+                subject="数学", target_kind="sprint", target_key=row.slug,
+            )
         db.commit()
         return {
             "attemptId": row.id,
