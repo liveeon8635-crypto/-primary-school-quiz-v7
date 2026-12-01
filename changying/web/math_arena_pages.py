@@ -332,6 +332,21 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
   html.ma-arena-mobile-layout .ma-helper-close{display:inline-flex;position:absolute;top:3px;right:4px;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:50%;background:#f4ece4;color:var(--ma-brand);font-size:22px;line-height:1;cursor:pointer}
   html.ma-arena-mobile-layout .ma-helper-fab{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 7px;border:1px solid #efc0bc;border-radius:999px;background:#fff;color:var(--ma-brand);font-size:11px;font-weight:800;box-shadow:var(--m-sh-2);cursor:pointer}
 }
+.ma-module-tabs,.ma-node-confirm,.ma-node-description{display:none}
+@media(max-width:640px){
+  .ma-map-detail{display:none!important}
+  .ma-module-tabs{display:flex;grid-column:1/-1;gap:4px;overflow-x:auto;padding:5px 2px 0;border-bottom:2px solid var(--ma-brand)}
+  .ma-module-tab{flex:1;min-width:0;min-height:48px;padding:8px 6px;border:1px solid #e0c9ba;border-bottom:0;border-radius:12px 12px 0 0;background:#f2e8dd;color:var(--m-text-2);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .ma-module-tab[aria-selected="true"]{background:var(--ma-brand);color:white;box-shadow:0 -3px 0 var(--ma-brand-dark)}
+  .ma-module-tab:focus-visible,.ma-map-modules .ma-node:focus-visible{outline:3px solid #276b9b;outline-offset:2px}
+  .ma-map-modules .ma-domain[data-active="false"]{display:none}
+  .ma-map-modules .ma-node.sel{transform:none;box-shadow:none}
+  .ma-map-modules .ma-node.ma-confirmed{transform:translateY(-3px);border:2px solid var(--ma-brand);box-shadow:0 5px 0 var(--ma-brand-dark),0 9px 16px rgba(80,40,20,.16);background:#fff4e6}
+  .ma-map-modules .ma-node-left{min-width:0;flex-wrap:wrap}
+  .ma-confirmed .ma-node-description{display:block;flex-basis:100%;font-size:12px;line-height:1.4;color:var(--ma-muted)}
+  .ma-confirmed .ma-node-confirm{display:block;flex-basis:100%;font-size:12px;line-height:1.5;color:var(--ma-brand);font-weight:700}
+}
+@media(max-width:640px) and (prefers-reduced-motion:reduce){.ma-map-modules .ma-node.ma-confirmed{transform:none;transition:none;animation:none}}
 </style>"""
 
 COMMON_ARENA_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
@@ -715,7 +730,66 @@ function maQuestionHint(q){
 }
 """
 
-STAR_MAP_JS = COMMON_ARENA_JS + r"""
+# Shared only by student maps; sprints and teacher hubs keep their flows.
+MAP_MODULES_JS = r"""
+var MAP_UI=(function(){
+  var host=null,active=null,confirmed=null,busy=false,seenHash=null,mobile=window.matchMedia('(max-width:640px)');
+  function each(list,fn){Array.prototype.forEach.call(list,fn)}
+  function update(){
+    if(!host)return;
+    each(host.querySelectorAll('.ma-domain'),function(card){
+      var on=card.getAttribute('data-module')===active;
+      card.setAttribute('data-active',on?'true':'false');
+      if(mobile.matches){card.setAttribute('role','tabpanel');card.setAttribute('aria-labelledby',card.id+'-tab')}
+      else{card.removeAttribute('role');card.removeAttribute('aria-labelledby')}
+    });
+    each(host.querySelectorAll('.ma-module-tab'),function(tab){var on=tab.getAttribute('data-module')===active;tab.setAttribute('aria-selected',on?'true':'false');tab.tabIndex=on?0:-1});
+    each(host.querySelectorAll('.ma-node'),function(btn){
+      var on=mobile.matches&&btn.getAttribute('data-node')===confirmed;
+      btn.classList.toggle('ma-confirmed',on);
+      if(mobile.matches){btn.classList.remove('sel');btn.setAttribute('aria-pressed',on?'true':'false')}
+      else{btn.removeAttribute('aria-pressed');btn.classList.toggle('sel',btn.getAttribute('data-desktop-selected')==='true')}
+      var note=btn.querySelector('.ma-node-confirm');if(note)note.textContent=busy&&on?'正在准备测试…':'再点开始测试';
+    });
+  }
+  function reset(){confirmed=null;update()}
+  function focus(key){
+    reset();if(!host)return;
+    each(host.querySelectorAll('.ma-node'),function(btn){var on=btn.getAttribute('data-node')===key;btn.setAttribute('data-desktop-selected',on?'true':'false');if(on)active=btn.closest('.ma-domain').getAttribute('data-module')});update();
+  }
+  function mount(target,start){
+    host=target;host.classList.add('ma-map-modules');
+    var old=host.querySelector('.ma-module-tabs');if(old)old.parentNode.removeChild(old);
+    var cards=host.querySelectorAll('.ma-domain'),tabs=el('div',{class:'ma-module-tabs',role:'tablist','aria-label':'知识模块'}),valid=false;
+    each(cards,function(card){if(card.getAttribute('data-module')===active)valid=true});
+    if(!valid)active=cards.length?cards[0].getAttribute('data-module'):null;
+    each(cards,function(card,i){
+      var key=card.getAttribute('data-module');card.id='ma-module-'+i;
+      var tab=el('button',{type:'button',class:'ma-module-tab',id:card.id+'-tab',role:'tab','aria-controls':card.id,'data-module':key,text:card.querySelector('h3').textContent});
+      tab.onclick=function(){if(busy)return;active=key;reset()};
+      tab.onkeydown=function(e){var next=i;if(e.key==='ArrowRight')next=(i+1)%cards.length;else if(e.key==='ArrowLeft')next=(i+cards.length-1)%cards.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=cards.length-1;else return;e.preventDefault();if(!busy){tabs.children[next].click();tabs.children[next].focus()}};
+      tabs.appendChild(tab);
+    });
+    host.insertBefore(tabs,host.firstChild);
+    each(host.querySelectorAll('.ma-node'),function(btn){
+      var previous=btn.onclick,key=btn.getAttribute('data-node');
+      btn.setAttribute('data-desktop-selected',btn.classList.contains('sel')?'true':'false');
+      if(btn.getAttribute('data-node-detail')&&!btn.querySelector('.ma-node-description'))btn.querySelector('.ma-node-left').appendChild(el('span',{class:'ma-node-description',text:btn.getAttribute('data-node-detail')}));
+      if(!btn.querySelector('.ma-node-confirm'))btn.querySelector('.ma-node-left').appendChild(el('span',{class:'ma-node-confirm',text:'再点开始测试'}));
+      btn.onclick=function(e){
+        if(busy)return;
+        if(!mobile.matches){if(previous)previous.call(btn,e);each(host.querySelectorAll('.ma-node'),function(b){b.setAttribute('data-desktop-selected',b.classList.contains('sel')?'true':'false')});return}
+        if(confirmed===key){start(key);return}
+        confirmed=key;update();
+      };
+    });update();
+  }
+  if(mobile.addListener)mobile.addListener(function(){reset()});
+  return {locationNode:function(){var hash=location.hash||'';if(hash===seenHash)return null;seenHash=hash;return /[#&]node=([^&]+)/.exec(hash)},mount:mount,focus:focus,reset:reset,begin:function(){if(busy)return false;busy=true;update();return true},ready:function(){busy=false;update()}};
+})();
+"""
+
+STAR_MAP_JS = COMMON_ARENA_JS + MAP_MODULES_JS + r"""
 var MSM=null,MSEL=null,MTASKS=[],MTOP=null,MSUM=null,MMSG=null,MDETAIL=null,MQUIZ=null,MGRID=null,MMODE='map',MGRADE=maInitGrade(),MEXIT=null;
 function mQuizBack(){
   var link=MTOP&&MTOP.querySelector(MA_ARENA_MOBILE_LAYOUT?'.ma-mobile-row-main > .ma-link-btn':'.ma-topbar-left .ma-link-btn');
@@ -746,7 +820,7 @@ function mIsReviewDue(n){
 }
 function mScrollToNode(key){
   var elBtn=MGRID&&MGRID.querySelector('[data-node="'+key+'"]');
-  if(elBtn&&elBtn.scrollIntoView)elBtn.scrollIntoView({behavior:'smooth',block:'center'});
+  if(elBtn&&elBtn.scrollIntoView)elBtn.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
 }
 function mFocusNode(key){
   if(!MSM||!MSM.nodes)return;
@@ -755,6 +829,7 @@ function mFocusNode(key){
   MSEL=hit.key;
   mRenderGrid();
   mRenderDetail(hit);
+  MAP_UI.focus(hit.key);
   mScrollToNode(hit.key);
 }
 function mTag(light){
@@ -840,7 +915,7 @@ function mRenderGrid(){
   var curG=(MSM&&MSM.grade)||MGRADE||5;
   var domMap=DOM_SUBS_BY_GRADE[curG]||DOM_SUBS_BY_GRADE[5];
   MSM.units.forEach(function(u){
-    var box=el('div',{class:'ma-domain dom-'+u.key});
+    var box=el('div',{class:'ma-domain dom-'+u.key,'data-module':u.key});
     box.appendChild(el('div',{class:'ma-domain-h'},
       el('div',{},el('h3',{text:u.name}),el('div',{class:'ma-domain-sub',text:domMap[u.key]||''})),
       el('span',{class:'ma-domain-cnt',text:u.litNodes+'/'+u.totalNodes+' 已点亮'})));
@@ -853,13 +928,14 @@ function mRenderGrid(){
         hasT?el('span',{class:'ma-task-badge',text:'老师任务'}):null,
         isRev?el('span',{class:'ma-tag review-due',text:'需温习'}):null,
         mTag(n.light));
-      list.appendChild(el('button',{type:'button',class:cls,'data-node':n.key,onclick:function(){
+      list.appendChild(el('button',{type:'button',class:cls,'data-node':n.key,'data-node-detail':n.detail||'',onclick:function(){
         MSEL=n.key;mRenderGrid();mRenderDetail(n);
       }},el('span',{class:'ma-node-left'},el('span',{class:'ma-node-key',text:n.key}),el('span',{class:'ma-node-name',text:n.name})),rightTags));
     });
     box.appendChild(list);
     MGRID.appendChild(box);
   });
+  MAP_UI.mount(MGRID,function(key){var n=MSM.nodes.filter(function(x){return x.key===key})[0];if(n)mStartQuiz(n)});
 }
 function mRenderDetail(n){
   MDETAIL.textContent='';
@@ -882,10 +958,12 @@ function mRenderDetail(n){
   MDETAIL.appendChild(el('div',{class:'ma-card ma-detail'},closeBtn,info,act));
 }
 function mStartQuiz(n){
+  if(!MAP_UI.begin())return;
+  MAP_UI.focus(n.key);
   maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
   mSay('正在准备题目…');
   api('/student/math-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(d){
-    mSay('');MMODE='quiz';
+    MAP_UI.ready();MAP_UI.reset();mSay('');MMODE='quiz';
     MSUM.style.display='none';MDETAIL.style.display='none';MGRID.style.display='none';
     MQUIZ.style.display='';MQUIZ.textContent='';
     var ageProf=d.ageProfile||(MSM&&MSM.ageProfile)||{};
@@ -900,7 +978,7 @@ function mStartQuiz(n){
     function exitQuiz(){
       if(window.cyStopArenaTTS)window.cyStopArenaTTS();
       if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e){}}
-      MMODE='map';MEXIT=null;MQUIZ.style.display='none';MQUIZ.textContent='';
+      MAP_UI.reset();MMODE='map';MEXIT=null;MQUIZ.style.display='none';MQUIZ.textContent='';
       maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
       MSUM.style.display='';MDETAIL.style.display='';MGRID.style.display='';mQuizBack();
     }
@@ -1019,33 +1097,34 @@ function mStartQuiz(n){
     }
     renderStep();
     window.scrollTo(0,0);
-  }).catch(function(e){mSay(e.message,true)});
+  }).catch(function(e){MAP_UI.ready();mSay(e.message,true)});
 }
-function mLoad(reqGrade){
+function mLoad(reqGrade,reqNode){
+  MAP_UI.reset();
   var g=reqGrade||MGRADE||maInitGrade();
   root.textContent='';
   MTOP=el('div');MSUM=el('div');MMSG=el('div',{class:'ma-notice',role:'status'});
-  MQUIZ=el('div',{style:'display:none'});MDETAIL=el('div',{class:'ma-detail-dock'});MGRID=el('div',{class:'ma-domains'});
+  MQUIZ=el('div',{style:'display:none'});MDETAIL=el('div',{class:'ma-detail-dock ma-map-detail'});MGRID=el('div',{class:'ma-domains'});
   root.appendChild(el('div',{class:'ma-wrap'},MTOP,MSUM,MMSG,MQUIZ,MGRID,MDETAIL));
   var url='/student/math-star-map'+(g?('?grade='+encodeURIComponent(g)+cySemAmp()):cySemQuery(false));
   Promise.all([api(url),maFetchTasks('数学')]).then(function(res){
     MSM=res[0];MTASKS=res[1]||[];
     if(MSM&&MSM.grade){MGRADE=MSM.grade;window.__CY_ARENA_GRADE__=MSM.grade}
     mRenderHeader();mRenderGrid();
-    var want=/[#&]node=([^&]+)/.exec(location.hash);
-    var wantKey=want?decodeURIComponent(want[1]):'';
+    var want=MAP_UI.locationNode();
+    var wantKey=reqNode||(want?decodeURIComponent(want[1]):'');
     if(wantKey&&!MSM.nodes.filter(function(x){return x.key===wantKey})[0]){
       var inferred=maInferGrade(wantKey,0);
       if(inferred&&inferred!==Number(MSM.grade)){
         MGRADE=inferred;window.__CY_ARENA_GRADE__=inferred;
-        mLoad(inferred);return;
+        mLoad(inferred,wantKey);return;
       }
     }
     var hit=wantKey&&MSM.nodes.filter(function(x){return x.key===wantKey})[0];
     var pick=hit||MSM.nodes.filter(function(x){return x.light.needsRepair})[0]||MSM.nodes[0];
     if(pick){
       MSEL=pick.key;mRenderGrid();mRenderDetail(pick);
-      if(hit)mScrollToNode(hit.key);
+      if(hit){MAP_UI.focus(hit.key);mScrollToNode(hit.key)}
     }
   }).catch(function(e){msg(e.message)});
 }

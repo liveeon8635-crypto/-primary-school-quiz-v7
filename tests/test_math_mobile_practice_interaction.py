@@ -37,6 +37,7 @@ with sync_playwright() as pw:
         login = client.post('/login', json={'username':'student1','password':password,'remember':False})
         assert login.status_code == 200, login.status_code
         token = login.json()['token']
+        student_token=token
         ua = ('Mozilla/5.0 (iPad; CPU OS 12_5_8 like Mac OS X) AppleWebKit/605.1.15 '
               'Version/12.1.2 Mobile/15E148 Safari/604.1') if os.environ.get('MATH_TEST_OLD_IPAD') == '1' else 'mobile-test'
         context = browser.new_context(viewport={'width':390,'height':844}, user_agent=ua)
@@ -71,7 +72,8 @@ with sync_playwright() as pw:
         expect(helper).to_have_attribute('data-open', 'true')
         helper.locator('.ma-helper-fab').click()
         expect(helper).to_have_attribute('data-open', 'false')
-        page.locator('.ma-detail .ma-btn-primary').click()
+        page.locator('.ma-node:visible').first.click()
+        page.locator('.ma-node:visible').first.click()
         expect(helper).to_be_hidden()
         page.evaluate('window.scrollTo(0, 300)')
         progress = page.locator('.ma-quiz-progress')
@@ -136,6 +138,114 @@ with sync_playwright() as pw:
                 mode_routes=[a.get_attribute('href') for a in page.locator('.ma-mobile-subject a').all()]
                 expected_suffix='sprints' if mode=='sprints' else 'star-map'
                 assert all(href.split('?')[0].endswith('-'+expected_suffix) for href in mode_routes),mode_routes
+
+
+        # All three real map routes share the mobile module/confirmation flow.
+        quiz_requests=[]
+        page.on('request', lambda r: quiz_requests.append(r.url) if r.method=='POST' and r.url.endswith('/quiz') else None)
+        for subject in ('math','english','chinese'):
+            page.set_viewport_size({'width':390,'height':844})
+            page.goto('https://practice.test/v1/'+subject+'-star-map?grade=5&semester=all')
+            tabs=page.locator('.ma-module-tab')
+            expect(tabs).to_have_count(4)
+            expect(page.locator('.ma-domain:visible')).to_have_count(1)
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            expect(page.locator('.ma-detail-dock')).to_be_hidden()
+            tabs.nth(1).click()
+            expect(tabs.nth(1)).to_have_attribute('aria-selected','true')
+            tabs.nth(1).press('ArrowRight')
+            expect(tabs.nth(2)).to_have_attribute('aria-selected','true')
+            nodes=page.locator('.ma-node:visible')
+            key=nodes.first.get_attribute('data-node')
+            count=len(quiz_requests)
+            nodes.first.click()
+            expect(nodes.first).to_have_attribute('aria-pressed','true')
+            expect(nodes.first.locator('.ma-node-confirm')).to_have_text('再点开始测试')
+            assert len(quiz_requests)==count
+            nodes.nth(1).click()
+            expect(nodes.first).to_have_attribute('aria-pressed','false')
+            assert len(quiz_requests)==count
+            nodes.first.click()
+            assert len(quiz_requests)==count
+            page.locator('.ma-helper-close').click()
+            if not os.environ.get('MATH_TEST_OLD_IPAD')=='1':
+                from pathlib import Path
+                shot=Path('.claude/map-screenshots');shot.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(shot/(subject+'-selected.png')),full_page=True)
+            # Burst dispatch while the request is pending must start only once.
+            nodes.first.evaluate('(b)=>{b.click();b.click();b.click()}')
+            expect(page.locator('.ma-q-card')).to_be_visible()
+            assert len(quiz_requests)==count+1
+            page.locator('.ma-hud-top > button').click()
+            expect(page.locator('.ma-domain:visible')).to_have_count(1)
+            expect(page.locator('.ma-module-tab').nth(2)).to_have_attribute('aria-selected','true')
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            page.locator('[data-node="'+key+'"]').click()
+            assert len(quiz_requests)==count+1
+            # A deep link opens its module, but still requires an explicit first click.
+            page.goto('https://practice.test/v1/'+subject+'-star-map?grade=5#node='+key)
+            target=page.locator('[data-node="'+key+'"]')
+            expect(target).to_be_visible()
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            target.click()
+            assert len(quiz_requests)==count+1
+            # Changing module after deep-link navigation must survive completion.
+            page.locator('.ma-module-tab').first.click()
+            first=page.locator('.ma-node:visible').first
+            first.click();first.click()
+            expect(page.locator('.ma-q-card')).to_be_visible()
+            if subject=='math':
+                for i in range(page.locator('.ma-dot').count()):
+                    page.locator('.ma-dot').nth(i).click()
+                    answer=page.locator('.ma-q-card input.ma-input')
+                    if answer.count():
+                        answer.fill('1')
+                    else:
+                        page.locator('.ma-opt').first.click()
+                        page.wait_for_timeout(220)
+                page.get_by_role('button',name='提交微测',exact=True).click()
+            else:
+                for i in range(4):
+                    page.get_by_role('button',name='下一题',exact=True).click()
+                page.get_by_role('button',name='提交微测',exact=True).click()
+            expect(page.locator('.ma-res-head')).to_be_visible()
+            back_name='返回地图' if subject=='math' else ('返回英语知识地图' if subject=='english' else '返回语文知识地图')
+            page.locator('.ma-btn').filter(has_text=back_name).last.click()
+            expect(page.locator('.ma-module-tab').first).to_have_attribute('aria-selected','true')
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            # A transport failure releases the request lock and can be retried.
+            first=page.locator('.ma-node:visible').first
+            fail_pattern='**/student/'+subject+'-star-map/nodes/*/quiz'
+            page.route(fail_pattern,lambda route: route.abort(),times=1)
+            first.click();first.click()
+            expect(page.locator('.ma-notice.warn')).to_be_visible()
+            first.click();first.click()
+            expect(page.locator('.ma-q-card')).to_be_visible()
+            page.locator('.ma-hud-top > button').click()
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            target=page.locator('.ma-node:visible').first
+            target.click()
+            page.emulate_media(reduced_motion='reduce')
+            expect(target).to_have_css('transform','none')
+            page.emulate_media(reduced_motion='no-preference')
+            for width in (768,1280):
+                page.set_viewport_size({'width':width,'height':1024})
+                expect(page.locator('.ma-module-tabs')).to_be_hidden()
+                expect(page.locator('.ma-domain:visible')).to_have_count(4)
+                target.click()
+                expect(page.locator('.ma-detail .ma-btn-primary')).to_be_visible()
+            # Each available grade must have only valid, nonempty module panels.
+            for grade in (range(3,7) if subject=='english' else range(1,7)):
+                page.set_viewport_size({'width':390,'height':844})
+                page.goto('https://practice.test/v1/'+subject+'-star-map?semester=all&grade='+str(grade))
+                expect(page.locator('.ma-module-tab')).to_have_count(4)
+                for tab in page.locator('.ma-module-tab').all():
+                    tab.click()
+                    expect(page.locator('.ma-domain:visible')).to_have_count(1)
+                    assert page.locator('.ma-domain:visible .ma-node').count()>0
+                    assert page.locator('.ma-domain:visible .ma-domain-sub').inner_text().strip()
+                    assert page.locator('.ma-domain:visible .ma-domain-cnt').inner_text().strip()
+                expect(page.locator('.ma-confirmed')).to_have_count(0)
 
         for bridge_grade in (1,2):
             page.set_viewport_size({'width':390,'height':844})
@@ -247,14 +357,41 @@ with sync_playwright() as pw:
         assert not errors, errors
         assert not failed_responses, failed_responses
         context.close()
+        targets={}
+        for subject,label in (('math','数学'),('english','英语'),('chinese','语文')):
+            data=client.get('/student/'+subject+'-star-map?grade=5&semester=all',headers={'Authorization':'Bearer '+student_token}).json()
+            node=data['nodes'][-1]
+            created=client.post('/teacher/arena/tasks',headers={'Authorization':'Bearer '+token},json={'subject':label,'class_id':int(class_id),'task_kind':'map_node','target_key':node['key'],'goal_code':'fresh_lit','audience':'all','due_date':'2030-12-01'})
+            assert created.status_code==200,created.text
+            targets[subject]=node
+        token=student_token
+        context=browser.new_context(viewport={'width':390,'height':844},user_agent=ua)
+        context.add_init_script('sessionStorage.setItem("v717Token",'+json.dumps(token)+');')
+        context.route('**/*',serve)
+        page=context.new_page()
+        for subject,node in targets.items():
+            requests=[]
+            page.on('request',lambda r: requests.append(r.url) if r.method=='POST' and r.url.endswith('/quiz') else None)
+            page.goto('https://practice.test/v1/'+subject+'-star-map?grade=5&semester=all')
+            task=page.locator('.ma-task-item').filter(has_text=node['name'])
+            expect(task).to_have_count(1)
+            task.get_by_role('button',name='立即前往').click()
+            target=page.locator('[data-node="'+node['key']+'"]')
+            expect(target).to_be_visible()
+            expect(page.locator('.ma-confirmed')).to_have_count(0)
+            target.click()
+            expect(target).to_have_attribute('aria-pressed','true')
+            assert not requests,requests
+        context.close()
     browser.close()
 print('OK')
 '''
     env = os.environ.copy()
     env['DATABASE_URL'] = f"sqlite:///{(tmp_path / 'math-mobile.sqlite3').as_posix()}"
+    env['PYTHONUTF8'] = '1'
     env['MATH_TEST_OLD_IPAD'] = '1' if old_ipad else '0'
     result = subprocess.run([sys.executable, '-c', script], cwd=Path(__file__).resolve().parents[1],
-                            env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=240)
+                            env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=420)
     if 'BROWSER_UNAVAILABLE:' in result.stdout:
         pytest.skip('Playwright Chromium executable is unavailable')
     assert result.returncode == 0, (result.stdout or '') + (result.stderr or '')
