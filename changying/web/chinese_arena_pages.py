@@ -5,7 +5,7 @@ from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.english_arena_pages import ENGLISH_EXTRA_CSS
-from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS
+from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS, BOOK_PAGES_JS
 from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
@@ -339,7 +339,7 @@ function caBoot(run){
     TOKEN=t;
     if(!TOKEN){msg('请先登录后再打开');return}
     return api('/session').then(function(s){
-      if(s.role==='student'){window.__CY_ARENA_USER__=s;run();return}
+      if(s.role==='student'){window.__CY_ARENA_USER__=s;if(MA_ARENA_MOBILE_LAYOUT)document.documentElement.setAttribute('data-ma-theme',/-sprints$/.test(location.pathname)?'sprints':'chinese');run();return}
       if(s.role==='teacher'||s.role==='admin'||s.role==='parent'){arenaRoleHub(s.role,'语文',s);return}
       msg('当前身份无法访问此页面');
     });
@@ -935,7 +935,7 @@ function cmLoad(){
 caBoot(cmLoad);
 """
 
-CHINESE_SPRINTS_JS = COMMON_CHINESE_JS + r"""
+CHINESE_SPRINTS_JS = COMMON_CHINESE_JS + BOOK_PAGES_JS + r"""
 var CS_DATA=null,CS_TASKS=[],CS_ATT=null,CS_ANS={},CS_IDX=0,CS_PLAY={},CS_TIMER=null,CS_LEFT=0,CS_QLEFT=0,CS_SUBMITTING=false;
 var CS_BOX=el('div',{class:'ma-wrap'}),CS_TOP=el('div'),CS_NOTE=el('div',{class:'ma-notice'}),CS_BODY=el('div');
 root.textContent='';
@@ -992,6 +992,7 @@ function csRenderLobby(){
           el('span',{class:'ma-pill',text:'最高：'+tierTxt}))),
       go));
   });
+  BOOK_PAGES.mount(grid,'.ma-sprint');
   CS_BODY.appendChild(grid);
 }
 

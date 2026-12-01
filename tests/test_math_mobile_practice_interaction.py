@@ -114,9 +114,9 @@ with sync_playwright() as pw:
 
         for subject, grade_count in (('math', 6), ('english', 4), ('chinese', 6)):
             for mode in ('star-map', 'sprints'):
-                route='/v1/'+subject+'-'+mode+'?grade=5'
+                route='/v1/'+subject+'-'+mode+'?grade=5&semester=all'
                 page.goto('https://practice.test'+route)
-                for width,height in ((360,780),(390,844)):
+                for width,height in ((320,780),(390,844)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('window.scrollTo(0, 0)')
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
@@ -128,6 +128,87 @@ with sync_playwright() as pw:
                     expect(page.locator('.ma-intro-card').first).to_be_hidden()
                     expect(page.locator('.ma-helper-float')).to_be_visible()
                     assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
+                    theme = 'sprints' if mode=='sprints' else subject
+                    expect(page.locator('html')).to_have_attribute('data-ma-theme',theme)
+                    brand,accent,button,dark = {
+                        'math':('rgb(168, 16, 28)','rgb(217, 119, 6)','rgb(168, 16, 28)','rgb(125, 12, 21)'),
+                        'english':('rgb(109, 59, 125)','rgb(2, 132, 199)','rgb(109, 59, 125)','rgb(73, 38, 83)'),
+                        'chinese':('rgb(30, 78, 121)','rgb(11, 143, 90)','rgb(30, 78, 121)','rgb(21, 56, 82)'),
+                        'sprints':('rgb(217, 119, 6)','rgb(168, 16, 28)','rgb(146, 64, 14)','rgb(120, 53, 15)')
+                    }[theme]
+                    expect(page.locator('.ma-helper-name').first).to_have_css('color',button if mode=='sprints' else brand)
+                    selected=page.locator('.ma-mobile-mode a.on')
+                    expect(selected).to_have_css('background-color',button)
+                    expect(selected).to_have_css('color','rgb(255, 255, 255)')
+                    if mode=='sprints':
+                        expect(page.locator('.ma-mobile-subject a:not(.on)').first).to_have_css('color',button)
+                        expect(page.locator('.ma-grade-pills:not(.ma-sem-pills) button:not(.on)').first).to_have_css('color',button)
+                    assert dark in selected.evaluate('(e)=>getComputedStyle(e).boxShadow')
+                    sem=page.locator('.ma-sem-pills')
+                    buttons=sem.locator('button')
+                    expect(buttons).to_have_count(3)
+                    boxes=[b.bounding_box() for b in buttons.all()]
+                    bar=sem.bounding_box()
+                    grades_box=page.locator('.ma-grade-pills:not(.ma-sem-pills)').bounding_box()
+                    assert bar['y']-grades_box['y']-grades_box['height']>=10,(subject,mode,width,bar,grades_box)
+                    assert max(b['width'] for b in boxes)-min(b['width'] for b in boxes)<1,(subject,mode,width,boxes)
+                    assert max(b['y'] for b in boxes)-min(b['y'] for b in boxes)<1
+                    assert abs(boxes[0]['x']-bar['x'])<1
+                    assert abs(boxes[-1]['x']+boxes[-1]['width']-bar['x']-bar['width'])<1,(subject,mode,width,boxes,bar,sem.evaluate('(e)=>getComputedStyle(e).gridTemplateColumns'))
+                    assert all(b['height']>=44 for b in boxes)
+                    labels=buttons.all_text_contents()
+                    assert all(any(ch.isdigit() for ch in label) for label in labels),labels
+                    assert '全学年' in labels[0] and '上册' in labels[1] and '下册' in labels[2],labels
+                    expect(sem.locator('.on')).to_have_css('background-color',button)
+                    expect(sem.locator('.on')).to_have_css('color','rgb(255, 255, 255)')
+                    assert dark in sem.locator('.on').evaluate('(e)=>getComputedStyle(e).boxShadow')
+                    assert float(page.locator('.ma-mobile-subject').evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
+                    expect(page.locator('.ma-helper-bubble')).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
+                    headers=page.locator('.ma-book-header')
+                    expect(headers).to_have_count(page.locator('.ma-domain' if mode=='star-map' else '.ma-sprint').count())
+                    assert headers.count()>0
+                    expect(page.locator('.ma-book-body:visible')).to_have_count(1)
+                    expect(page.locator('.ma-module-tabs')).to_have_count(0)
+                    for header in headers.all():
+                        expect(header).to_be_visible()
+                        expect(header).to_have_css('color',button)
+                        expect(header.locator('.ma-book-title')).to_have_css('font-size','19px')
+                        expect(header.locator('.ma-book-description')).to_have_css('font-size','13px')
+                        expect(header.locator('.ma-book-description')).to_have_css('font-weight','400')
+                        assert header.locator('.ma-book-description').inner_text().strip()
+                        # Every title and description stays in document flow, clear of the next page.
+                        assert header.evaluate('(h)=>{var r=h.getBoundingClientRect(),p=h.parentNode,next=p.nextElementSibling;return !next||r.bottom<=next.getBoundingClientRect().top}')
+                    assert page.locator('.ma-book-body:visible').evaluate('(body)=>{var next=body.parentNode.nextElementSibling;return !next||body.getBoundingClientRect().bottom<=next.getBoundingClientRect().top}')
+                    expect(page.locator('.ma-mobile-mode a.on')).to_have_css('font-size','18px')
+                    expect(page.locator('.ma-mobile-subject a.on')).to_have_css('font-size','16px')
+                    expect(buttons.first).to_have_css('font-size','14px')
+                    back_button=page.locator('.ma-mobile-row-main>.ma-link-btn')
+                    assert 'linear-gradient' in back_button.evaluate('(e)=>getComputedStyle(e).backgroundImage')
+                    assert back_button.bounding_box()['height']>=44
+                    if mode=='star-map':
+                        assert float(page.locator('.ma-nodes:visible .ma-node').nth(1).evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=10
+                        expect(page.locator('.ma-node:visible .ma-node-name').first).to_have_css('font-size','16px')
+                    else:
+                        action=page.locator('.ma-sprint .ma-btn-primary').first
+                        expect(action).to_have_css('background-color',button)
+                        expect(action).to_have_css('color','rgb(255, 255, 255)')
+                        assert dark in action.evaluate('(e)=>getComputedStyle(e).boxShadow')
+                        assert float(action.evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
+                        first_card=page.locator('.ma-sprint').first.bounding_box()
+                        grade_box=page.locator('.ma-grade-bar').bounding_box()
+                        assert first_card['y']-grade_box['y']-grade_box['height']>=12,(subject,width,first_card,grade_box)
+                    if width==390:
+                        for semester_index,semester_name in ((1,'上册'),(2,'下册'),(0,'全学年')):
+                            with page.expect_response(lambda r: '/student/'+subject+'-'+mode+'?' in r.url):
+                                page.locator('.ma-sem-pills button').nth(semester_index).click()
+                            expect(page.locator('.ma-sem-pills button.on')).to_contain_text(semester_name)
+                            expect(page.locator('.ma-book-body:visible')).to_have_count(1)
+                    if width==390 and os.environ.get('MATH_TEST_OLD_IPAD')!='1':
+                        from pathlib import Path
+                        shot=Path('.claude/book-stack-screenshots');shot.mkdir(parents=True,exist_ok=True)
+                        if page.locator('.ma-helper-float').get_attribute('data-open')=='true':
+                            page.locator('.ma-helper-close').click()
+                        page.screenshot(path=str(shot/(subject+'-'+mode+'.png')),full_page=True)
                 for width,height in ((768,1024),(1280,800)):
                     page.set_viewport_size({'width':width,'height':height})
                     expect(page.locator('.ma-mobile-nav')).to_be_hidden()
@@ -140,21 +221,50 @@ with sync_playwright() as pw:
                 assert all(href.split('?')[0].endswith('-'+expected_suffix) for href in mode_routes),mode_routes
 
 
+        starts=[]
+        page.on('request',lambda r: starts.append(r.url) if r.method=='POST' and r.url.endswith('/start') else None)
+        for subject in ('math','english','chinese'):
+            page.set_viewport_size({'width':390,'height':844})
+            page.goto('https://practice.test/v1/'+subject+'-sprints?grade=5&semester=all')
+            headers=page.locator('.ma-book-header')
+            expect(headers.first).to_be_visible()
+            sprint_count=page.locator('.ma-sprint').count()
+            expect(headers).to_have_count(sprint_count)
+            for i,header in enumerate(headers.all()):
+                header.click()
+                expect(header).to_have_attribute('aria-expanded','true')
+                expect(page.locator('.ma-book-body:visible')).to_have_count(1)
+                expect(page.locator('.ma-sprint:visible')).to_have_count(sprint_count)
+                assert not starts, starts
+            headers.first.focus();headers.first.press('Enter')
+            expect(headers.first).to_have_attribute('aria-expanded','true')
+            headers.first.press('ArrowDown')
+            expect(headers.nth(1)).to_have_attribute('aria-expanded','true')
+            assert not starts,starts
+            page.locator('.ma-book-body:visible .ma-btn-primary').click()
+            expect(page.locator('.ma-sprints')).to_have_count(0)
+            assert len(starts)==1,starts
+            starts.clear()
+
         # All three real map routes share the mobile module/confirmation flow.
         quiz_requests=[]
         page.on('request', lambda r: quiz_requests.append(r.url) if r.method=='POST' and r.url.endswith('/quiz') else None)
         for subject in ('math','english','chinese'):
             page.set_viewport_size({'width':390,'height':844})
             page.goto('https://practice.test/v1/'+subject+'-star-map?grade=5&semester=all')
-            tabs=page.locator('.ma-module-tab')
+            tabs=page.locator('.ma-book-header')
             expect(tabs).to_have_count(4)
-            expect(page.locator('.ma-domain:visible')).to_have_count(1)
+            expect(page.locator('.ma-domain[data-active="true"]')).to_have_count(1)
             expect(page.locator('.ma-confirmed')).to_have_count(0)
             expect(page.locator('.ma-detail-dock')).to_be_hidden()
+            before_header=len(quiz_requests)
             tabs.nth(1).click()
-            expect(tabs.nth(1)).to_have_attribute('aria-selected','true')
+            expect(tabs.nth(1)).to_have_attribute('aria-expanded','true')
             tabs.nth(1).press('ArrowRight')
-            expect(tabs.nth(2)).to_have_attribute('aria-selected','true')
+            expect(tabs.nth(2)).to_have_attribute('aria-expanded','true')
+            assert len(quiz_requests)==before_header
+            expect(page.locator('.ma-book-header:visible')).to_have_count(4)
+            expect(page.locator('.ma-book-body:visible')).to_have_count(1)
             nodes=page.locator('.ma-node:visible')
             key=nodes.first.get_attribute('data-node')
             count=len(quiz_requests)
@@ -177,8 +287,8 @@ with sync_playwright() as pw:
             expect(page.locator('.ma-q-card')).to_be_visible()
             assert len(quiz_requests)==count+1
             page.locator('.ma-hud-top > button').click()
-            expect(page.locator('.ma-domain:visible')).to_have_count(1)
-            expect(page.locator('.ma-module-tab').nth(2)).to_have_attribute('aria-selected','true')
+            expect(page.locator('.ma-domain[data-active="true"]')).to_have_count(1)
+            expect(page.locator('.ma-book-header').nth(2)).to_have_attribute('aria-expanded','true')
             expect(page.locator('.ma-confirmed')).to_have_count(0)
             page.locator('[data-node="'+key+'"]').click()
             assert len(quiz_requests)==count+1
@@ -190,7 +300,7 @@ with sync_playwright() as pw:
             target.click()
             assert len(quiz_requests)==count+1
             # Changing module after deep-link navigation must survive completion.
-            page.locator('.ma-module-tab').first.click()
+            page.locator('.ma-book-header').first.click()
             first=page.locator('.ma-node:visible').first
             first.click();first.click()
             expect(page.locator('.ma-q-card')).to_be_visible()
@@ -211,7 +321,7 @@ with sync_playwright() as pw:
             expect(page.locator('.ma-res-head')).to_be_visible()
             back_name='返回地图' if subject=='math' else ('返回英语知识地图' if subject=='english' else '返回语文知识地图')
             page.locator('.ma-btn').filter(has_text=back_name).last.click()
-            expect(page.locator('.ma-module-tab').first).to_have_attribute('aria-selected','true')
+            expect(page.locator('.ma-book-header').first).to_have_attribute('aria-expanded','true')
             expect(page.locator('.ma-confirmed')).to_have_count(0)
             # A transport failure releases the request lock and can be retried.
             first=page.locator('.ma-node:visible').first
@@ -219,6 +329,7 @@ with sync_playwright() as pw:
             page.route(fail_pattern,lambda route: route.abort(),times=1)
             first.click();first.click()
             expect(page.locator('.ma-notice.warn')).to_be_visible()
+            expect(page.locator('.ma-notice.warn')).to_have_css('color','rgb(168, 16, 28)')
             first.click();first.click()
             expect(page.locator('.ma-q-card')).to_be_visible()
             page.locator('.ma-hud-top > button').click()
@@ -230,7 +341,7 @@ with sync_playwright() as pw:
             page.emulate_media(reduced_motion='no-preference')
             for width in (768,1280):
                 page.set_viewport_size({'width':width,'height':1024})
-                expect(page.locator('.ma-module-tabs')).to_be_hidden()
+                expect(page.locator('.ma-book-header').first).to_be_hidden()
                 expect(page.locator('.ma-domain:visible')).to_have_count(4)
                 target.click()
                 expect(page.locator('.ma-detail .ma-btn-primary')).to_be_visible()
@@ -238,13 +349,13 @@ with sync_playwright() as pw:
             for grade in (range(3,7) if subject=='english' else range(1,7)):
                 page.set_viewport_size({'width':390,'height':844})
                 page.goto('https://practice.test/v1/'+subject+'-star-map?semester=all&grade='+str(grade))
-                expect(page.locator('.ma-module-tab')).to_have_count(4)
-                for tab in page.locator('.ma-module-tab').all():
+                expect(page.locator('.ma-book-header')).to_have_count(4)
+                for tab in page.locator('.ma-book-header').all():
                     tab.click()
-                    expect(page.locator('.ma-domain:visible')).to_have_count(1)
-                    assert page.locator('.ma-domain:visible .ma-node').count()>0
-                    assert page.locator('.ma-domain:visible .ma-domain-sub').inner_text().strip()
-                    assert page.locator('.ma-domain:visible .ma-domain-cnt').inner_text().strip()
+                    expect(page.locator('.ma-domain[data-active="true"]')).to_have_count(1)
+                    assert page.locator('.ma-domain[data-active="true"] .ma-node').count()>0
+                    assert page.locator('.ma-domain[data-active="true"] .ma-book-description').inner_text().strip()
+                    assert page.locator('.ma-domain[data-active="true"] .ma-book-count').inner_text().strip()
                 expect(page.locator('.ma-confirmed')).to_have_count(0)
 
         for bridge_grade in (1,2):
@@ -390,7 +501,11 @@ print('OK')
     env['DATABASE_URL'] = f"sqlite:///{(tmp_path / 'math-mobile.sqlite3').as_posix()}"
     env['PYTHONUTF8'] = '1'
     env['MATH_TEST_OLD_IPAD'] = '1' if old_ipad else '0'
-    result = subprocess.run([sys.executable, '-c', script], cwd=Path(__file__).resolve().parents[1],
+    # Keep the real browser scenario below Windows' command-line length limit.
+    scenario = tmp_path / 'mobile_book_scenario.py'
+    scenario.write_text(script, encoding='utf-8')
+    env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1]) + os.pathsep + env.get('PYTHONPATH', '')
+    result = subprocess.run([sys.executable, str(scenario)], cwd=Path(__file__).resolve().parents[1],
                             env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=420)
     if 'BROWSER_UNAVAILABLE:' in result.stdout:
         pytest.skip('Playwright Chromium executable is unavailable')
