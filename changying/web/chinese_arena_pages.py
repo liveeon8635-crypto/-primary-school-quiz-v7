@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_self_study_js import ARENA_SELF_STUDY_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.english_arena_pages import ENGLISH_EXTRA_CSS
@@ -50,7 +51,7 @@ CHINESE_EXTRA_CSS = """<style>
 .ca-block-chip:active{transform:translateY(1px);box-shadow:0 1px 0 #e6c699}
 </style>"""
 
-COMMON_CHINESE_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
+COMMON_CHINESE_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + ARENA_SELF_STUDY_JS + r"""
 var CA_AUDIO_OBJ=null;
 var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
 if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
@@ -119,6 +120,37 @@ function caRenderGradeBar(data,onSwitch){
   return el('div',{class:'ma-grade-bar'},
     pills,semBar,
     el('span',{class:'ma-age-badge',text:'🎯 '+badgeTxt}));
+}
+function cyCheckSelfStudy(opts,onPass){
+  var subj=String(opts.subject||'语文');
+  var kind=String(opts.targetKind||'map');
+  var key=String(opts.targetKey||'');
+  var tg=Number(opts.targetGrade||0);
+  var sg=Number(opts.studentGrade||0);
+  var rel=String(opts.relation||'');
+  var isAdvance=(rel==='advance'||(sg>0&&tg>sg));
+  if(!isAdvance){
+    onPass();
+    return;
+  }
+  fetch('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subj)).then(function(r){return r.json()}).then(function(d){
+    var items=(d&&d.items)||[];
+    var done=false;
+    for(var i=0;i<items.length;i++){
+      if(items[i].target_kind===kind&&items[i].target_key===key&&items[i].status==='completed'){
+        done=true;break;
+      }
+    }
+    if(done){
+      onPass();
+    }else if(typeof window.cyOpenSelfStudy==='function'){
+      window.cyOpenSelfStudy(opts,onPass);
+    }else{
+      onPass();
+    }
+  }).catch(function(){
+    onPass();
+  });
 }
 function caPlayAudio(audioUrl,fallbackText,rate,onStatus,skipOnline){
   caStopAudio();
@@ -812,8 +844,35 @@ function cmRenderDetail(){
     go));
 }
 function cmStartQuiz(n){
-  if(!MAP_UI.begin())return;
-  MAP_UI.focus(n.key);
+  var curG=(CM_DATA&&CM_DATA.grade)||5;
+  var stuG=(CM_DATA&&CM_DATA.studentGrade)||0;
+  var rel='';
+  if(CM_DATA&&CM_DATA.availableGrades){
+    for(var gi=0;gi<CM_DATA.availableGrades.length;gi++){
+      if(Number(CM_DATA.availableGrades[gi].grade)===Number(curG)){
+        rel=CM_DATA.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'语文',
+    targetKind:'map',
+    targetKey:n.key,
+    targetName:n.name||n.key,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:n.light&&(n.light.state==='needsRepair'||n.light.needsRepair)
+  },function(){
+    _cmRealStartQuiz(n);
+  });
+}
+function _cmRealStartQuiz(n){
+  if(typeof MAP_UI!=='undefined'&&MAP_UI&&MAP_UI.begin){
+    if(!MAP_UI.begin())return;
+    MAP_UI.focus(n.key);
+  }
   caSetOverviewHelperOpen(CM_SUM&&CM_SUM.querySelector('.ma-helper-float'),false);
   cmNotice('正在准备 '+n.key+' 微测…');
   api('/student/chinese-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
@@ -1003,6 +1062,37 @@ function csPerQuestionSec(att){
 }
 
 function csStart(slug){
+  var curG=(CS_DATA&&CS_DATA.grade)||5;
+  var stuG=(CS_DATA&&CS_DATA.studentGrade)||0;
+  var spItem=null;
+  if(CS_DATA&&CS_DATA.sprints){
+    for(var si=0;si<CS_DATA.sprints.length;si++){
+      if(CS_DATA.sprints[si].slug===slug){spItem=CS_DATA.sprints[si];break}
+    }
+  }
+  var rel='';
+  if(CS_DATA&&CS_DATA.availableGrades){
+    for(var gi=0;gi<CS_DATA.availableGrades.length;gi++){
+      if(Number(CS_DATA.availableGrades[gi].grade)===Number(curG)){
+        rel=CS_DATA.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'语文',
+    targetKind:'sprint',
+    targetKey:slug,
+    targetName:(spItem&&spItem.title)||slug,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:false
+  },function(){
+    _csRealStart(slug);
+  });
+}
+function _csRealStart(slug){
   caSetOverviewHelperOpen(CS_BODY&&CS_BODY.querySelector('.ma-helper-float'),false);
   csNotice('正在组卷开考…');
   api('/student/chinese-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(att){

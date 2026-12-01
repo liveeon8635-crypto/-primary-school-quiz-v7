@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
+from changying.web.arena_self_study_js import ARENA_SELF_STUDY_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
 from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS, BOOK_PAGES_JS
@@ -71,7 +72,7 @@ ENGLISH_EXTRA_CSS = """<style>
 .ea-qbar-fill{height:100%;background:linear-gradient(90deg,#a8101c 0%,#e07a5f 100%);border-radius:999px;transition:width .25s linear}
 </style>"""
 
-COMMON_ENGLISH_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + r"""
+COMMON_ENGLISH_JS = CY_SEMESTER_JS + ARENA_TTS_CLIENT_JS + ARENA_SELF_STUDY_JS + r"""
 var EA_AUDIO_OBJ=null;
 var MA_ARENA_MOBILE_LAYOUT=/^\/v1\/(math|english|chinese)-(star-map|sprints)$/.test(typeof location!=='undefined'&&location&&location.pathname||'');
 if(MA_ARENA_MOBILE_LAYOUT&&document.documentElement.classList)document.documentElement.classList.add('ma-arena-mobile-layout');
@@ -153,6 +154,37 @@ function eaRenderGradeBar(data,onSwitch){
       el('div',{class:'ma-notice show info',text:'💡 '+advTxt}));
   }
   return bar;
+}
+function cyCheckSelfStudy(opts,onPass){
+  var subj=String(opts.subject||'英语');
+  var kind=String(opts.targetKind||'map');
+  var key=String(opts.targetKey||'');
+  var tg=Number(opts.targetGrade||0);
+  var sg=Number(opts.studentGrade||0);
+  var rel=String(opts.relation||'');
+  var isAdvance=(rel==='advance'||(sg>0&&tg>sg));
+  if(!isAdvance){
+    onPass();
+    return;
+  }
+  fetch('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subj)).then(function(r){return r.json()}).then(function(d){
+    var items=(d&&d.items)||[];
+    var done=false;
+    for(var i=0;i<items.length;i++){
+      if(items[i].target_kind===kind&&items[i].target_key===key&&items[i].status==='completed'){
+        done=true;break;
+      }
+    }
+    if(done){
+      onPass();
+    }else if(typeof window.cyOpenSelfStudy==='function'){
+      window.cyOpenSelfStudy(opts,onPass);
+    }else{
+      onPass();
+    }
+  }).catch(function(){
+    onPass();
+  });
 }
 function eaSpeakStem(text,rate,onStatus){
   var synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
@@ -883,8 +915,35 @@ function emRenderDetail(){
     go));
 }
 function emStartQuiz(n){
-  if(!MAP_UI.begin())return;
-  MAP_UI.focus(n.key);
+  var curG=(EM_DATA&&EM_DATA.grade)||3;
+  var stuG=(EM_DATA&&EM_DATA.studentGrade)||0;
+  var rel='';
+  if(EM_DATA&&EM_DATA.availableGrades){
+    for(var gi=0;gi<EM_DATA.availableGrades.length;gi++){
+      if(Number(EM_DATA.availableGrades[gi].grade)===Number(curG)){
+        rel=EM_DATA.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'英语',
+    targetKind:'map',
+    targetKey:n.key,
+    targetName:n.name||n.key,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:n.light&&(n.light.state==='needsRepair'||n.light.needsRepair)
+  },function(){
+    _emRealStartQuiz(n);
+  });
+}
+function _emRealStartQuiz(n){
+  if(typeof MAP_UI!=='undefined'&&MAP_UI&&MAP_UI.begin){
+    if(!MAP_UI.begin())return;
+    MAP_UI.focus(n.key);
+  }
   eaSetOverviewHelperOpen(EM_SUM&&EM_SUM.querySelector('.ma-helper-float'),false);
   emNotice('正在准备 '+n.key+' 微测…');
   api('/student/english-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
@@ -1070,6 +1129,37 @@ function esPerQuestionSec(att){
 }
 
 function esStart(slug){
+  var curG=(ES_DATA&&ES_DATA.grade)||3;
+  var stuG=(ES_DATA&&ES_DATA.studentGrade)||0;
+  var spItem=null;
+  if(ES_DATA&&ES_DATA.sprints){
+    for(var si=0;si<ES_DATA.sprints.length;si++){
+      if(ES_DATA.sprints[si].slug===slug){spItem=ES_DATA.sprints[si];break}
+    }
+  }
+  var rel='';
+  if(ES_DATA&&ES_DATA.availableGrades){
+    for(var gi=0;gi<ES_DATA.availableGrades.length;gi++){
+      if(Number(ES_DATA.availableGrades[gi].grade)===Number(curG)){
+        rel=ES_DATA.availableGrades[gi].relation||'';break;
+      }
+    }
+  }
+  cyCheckSelfStudy({
+    subject:'英语',
+    targetKind:'sprint',
+    targetKey:slug,
+    targetName:(spItem&&spItem.title)||slug,
+    targetGrade:curG,
+    studentGrade:stuG,
+    relation:rel,
+    hasUnlitPrereq:false,
+    failedBefore:false
+  },function(){
+    _esRealStart(slug);
+  });
+}
+function _esRealStart(slug){
   eaSetOverviewHelperOpen(ES_BODY&&ES_BODY.querySelector('.ma-helper-float'),false);
   esNotice('正在组卷开考…');
   api('/student/english-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(att){
