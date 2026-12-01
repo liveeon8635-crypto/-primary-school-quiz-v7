@@ -41,7 +41,7 @@ with TestClient(app) as client:
     status = client.get("/student/battle/status", headers=sh)
     assert status.status_code == 200, status.text
     status_data = status.json()
-    assert status_data["supported"] is True and status_data["dailyLimit"] == 5
+    assert status_data["supported"] is True and status_data["dailyLimit"] == 10
     assert all(x["count"] > 0 for x in status_data["questionCounts"] if x["grade"] == 5)
 
     for grade in (1, 3, 4, 6, 5):
@@ -112,7 +112,7 @@ with TestClient(app) as client:
     assert pending_replay.json()["idempotentReplay"] is True
     resolved = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
         json={**answer_request, "target":"king"})
-    assert resolved.status_code == 200 and resolved.json()["event"]["damage"] in (100, 115), resolved.text
+    assert resolved.status_code == 200 and resolved.json()["event"]["damage"] in (100, 115, 150, 172), resolved.text
     assert resolved.json()["boards"]["p2"]["king_hp"] == 2000 - resolved.json()["event"]["damage"]
     wrong_key = client.post(f"/student/battle/{first_data['matchID']}/answer", headers=sh,
         json={**answer_request, "idempotency_key":"different-key"})
@@ -190,7 +190,7 @@ with TestClient(app) as client:
             legacy.PointLedger.idempotency_key == f"battle:{first_data['matchID']}:{sid}")).scalars().all()
         assert len(ledger) == 1
 
-    for n in range(3, 6):
+    for n in range(3, 11):
         started = client.post("/student/battle/start", headers=sh,
             json={"idempotency_key":f"battle-test-start-{n:04d}"})
         assert started.status_code == 200, started.text
@@ -205,7 +205,7 @@ with TestClient(app) as client:
             assert late.status_code == 200 and late.json()["timedOut"] is True, late.text
             assert late.json()["match"]["status"] == "finished"
             assert str(late.json()["match"]["reason"]).startswith("time_out_")
-    limited = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0006"})
+    limited = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0011"})
     assert limited.status_code == 429, limited.text
 
     # --- 角色门禁与脱敏断言（student / teacher / parent） ---

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import secrets
 from datetime import datetime
@@ -33,7 +34,7 @@ from changying.services.arena_points_core import SubjectPointsConfig
 
 SUBJECTS = ("语文", "数学", "英语")
 GRADES = tuple(range(1, 7))
-DAILY_MATCH_LIMIT = 5
+DAILY_MATCH_LIMIT = max(1, int(os.getenv("BATTLE_DAILY_LIMIT", "10")))
 LEGACY_ROUNDS = 9
 MAX_ROUNDS = 36
 MIN_PER_SUBJECT = 3
