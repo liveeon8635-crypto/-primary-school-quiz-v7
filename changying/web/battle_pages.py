@@ -480,14 +480,31 @@ button{font:inherit;cursor:pointer}
   if(data.map&&data.map.imageUrl){setGroundMap(data.map.imageUrl)}
   if(data.crowns){paintCrowns(data.crowns)}
   if(matchHandle){clearInterval(matchHandle)}
-  var deadline=Date.now()+data.matchSeconds*1000;
+  var deadline=Date.now()+data.matchSeconds*1000,inOt=false;
   show('matchClock',true);
   sayReferee('开战！答对可进攻、筑盾或放大招！');
+  function enterOvertimeClock(otSec){
+   if(inOt){return}
+   inOt=true;deadline=Date.now()+(otSec||120)*1000;
+   var root=el('appRoot');if(root&&root.className.indexOf('overtime-mode')<0){root.className+=' overtime-mode'}
+   showSkillBanner('⚡ 加时赛 '+(otSec||120)+' 秒 · 突然死亡！');
+   sayReferee('常规时间同冠！进入 2 分钟加时赛，再拆一塔立刻绝杀！');
+  }
   function tick(){
    var seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-   text('matchClock',seconds+'s');
-   if(seconds<=30&&seconds>0&&!warned30){warned30=true;sayReferee('最后30秒，稳住冲冠！')}
-   if(seconds===0&&!busy){busy=true;request(API+'/'+matchId+'/finish','POST',{forfeit:false}).then(finishScreen).catch(function(err){setError(err.message)}).then(function(){busy=false})}
+   text('matchClock',(inOt?'⚡加时 ':'')+seconds+'s');
+   if(!inOt&&seconds<=60&&seconds>0&&!warned30){
+    warned30=true;
+    var root=el('appRoot');if(root&&root.className.indexOf('double-mode')<0){root.className+=' double-mode'}
+    sayReferee('最后60秒双倍爆发！');
+   }
+   if(seconds===0&&!busy){
+    busy=true;
+    request(API+'/'+matchId+'/finish','POST',{forfeit:false}).then(function(res){
+     if(res&&res.inOvertime&&res.status==='active'){enterOvertimeClock(res.overtimeSeconds||120);return}
+     finishScreen(res);
+    }).catch(function(err){setError(err.message)}).then(function(){busy=false});
+   }
   }
   matchHandle=setInterval(tick,1000);
   renderQuestion(data);tick();
