@@ -267,8 +267,8 @@ def _match_selection(grade: Any, question_grade: Any, king_subject: Any) -> tupl
     if not playable:
         return {}, {}
     per_cap = min(MAX_ROUNDS // len(playable), *(len(_specs(int(question_grade), subject)) for subject in playable))
-    # 常规 180s + 加时 120s = 300s，学生平均 8–12s 一题；按充足题量抽题，避免 7 题打完提前结束无法进入加时赛
-    planned = min(per_cap * len(playable), 14 if (grade is not None and int(grade) <= 2) else 24)
+    # 常规 180s + 加时 120s = 300s，备足 36 题（低段 24 题），绝不因题量耗尽提前结束
+    planned = min(per_cap * len(playable), 24 if (grade is not None and int(grade) <= 2) else 36)
     planned = max(len(playable), planned)
     hero = _hero_subject(king_subject)
     order = [hero] + [subject for subject in SUBJECTS if subject != hero]
@@ -843,15 +843,19 @@ def install_battle_views(implementation: Any) -> Any:
         p1_map_comp = float(snapshot.get("completion_by_subject", {}).get(q_subj, 0))
         crit_rng = random.Random(f"crit:{snapshot.get('seed')}:{match.id}:{body.round_index}")
         p1_crit = bool(correct and p1_sprint > 0 and crit_rng.random() < (p1_sprint * 0.30))
+        elapsed_now = (now - match.started_at).total_seconds()
+        in_ot_now = bool(match_ext.get("inOvertime"))
+        dmg_mult = rules.DOUBLE_DAMAGE_MULTIPLIER if rules.is_double_damage_phase(elapsed_now, in_overtime=in_ot_now, config=config) else 1.0
         event = rules.resolve_round({
             "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed,
                    "target": target, "action": p1_action, "skill_subject": skill_subj, "awakened": skill_awakened,
                    "sprint_completion": p1_sprint, "map_completion": p1_map_comp,
-                   "relics": p1_relics_map, "crit": p1_crit},
+                   "relics": p1_relics_map, "crit": p1_crit, "damage_multiplier": dmg_mult},
             "p2": {"correct": bool(ghost.get("correct")), "elapsed": ghost.get("elapsed", 10),
                    "target": ghost_target, "action": ghost_action,
                    "sprint_completion": opponent.get("sprint_by_subject", {}).get(q_subj, 0),
-                   "map_completion": opponent.get("completion_by_subject", {}).get(q_subj, 0)},
+                   "map_completion": opponent.get("completion_by_subject", {}).get(q_subj, 0),
+                   "damage_multiplier": dmg_mult},
         }, boards, max_boards=max_boards)
         if event.get("attacker") == "p1" and event.get("action") == "skill" and skill_subj not in used_skills:
             used_skills.append(skill_subj)
