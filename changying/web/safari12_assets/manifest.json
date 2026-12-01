@@ -114,10 +114,10 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/chinese-sprints": [
-      "51c355475a4591a0dbcc249d44bedfd5e96a265365d9fea671e3e85bb6a5e865"
+      "94a499b52d14fbe5d008169cbd9a18e255843434f9353052cc5db347622d342b"
     ],
     "/v1/chinese-star-map": [
-      "5460cb9b0893fd0164c8db13298da65e783c24add3e0cce3188d7e62d277f380"
+      "34f4ed0876515822387a1319d8b357ee0573fac3f50093fce6a504631d323e56"
     ],
     "/v1/classroom-board/1": [
       "532cb73732c3b89e316d8433083d85385c1b5ce201905faad2f0385f900969a9"
@@ -278,10 +278,10 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/english-sprints": [
-      "6cc343e6848f5d64b469c34d30624a8c6d0bb724349662fa3e391838734d6eee"
+      "9969fff28a26f32e7d644e529ac7eed0e8329dfcd4251472b87435923e7ed10a"
     ],
     "/v1/english-star-map": [
-      "71069c343ffcd7552ec10aa058078bd43fb3f135ff1486580d729fafce72c267"
+      "b800cc77406ca5bcc5b790635670cb92ef7b5aa9439dd2cce020fe13f0e3d456"
     ],
     "/v1/exam-paper": [
       "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec"
@@ -365,10 +365,10 @@
       "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef"
     ],
     "/v1/math-sprints": [
-      "5acc1eb4f36a2d88cbcd48c69ac10753092b15af8d51d79c4368dc9ba1a2bddc"
+      "b0e409ea8b86bf9a84a151eeafed1026c72ffc7539be33d97ef6edf56126f5fd"
     ],
     "/v1/math-star-map": [
-      "73e9749400b18527aaffccebcf1037f5474b736b53b71b5a35a9b1bf0c170e14"
+      "6594f1b606ac23a1a44a0a19467ab938c0db90a8442d599a4038b9c607c59029"
     ],
     "/v1/my-knowledge-map": [
       "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd"
@@ -410,7 +410,7 @@
       "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
     ],
     "/v1/training": [
-      "50d051ffd20496641b9fa88e62af665fe9c487bd2e9806a50cc4f40778080d60"
+      "b594fdf6389297cc13c7bb940bd7f31439a4eb78503647300df29a1b6c541bae"
     ],
     "/v1/transition": [
       "f8f56c33f77910ed27ccfcd07ceabe918d7a478077bf789b962e71dc84f0b6cd",
@@ -564,6 +564,11 @@
       "sourceBytes": 16346,
       "compiledBytes": 17049
     },
+    "34f4ed0876515822387a1319d8b357ee0573fac3f50093fce6a504631d323e56": {
+      "unchanged": true,
+      "sourceBytes": 112564,
+      "compiledBytes": 112564
+    },
     "3543c43c857e9ea2f46ccec8772bc9a5c546e3107fc5f3da606997ab65ebcf61": {
       "unchanged": true,
       "sourceBytes": 139241,
@@ -624,16 +629,6 @@
       "sourceBytes": 9339,
       "compiledBytes": 8783
     },
-    "50d051ffd20496641b9fa88e62af665fe9c487bd2e9806a50cc4f40778080d60": {
-      "unchanged": false,
-      "sourceBytes": 73895,
-      "compiledBytes": 77517
-    },
-    "51c355475a4591a0dbcc249d44bedfd5e96a265365d9fea671e3e85bb6a5e865": {
-      "unchanged": true,
-      "sourceBytes": 108121,
-      "compiledBytes": 108121
-    },
     "532cb73732c3b89e316d8433083d85385c1b5ce201905faad2f0385f900969a9": {
       "unchanged": true,
       "sourceBytes": 6888,
@@ -644,25 +639,20 @@
       "sourceBytes": 4847,
       "compiledBytes": 4847
     },
-    "5460cb9b0893fd0164c8db13298da65e783c24add3e0cce3188d7e62d277f380": {
-      "unchanged": true,
-      "sourceBytes": 112229,
-      "compiledBytes": 112229
-    },
     "59fa2927bc969e305f877c142e827d54422a82727fa3c22e98b8881086c78d77": {
       "unchanged": true,
       "sourceBytes": 71889,
       "compiledBytes": 71889
     },
-    "5acc1eb4f36a2d88cbcd48c69ac10753092b15af8d51d79c4368dc9ba1a2bddc": {
-      "unchanged": true,
-      "sourceBytes": 117039,
-      "compiledBytes": 117039
-    },
     "62cf3fcd9595f06010a397daf3729ecab3c69beab9d737c58ec63f3ff305686a": {
       "unchanged": false,
       "sourceBytes": 6511,
       "compiledBytes": 6556
+    },
+    "6594f1b606ac23a1a44a0a19467ab938c0db90a8442d599a4038b9c607c59029": {
+      "unchanged": true,
+      "sourceBytes": 126901,
+      "compiledBytes": 126901
     },
     "66710ec91f6845d1b948ed4cf0fda251342f882c5133a043b0cad217370f727e": {
       "unchanged": false,
@@ -679,25 +669,10 @@
       "sourceBytes": 5023,
       "compiledBytes": 5023
     },
-    "6cc343e6848f5d64b469c34d30624a8c6d0bb724349662fa3e391838734d6eee": {
-      "unchanged": true,
-      "sourceBytes": 110571,
-      "compiledBytes": 110571
-    },
     "705628d302fc824a37cce5ace348a816cea8d7377d8379957c387475739b2498": {
       "unchanged": false,
       "sourceBytes": 12343,
       "compiledBytes": 12107
-    },
-    "71069c343ffcd7552ec10aa058078bd43fb3f135ff1486580d729fafce72c267": {
-      "unchanged": true,
-      "sourceBytes": 115105,
-      "compiledBytes": 115105
-    },
-    "73e9749400b18527aaffccebcf1037f5474b736b53b71b5a35a9b1bf0c170e14": {
-      "unchanged": true,
-      "sourceBytes": 126566,
-      "compiledBytes": 126566
     },
     "7cc44f6c70308767d9ee5a5c6c6c634da5bf88b5d65a4a7b4966f1e66302348a": {
       "unchanged": true,
@@ -729,6 +704,16 @@
       "sourceBytes": 59635,
       "compiledBytes": 59635
     },
+    "94a499b52d14fbe5d008169cbd9a18e255843434f9353052cc5db347622d342b": {
+      "unchanged": true,
+      "sourceBytes": 108456,
+      "compiledBytes": 108456
+    },
+    "9969fff28a26f32e7d644e529ac7eed0e8329dfcd4251472b87435923e7ed10a": {
+      "unchanged": true,
+      "sourceBytes": 110906,
+      "compiledBytes": 110906
+    },
     "a164acbca2d82eec432853cba2676546d75c7fc51866a2c531dfb6c77e5bde20": {
       "unchanged": true,
       "sourceBytes": 1995,
@@ -753,6 +738,21 @@
       "unchanged": false,
       "sourceBytes": 5875,
       "compiledBytes": 6410
+    },
+    "b0e409ea8b86bf9a84a151eeafed1026c72ffc7539be33d97ef6edf56126f5fd": {
+      "unchanged": true,
+      "sourceBytes": 117374,
+      "compiledBytes": 117374
+    },
+    "b594fdf6389297cc13c7bb940bd7f31439a4eb78503647300df29a1b6c541bae": {
+      "unchanged": false,
+      "sourceBytes": 74012,
+      "compiledBytes": 77634
+    },
+    "b800cc77406ca5bcc5b790635670cb92ef7b5aa9439dd2cce020fe13f0e3d456": {
+      "unchanged": true,
+      "sourceBytes": 115440,
+      "compiledBytes": 115440
     },
     "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff": {
       "unchanged": false,

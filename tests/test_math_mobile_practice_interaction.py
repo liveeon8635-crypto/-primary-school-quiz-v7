@@ -177,8 +177,8 @@ with sync_playwright() as pw:
                         expect(header.locator('.ma-book-description')).to_have_css('font-weight','400')
                         assert header.locator('.ma-book-description').inner_text().strip()
                         # Every title and description stays in document flow, clear of the next page.
-                        assert header.evaluate('(h)=>{var r=h.getBoundingClientRect(),p=h.parentNode,next=p.nextElementSibling;return !next||r.bottom<=next.getBoundingClientRect().top}')
-                    assert page.locator('.ma-book-body:visible').evaluate('(body)=>{var next=body.parentNode.nextElementSibling;return !next||body.getBoundingClientRect().bottom<=next.getBoundingClientRect().top}')
+                        assert header.evaluate('(h)=>{var r=h.getBoundingClientRect(),p=h.parentNode;return Array.from(p.parentNode.children).every(other=>other===p||other.getBoundingClientRect().top<=p.getBoundingClientRect().top||r.bottom<=other.getBoundingClientRect().top)}')
+                    assert page.locator('.ma-book-body:visible').evaluate('(body)=>Array.from(body.parentNode.parentNode.children).every(other=>other===body.parentNode||body.getBoundingClientRect().bottom<=other.getBoundingClientRect().top)')
                     expect(page.locator('.ma-mobile-mode a.on')).to_have_css('font-size','18px')
                     expect(page.locator('.ma-mobile-subject a.on')).to_have_css('font-size','16px')
                     expect(buttons.first).to_have_css('font-size','14px')
@@ -233,6 +233,7 @@ with sync_playwright() as pw:
             for i,header in enumerate(headers.all()):
                 header.click()
                 expect(header).to_have_attribute('aria-expanded','true')
+                assert header.evaluate('(h)=>{var p=h.parentNode,r=p.getBoundingClientRect(),bar=document.querySelector("body>header");return Array.from(p.parentNode.children).every(other=>other===p||r.top<other.getBoundingClientRect().top)&&h.getBoundingClientRect().top>=bar.getBoundingClientRect().bottom&&(h.getBoundingClientRect().top<bar.getBoundingClientRect().bottom+12||window.innerHeight+window.pageYOffset>=document.documentElement.scrollHeight-1)}')
                 expect(page.locator('.ma-book-body:visible')).to_have_count(1)
                 expect(page.locator('.ma-sprint:visible')).to_have_count(sprint_count)
                 assert not starts, starts
@@ -262,6 +263,7 @@ with sync_playwright() as pw:
             expect(tabs.nth(1)).to_have_attribute('aria-expanded','true')
             tabs.nth(1).press('ArrowRight')
             expect(tabs.nth(2)).to_have_attribute('aria-expanded','true')
+            assert tabs.nth(2).evaluate('(h)=>{var p=h.parentNode,r=p.getBoundingClientRect(),bar=document.querySelector("body>header");return Array.from(p.parentNode.children).every(other=>other===p||r.top<other.getBoundingClientRect().top)&&h.getBoundingClientRect().top>=bar.getBoundingClientRect().bottom&&(h.getBoundingClientRect().top<bar.getBoundingClientRect().bottom+12||window.innerHeight+window.pageYOffset>=document.documentElement.scrollHeight-1)}')
             assert len(quiz_requests)==before_header
             expect(page.locator('.ma-book-header:visible')).to_have_count(4)
             expect(page.locator('.ma-book-body:visible')).to_have_count(1)
