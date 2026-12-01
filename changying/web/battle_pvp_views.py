@@ -237,6 +237,8 @@ def install_battle_pvp_routes(
     @router.post("/student/battle/pvp/create")
     def pvp_create(body: PvpCreateBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         _ensure_rooms(db)
         now = datetime.utcnow()
         grade = int(getattr(user, "grade", 5) or 5)
@@ -293,6 +295,8 @@ def install_battle_pvp_routes(
     @router.post("/student/battle/pvp/join")
     def pvp_join(body: PvpJoinBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         _ensure_rooms(db)
         now = datetime.utcnow()
         room = db.execute(
@@ -314,6 +318,8 @@ def install_battle_pvp_routes(
     def pvp_start_2v2(room_id: int, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         """Start a 2v2 co-op room immediately against dual ghosts (boosted 4000/2000 HP)."""
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         _ensure_rooms(db)
         now = datetime.utcnow()
         room = db.execute(select(rooms).where(rooms.c.id == room_id, rooms.c.school_id == int(user.school_id))).first()
@@ -385,6 +391,8 @@ def install_battle_pvp_routes(
     @router.post("/student/battle/pvp/{room_id}/answer")
     def pvp_answer(room_id: int, body: PvpAnswerBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
+        from changying.services.minor_protection import enforce_student_battle_curfew
+        enforce_student_battle_curfew(user)
         _ensure_rooms(db)
         now = datetime.utcnow()
         room = db.execute(select(rooms).where(rooms.c.id == room_id, rooms.c.school_id == int(user.school_id))).first()

@@ -15,9 +15,32 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
 
 V1_ENTRY = "/v1"
+PUBLIC_LANDING_ENTRY = "/welcome"
 LEGACY_PATH = "/classic"
 LEGACY_ACCESS_COOKIE = "cy_legacy_access"
 LEGACY_ACCESS_MAX_AGE = 30 * 60
+
+
+def _has_auth_hint(request: Request) -> bool:
+    if request.headers.get("authorization"):
+        return True
+    for cname in ("cy_token", "token", "access_token", "session", "cy_session"):
+        if request.cookies.get(cname):
+            return True
+    return False
+
+
+def _redirect_to_landing() -> RedirectResponse:
+    return RedirectResponse(
+        PUBLIC_LANDING_ENTRY,
+        status_code=307,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-Changying-Entry": "public-landing",
+        },
+    )
 
 
 def _came_from_v1(request: Request) -> bool:
@@ -60,6 +83,8 @@ def install_entry_policy(app: FastAPI) -> None:
     async def entry_policy(request: Request, call_next) -> Response:
         path = request.url.path
         if request.method == "GET" and path == "/":
+            if getattr(app.state, "public_landing_installed", False) and not _has_auth_hint(request):
+                return _redirect_to_landing()
             return _redirect_to_v1()
 
         if request.method == "GET" and path == LEGACY_PATH:

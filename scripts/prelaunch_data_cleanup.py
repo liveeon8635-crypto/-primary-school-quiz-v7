@@ -86,6 +86,9 @@ KEEP_TABLES = (
     "kp_card_images",
     # KEEP: knowledge-battle matches and their per-round answers are part of the student's long-term learning record
     "battle_matches", "battle_rounds", "battle_profiles", "battle_pvp_rooms",
+    # KEEP: school brand profiles, official courseware packs, AI credit wallets/ledger & redeem codes
+    "school_brand_profiles", "official_courseware_packs", "school_pack_entitlements",
+    "school_ai_credit_wallets", "school_ai_credit_ledger", "redeem_code_batches", "redeem_codes",
     "questions", "papers", "import_jobs",
     "teaching_programs", "teaching_lessons", "teaching_questions", "teaching_resources",
     "audit_logs", "product_feedback_attachments", "product_feedback_followup_attachments", "product_feedback_rewards",
