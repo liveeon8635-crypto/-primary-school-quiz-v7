@@ -4,7 +4,7 @@ from __future__ import annotations
 from changying.web.arena_role_hub import ARENA_ROLE_HUB_JS
 from changying.web.arena_semester_js import CY_SEMESTER_JS
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
-from changying.web.math_arena_pages import ARENA_CSS
+from changying.web.math_arena_pages import ARENA_CSS, MAP_MODULES_JS
 from changying.web.mythology_companions import mythology_asset_url
 from changying.web.weekend_pages import _page
 
@@ -740,9 +740,9 @@ function eaRenderQuestionBody(q,ansObj,onChange,audioOpts){
 }
 """
 
-ENGLISH_MAP_JS = COMMON_ENGLISH_JS + r"""
+ENGLISH_MAP_JS = COMMON_ENGLISH_JS + MAP_MODULES_JS + r"""
 var EM_DATA=null,EM_SEL=null,EM_TASKS=[],EM_QUIZ=null,EM_ANS={},EM_IDX=0,EM_PLAY={};
-var EM_BOX=el('div',{class:'ma-wrap'}),EM_TOP=el('div'),EM_SUM=el('div'),EM_DET=el('div',{class:'ma-detail-dock'}),EM_DOMS=el('div'),EM_QBOX=el('div'),EM_NOTE=el('div',{class:'ma-notice'});
+var EM_BOX=el('div',{class:'ma-wrap'}),EM_TOP=el('div'),EM_SUM=el('div'),EM_DET=el('div',{class:'ma-detail-dock ma-map-detail'}),EM_DOMS=el('div'),EM_QBOX=el('div'),EM_NOTE=el('div',{class:'ma-notice'});
 root.textContent='';
 root.appendChild(EM_BOX);
 EM_BOX.appendChild(EM_TOP);EM_BOX.appendChild(EM_NOTE);EM_BOX.appendChild(EM_SUM);EM_BOX.appendChild(EM_DOMS);EM_BOX.appendChild(EM_DET);EM_BOX.appendChild(EM_QBOX);
@@ -756,7 +756,7 @@ function emHasTask(nodeKey){
 }
 function emScrollToNode(key){
   var elBtn=EM_DOMS&&EM_DOMS.querySelector('[data-node="'+key+'"]');
-  if(elBtn&&elBtn.scrollIntoView)elBtn.scrollIntoView({behavior:'smooth',block:'center'});
+  if(elBtn&&elBtn.scrollIntoView)elBtn.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
 }
 function emFocusNode(key){
   if(!EM_DATA||!EM_DATA.nodes)return;
@@ -765,6 +765,7 @@ function emFocusNode(key){
   EM_SEL=hit;
   emRenderDetail();
   emRenderMapNodesSel();
+  MAP_UI.focus(hit.key);
   emScrollToNode(hit.key);
 }
 function emNotice(t,warn){
@@ -820,7 +821,7 @@ function emRenderMap(){
   d.domains.forEach(function(dom){
     var nodes=d.nodes.filter(function(n){return n.domain===dom.id});
     var litInDom=nodes.filter(function(n){return n.state==='lit'||n.state==='mastered'}).length;
-    var card=el('div',{class:'ma-domain dom-'+dom.id},
+    var card=el('div',{class:'ma-domain dom-'+dom.id,'data-module':dom.id},
       el('div',{class:'ma-domain-h'},
         el('div',{},
           el('h3',{text:dom.icon+' '+dom.name}),
@@ -849,6 +850,7 @@ function emRenderMap(){
     grid.appendChild(card);
   });
   EM_DOMS.appendChild(grid);
+  MAP_UI.mount(grid,function(key){var n=EM_DATA.nodes.filter(function(x){return x.key===key})[0];if(n)emStartQuiz(n)});
   emRenderDetail();
 }
 function emRenderMapNodesSel(){
@@ -881,14 +883,16 @@ function emRenderDetail(){
     go));
 }
 function emStartQuiz(n){
+  if(!MAP_UI.begin())return;
+  MAP_UI.focus(n.key);
   eaSetOverviewHelperOpen(EM_SUM&&EM_SUM.querySelector('.ma-helper-float'),false);
   emNotice('正在准备 '+n.key+' 微测…');
   api('/student/english-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
     emNotice('');
-    EM_QUIZ=q;EM_ANS={};EM_IDX=0;EM_PLAY={};
+    MAP_UI.ready();MAP_UI.reset();EM_QUIZ=q;EM_ANS={};EM_IDX=0;EM_PLAY={};
     EM_SUM.textContent='';EM_DET.textContent='';EM_DOMS.textContent='';
     emRenderQuiz();
-  }).catch(function(e){emNotice(e.message,true)});
+  }).catch(function(e){MAP_UI.ready();emNotice(e.message,true)});
 }
 function emAnswered(a){return a&&((a.selected_index!==undefined&&a.selected_index!==null)||String(a.text_answer||'').trim().length>0)}
 function emRenderQuiz(){
@@ -975,12 +979,13 @@ function emSubmitQuiz(){
   }).catch(function(e){emNotice(e.message,true)});
 }
 function emLoad(){
+  MAP_UI.reset();
   Promise.all([api('/student/english-star-map'+eaGradeQuery()),eaFetchTasks('英语')]).then(function(res){
     var d=res[0];
     if(d&&d.grade)window.__CY_ARENA_GRADE__=Number(d.grade);
     EM_DATA=d;EM_TASKS=res[1]||[];
     var hit=null;
-    var want=/[#&]node=([^&]+)/.exec(location.hash||'');
+    var want=MAP_UI.locationNode();
     if(want){
       var key=decodeURIComponent(want[1]);
       d.nodes.forEach(function(n){if(n.key===key){EM_SEL=n;hit=n}});
@@ -991,7 +996,7 @@ function emLoad(){
     }
     if(!EM_SEL&&d.nodes.length)EM_SEL=d.nodes[0];
     emRenderMap();
-    if(hit)emScrollToNode(hit.key);
+    if(hit){MAP_UI.focus(hit.key);emScrollToNode(hit.key)}
   }).catch(function(e){emNotice(e.message,true)});
 }
 eaBoot(emLoad);
