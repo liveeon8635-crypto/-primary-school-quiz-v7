@@ -116,7 +116,7 @@ with sync_playwright() as pw:
             for mode in ('star-map', 'sprints'):
                 route='/v1/'+subject+'-'+mode+'?grade=5'
                 page.goto('https://practice.test'+route)
-                for width,height in ((360,780),(390,844)):
+                for width,height in ((320,780),(390,844)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('window.scrollTo(0, 0)')
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
@@ -128,6 +128,62 @@ with sync_playwright() as pw:
                     expect(page.locator('.ma-intro-card').first).to_be_hidden()
                     expect(page.locator('.ma-helper-float')).to_be_visible()
                     assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
+                    theme = 'sprints' if mode=='sprints' else subject
+                    expect(page.locator('html')).to_have_attribute('data-ma-theme',theme)
+                    brand,accent,button,dark = {
+                        'math':('rgb(168, 16, 28)','rgb(217, 119, 6)','rgb(168, 16, 28)','rgb(125, 12, 21)'),
+                        'english':('rgb(109, 59, 125)','rgb(2, 132, 199)','rgb(109, 59, 125)','rgb(73, 38, 83)'),
+                        'chinese':('rgb(30, 78, 121)','rgb(11, 143, 90)','rgb(30, 78, 121)','rgb(21, 56, 82)'),
+                        'sprints':('rgb(217, 119, 6)','rgb(168, 16, 28)','rgb(146, 64, 14)','rgb(120, 53, 15)')
+                    }[theme]
+                    expect(page.locator('.ma-helper-name').first).to_have_css('color',button if mode=='sprints' else brand)
+                    selected=page.locator('.ma-mobile-mode a.on')
+                    expect(selected).to_have_css('background-color',button)
+                    expect(selected).to_have_css('color','rgb(255, 255, 255)')
+                    if mode=='sprints':
+                        expect(page.locator('.ma-mobile-subject a:not(.on)').first).to_have_css('color',button)
+                        expect(page.locator('.ma-grade-pills:not(.ma-sem-pills) button:not(.on)').first).to_have_css('color',button)
+                    assert dark in selected.evaluate('(e)=>getComputedStyle(e).boxShadow')
+                    sem=page.locator('.ma-sem-pills')
+                    buttons=sem.locator('button')
+                    expect(buttons).to_have_count(3)
+                    boxes=[b.bounding_box() for b in buttons.all()]
+                    bar=sem.bounding_box()
+                    grades_box=page.locator('.ma-grade-pills:not(.ma-sem-pills)').bounding_box()
+                    assert bar['y']-grades_box['y']-grades_box['height']>=10,(subject,mode,width,bar,grades_box)
+                    assert max(b['width'] for b in boxes)-min(b['width'] for b in boxes)<1,(subject,mode,width,boxes)
+                    assert max(b['y'] for b in boxes)-min(b['y'] for b in boxes)<1
+                    assert abs(boxes[0]['x']-bar['x'])<1
+                    assert abs(boxes[-1]['x']+boxes[-1]['width']-bar['x']-bar['width'])<1,(subject,mode,width,boxes,bar,sem.evaluate('(e)=>getComputedStyle(e).gridTemplateColumns'))
+                    assert all(b['height']>=44 for b in boxes)
+                    labels=buttons.all_text_contents()
+                    assert all(any(ch.isdigit() for ch in label) for label in labels),labels
+                    assert '全学年' in labels[0] and '上册' in labels[1] and '下册' in labels[2],labels
+                    expect(sem.locator('.on')).to_have_css('background-color',button)
+                    expect(sem.locator('.on')).to_have_css('color','rgb(255, 255, 255)')
+                    assert dark in sem.locator('.on').evaluate('(e)=>getComputedStyle(e).boxShadow')
+                    assert float(page.locator('.ma-mobile-subject').evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
+                    expect(page.locator('.ma-helper-bubble')).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
+                    if mode=='star-map':
+                        tab=page.locator('.ma-module-tab[aria-selected="true"]')
+                        expect(tab).to_have_css('background-color',button)
+                        expect(tab).to_have_css('color','rgb(255, 255, 255)')
+                        expect(page.locator('.ma-module-tabs')).to_have_css('border-bottom-color',accent)
+                        assert dark in tab.evaluate('(e)=>getComputedStyle(e).boxShadow')
+                        assert float(page.locator('.ma-nodes:visible .ma-node').nth(1).evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=10
+                    else:
+                        action=page.locator('.ma-sprint .ma-btn-primary').first
+                        expect(action).to_have_css('background-color',button)
+                        expect(action).to_have_css('color','rgb(255, 255, 255)')
+                        assert dark in action.evaluate('(e)=>getComputedStyle(e).boxShadow')
+                        assert float(action.evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
+                        first_card=page.locator('.ma-sprint').first.bounding_box()
+                        grade_box=page.locator('.ma-grade-bar').bounding_box()
+                        assert first_card['y']-grade_box['y']-grade_box['height']>=12,(subject,width,first_card,grade_box)
+                    if width==390 and os.environ.get('MATH_TEST_OLD_IPAD')!='1':
+                        from pathlib import Path
+                        shot=Path('.claude/theme-screenshots');shot.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(shot/(subject+'-'+mode+'.png')),full_page=True)
                 for width,height in ((768,1024),(1280,800)):
                     page.set_viewport_size({'width':width,'height':height})
                     expect(page.locator('.ma-mobile-nav')).to_be_hidden()
@@ -219,6 +275,7 @@ with sync_playwright() as pw:
             page.route(fail_pattern,lambda route: route.abort(),times=1)
             first.click();first.click()
             expect(page.locator('.ma-notice.warn')).to_be_visible()
+            expect(page.locator('.ma-notice.warn')).to_have_css('color','rgb(168, 16, 28)')
             first.click();first.click()
             expect(page.locator('.ma-q-card')).to_be_visible()
             page.locator('.ma-hud-top > button').click()
