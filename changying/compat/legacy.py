@@ -594,11 +594,8 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_arena_tts_views(implementation)
     install_arena_wrongbook_views(implementation)
     install_arena_tasks_views(implementation)
-<<<<<<< ours
     install_arena_self_study_views(implementation)
-=======
     install_battle_views(implementation)
->>>>>>> theirs
     install_paper_composition_routes(implementation)
     install_paper_import_routes(implementation)
     install_v1_classroom_presentation_review_patch()
