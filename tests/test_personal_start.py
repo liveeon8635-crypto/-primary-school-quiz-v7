@@ -1,8 +1,8 @@
 """Personal workspace quick page: one screen a solo teacher can act on.
 
-The institution workspace lists 晚托/周末课/作业/学情 as flat cards with school
-vocabulary. A solo teacher needs three next steps and four doors, so /start shows
-exactly that and points at the existing pages instead of duplicating them.
+The compact /start page has four teaching tiles, three management links and a
+collapsed utility menu. All entries point at existing pages; data APIs remain
+available after removing the duplicate introduction and preparation panels.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def test_start_is_public_and_v1_lands_there_for_personal_browsers(client):
     # Browsers navigate without the JSON token, so the quick page must render as a guide.
     page = client.get("/start")
     assert page.status_code == 200
-    assert "添加我的学生" in page.text
+    assert "我的学生名单" in page.text
 
     # /v1 sends a personal browser to the quick page; other browsers keep the console.
     assert client.get("/v1", cookies={PERSONAL_COOKIE: "1"}).url.path == "/start"
@@ -100,26 +100,38 @@ def test_session_marks_a_personal_browser(client):
     assert "cy_personal_home=1" in cookies
 
 
-def test_start_page_guides_three_steps(client):
+def test_start_page_compact_entries_replace_duplicate_panels(client):
+    import re
+
     headers = _personal_workspace(client)
     r = client.get("/start", headers=headers)
     assert r.status_code == 200, r.text[:300]
     page = r.text
+    # Inspect the real route after surface and assistant injection.
+    tiles = re.findall(r'<a class="teach-tile (\w+)" href="([^"]+)"><b>([^<]+)</b></a>', page)
+    assert tiles == [
+        ("red", "/v1/weekend-plan", "周末课堂"),
+        ("blue", "/v1/homework", "晚托作业"),
+        ("green", "/v1/math-star-map", "知识地图"),
+        ("amber", "/v1/math-sprints", "应试专项"),
+    ]
+    links = re.findall(r'<a class="manage-link (\w+)" href="([^"]+)">([^<]+)</a>', page)
+    assert links == [
+        ("slate", "/v1/tool?page=classes", "我的学生名单"),
+        ("purple", "/parent-accounts", "家长账号与 AI 授权"),
+        ("red", "/teacher/ai-settings", "我的 AI 设置"),
+    ]
+    for removed in ('class="hero"', 'class="ico ', 'id="cy-build"', 'id="cy-progress"', "开课准备", "独立教师专属"):
+        assert removed not in page
+    # Utilities are all inside a closed disclosure; course creation stays reachable.
+    menu = re.search(r'<details class="more-menu" id="cy-more">(.*?)</details>', page, re.S)
+    assert menu is not None
+    for marker in ('<summary>更多功能</summary>', 'id="identityChip"', 'href="/v1/workspace?view=all"', 'href="/v1/tool?page=teaching"', 'href="/v1/training"', 'href="/v1/tool?page=account"', 'id="cy-logout"'):
+        assert marker in menu.group(1)
+    assert 'role="alert"' in page
 
-    assert "工作室" in page
-    assert "添加我的学生" in page
-    assert "填写自己的 AI Key" in page
-    assert "准备并上第一节课" in page
-    # Fresh workspace: nothing done yet, so every step offers an action.
-    assert "还没有学生" in page
-    assert "AI 已配置" not in page
 
-    # Doors to the real pages, not copies of them.
-    for href in ("/v1/weekend-plan", "/v1/weekend", "/v1/homework", "/v1/math-star-map", "/v1/math-sprints"):
-        assert f'href="{href}"' in page
-
-
-def test_start_page_reflects_real_state(client):
+def test_start_summary_keeps_real_state_after_panel_removal(client):
     headers = _personal_workspace(client)
     r = client.post(
         "/teacher/students",
@@ -128,22 +140,19 @@ def test_start_page_reflects_real_state(client):
     )
     assert r.status_code == 200, r.text[:300]
 
-    page = client.get("/start", headers=headers).text
-    assert "已经有 1 名学生" in page
+    summary = client.get("/start/summary", headers=headers)
+    assert summary.status_code == 200
+    assert summary.json()["students"] == 1
+    assert summary.json()["ai_ready"] is False
+    assert "李老师" in summary.json()["subtitle"]
 
-    # Adding a student must not change the AI step's wording.
-    assert "还没有配置" in page or "填模型地址" in page
 
-
-def test_start_page_hydrates_state_for_a_real_browser(client):
-    """A browser navigates to /start without an Authorization header.
-
-    The page therefore carries the ids the script updates and the endpoint it
-    reads them from; otherwise the teacher sees "no students" forever.
-    """
+def test_start_page_hydrates_identity_for_a_real_browser(client):
+    """Navigation carries no JSON token; identity is filled from the summary."""
     page = client.get("/start").text
-    assert 'id="cy-build"' in page
-    assert 'id="cy-s1text"' in page and 'id="cy-s3link"' in page
+    assert page.count('id="identityChip"') == 1
+    assert 'id="cy-build"' not in page
+    assert 'id="cy-s1text"' not in page and 'id="cy-s3link"' not in page
     assert page.count("/start/summary") == 1
     assert page.rstrip().endswith("</html>")
 
