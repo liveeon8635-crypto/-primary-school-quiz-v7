@@ -95,10 +95,13 @@ button{font:inherit;cursor:pointer}
 .hpbar{height:6px;border-radius:9px;background:rgba(10,14,28,.72);margin-top:2px;overflow:hidden;border:1px solid rgba(255,255,255,.35);box-shadow:0 2px 5px rgba(0,0,0,.45)}
 .hpfill{height:100%;background:linear-gradient(90deg,#e83b4a,#ff7a59);transition:width .35s}
 .friendly .hpfill{background:linear-gradient(90deg,#1f9bff,#4ce8d8)}
-.hit-shake{animation:hitShake .42s ease-in-out}
-@keyframes hitShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px) scale(1.05)}45%{transform:translateX(6px) scale(1.05)}70%{transform:translateX(-4px)}}
-.shield-pulse .pedestal{animation:shieldPulse .6s ease-out}
-@keyframes shieldPulse{0%{box-shadow:0 0 0 0 rgba(255,224,115,.95)}100%{box-shadow:0 0 0 18px rgba(255,224,115,0)}}
+.hit-shake{animation:hitShake .45s ease-in-out}
+.hit-shake .tower-img{filter:brightness(1.65) saturate(2.2) drop-shadow(0 0 12px #ff3b3b)}
+@keyframes hitShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px) scale(1.06)}45%{transform:translateX(7px) scale(1.06)}70%{transform:translateX(-4px)}}
+.shield-pulse .pedestal{animation:shieldPulse .65s ease-out}
+.shield-pulse .tower-img{animation:shieldLift .55s ease-out;filter:brightness(1.35) drop-shadow(0 0 14px #ffe066)}
+@keyframes shieldLift{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-8px) scale(1.1)}}
+@keyframes shieldPulse{0%{box-shadow:0 0 0 0 rgba(255,224,115,.95)}100%{box-shadow:0 0 0 20px rgba(255,224,115,0)}}
 .float-pop{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#6effc8;text-shadow:0 2px 5px rgba(0,0,0,.85);pointer-events:none;z-index:8;opacity:0}
 .float-pop.dmg{color:#ffda6b}
 .float-pop.crit{color:#ff6b4a;font-size:15px}
@@ -301,7 +304,10 @@ button{font:inherit;cursor:pointer}
   if(kind==='tap'){playTone(520,0.06,'triangle',0.1,0)}
   else if(kind==='correct'){playTone(587,0.1,'sine',0.14,0);playTone(880,0.16,'sine',0.16,0.08)}
   else if(kind==='wrong'){playTone(220,0.14,'sawtooth',0.1,0);playTone(170,0.18,'sawtooth',0.1,0.1)}
-  else if(kind==='attack'){playTone(320,0.09,'sawtooth',0.12,0);playTone(140,0.18,'square',0.15,0.07)}
+  else if(kind==='whoosh'){playTone(280,0.08,'sine',0.09,0);playTone(460,0.1,'triangle',0.08,0.05)}
+  else if(kind==='attack'){playTone(240,0.08,'sawtooth',0.14,0);playTone(115,0.18,'square',0.16,0.06)}
+  else if(kind==='block'){playTone(720,0.07,'triangle',0.15,0);playTone(540,0.14,'sine',0.14,0.05)}
+  else if(kind==='crown'){playTone(587,0.1,'triangle',0.16,0);playTone(880,0.14,'triangle',0.18,0.09);playTone(1174,0.24,'sine',0.18,0.18)}
   else if(kind==='crit'){playTone(660,0.08,'square',0.14,0);playTone(990,0.12,'triangle',0.16,0.06);playTone(180,0.2,'sawtooth',0.16,0.12)}
   else if(kind==='shield'){playTone(440,0.1,'sine',0.12,0);playTone(660,0.12,'sine',0.12,0.07);playTone(880,0.18,'triangle',0.14,0.14)}
   else if(kind==='skill'){playTone(523,0.1,'triangle',0.16,0);playTone(659,0.1,'triangle',0.16,0.08);playTone(784,0.12,'triangle',0.18,0.16);playTone(1046,0.28,'sine',0.2,0.24)}
@@ -479,7 +485,7 @@ button{font:inherit;cursor:pointer}
    sayReferee(isP1Act?'金光护盾就位！':'对手筑起了护盾！');
    return;
   }
-  sfx(event.crit?'crit':'attack');
+  sfx('whoosh');
   var isPlayerTarget=event.defender==='p1',targetId=(isPlayerTarget?'p':'e')+towerKey;
   var u=el('chargeUnit'),qSubj=(current&&current.question&&current.question.subject)||'数学';
   var laneX=event.lane==='left'?'20%':event.lane==='right'?'80%':'50%';
@@ -487,15 +493,23 @@ button{font:inherit;cursor:pointer}
    u.src=heroFor(qSubj).sprite;u.className='charge-unit';
    u.style.left=laneX;u.style.top=isPlayerTarget?'18%':'82%';u.style.display='block';
    setTimeout(function(){u.className='charge-unit go';u.style.top=isPlayerTarget?'80%':'20%'},25);
-   setTimeout(function(){u.style.display='none';u.className='charge-unit'},560);
+   setTimeout(function(){u.style.display='none';u.className='charge-unit'},520);
   }
-  var node=el(targetId);
-  if(node){
-   node.className=node.className.replace(/\s*hit-shake/g,'')+' hit-shake';
-   setTimeout(function(){node.className=node.className.replace(/\s*hit-shake/g,'')},460);
-  }
-  var dmgTxt='-'+(event.damage||0)+(event.crit?' 💥暴击':'')+(event.blockedByShield?' 🛡️格挡':'');
-  showFloatPop(targetId,dmgTxt,event.crit?'crit':'dmg');
+  setTimeout(function(){
+   sfx(event.blockedByShield?'block':(event.crit?'crit':'attack'));
+   var node=el(targetId);
+   if(node){
+    node.className=node.className.replace(/\s*hit-shake/g,'')+' hit-shake';
+    setTimeout(function(){node.className=node.className.replace(/\s*hit-shake/g,'')},480);
+   }
+   var dmgTxt='-'+(event.damage||0)+(event.crit?' 💥暴击':'')+(event.blockedByShield?' 🛡️格挡':'');
+   showFloatPop(targetId,dmgTxt,event.crit?'crit':'dmg');
+   if(nextBoards){
+    var defB=isPlayerTarget?nextBoards.p1:nextBoards.p2;
+    var remHp=defB?(target==='king'?defB.king_hp:(defB.guards_hp||[])[target==='guard:0'?0:1]):1;
+    if(remHp<=0){setTimeout(function(){sfx('crown')},160)}
+   }
+  },400);
   text('combatLine',(isP1Act?'你的攻击造成 ':'对手攻击造成 ')+(event.damage||0)+' 点伤害'+(event.crit?'（专项暴击！）':''));
   sayReferee(isP1Act?(event.crit?'专项暴击太猛啦！':'漂亮！过桥命中！'):'对手冲过来了，下题反击！');
  }
