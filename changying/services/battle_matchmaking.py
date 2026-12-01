@@ -12,7 +12,7 @@ the opponent being online. Pure generation here; persistence / routing is a late
 from __future__ import annotations
 
 import random
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from changying.services import battle_power as bp
 from changying.services import battle_rules as br
@@ -126,6 +126,9 @@ def ghost_script(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0
     limit = float(config.question_time_limit)
 
     script: list[dict[str, Any]] = []
+    grade = snapshot.get("grade")
+    time_scale = 1.4 if (grade is not None and int(grade) <= 2) else 1.0
+
     for i in range(max(0, int(question_count))):
         evidence = history.get(subjects[i], {}) if subjects else {}
         acc = _resolve_accuracy(snapshot, accuracy if accuracy is not None else evidence.get("accuracy"))
@@ -135,6 +138,8 @@ def ghost_script(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0
             elapsed = rng.uniform(max(1.0, base * 0.6), min(limit, base * 1.4))
         else:
             elapsed = rng.uniform(min(base * 1.1, limit * 0.7), limit)
+        if time_scale != 1.0:
+            elapsed = min(limit, elapsed * time_scale)
         script.append({"index": i, "correct": correct, "elapsed": round(elapsed, 2), "target": None})
     return script
 
@@ -153,13 +158,66 @@ def replay_ghost(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0
     return script, ghost_board
 
 
+# -------------------------------------------------------------------------------- OpponentProvider 抽象
+@runtime_checkable
+class OpponentProvider(Protocol):
+    """Protocol for battle matchmaking and round script generation."""
+
+    def match(self, db: Any, student: Any, snapshot: dict[str, Any], *,
+              mode: str = "ghost", seed: Any = None) -> dict[str, Any]:
+        ...
+
+    def build_round_script(self, match_ctx: dict[str, Any], round_index: int,
+                           question: dict[str, Any]) -> dict[str, Any]:
+        ...
+
+
+class GhostOpponentProvider:
+    """Standard async ghost provider using historical peer snapshots or system ghost fallback."""
+
+    def match(self, db: Any, student: Any, snapshot: dict[str, Any], *,
+              mode: str = "ghost", seed: Any = None) -> dict[str, Any]:
+        pool = snapshot.get("candidate_pool", [])
+        return match_student(snapshot, pool, seed=seed)
+
+    def build_round_script(self, match_ctx: dict[str, Any], round_index: int,
+                           question: dict[str, Any]) -> dict[str, Any]:
+        snapshot = match_ctx.get("opponent_snapshot", {})
+        config = match_ctx.get("config", br.DEFAULT_CONFIG)
+        subject = question.get("subject")
+        subjects = [subject] if subject else None
+        script = ghost_script(snapshot, 1, seed=f"{match_ctx.get('seed', 0)}_{round_index}",
+                              subjects=subjects, config=config)
+        return script[0] if script else {"index": round_index, "correct": False, "elapsed": float(config.question_time_limit), "target": None}
+
+
+_OPPONENT_PROVIDERS: dict[str, OpponentProvider] = {
+    "ghost": GhostOpponentProvider(),
+}
+
+
+def register_opponent_provider(mode: str, provider: OpponentProvider) -> None:
+    _OPPONENT_PROVIDERS[mode] = provider
+
+
+def get_opponent_provider(mode: str = "ghost") -> OpponentProvider:
+    """Factory function for opponent matchmaking providers."""
+    if mode not in _OPPONENT_PROVIDERS:
+        raise ValueError(f"Unknown opponent mode: {mode!r}. Supported modes: {sorted(_OPPONENT_PROVIDERS)}")
+    return _OPPONENT_PROVIDERS[mode]
+
+
 __all__ = [
     "DEFAULT_GHOST_ACCURACY",
     "DEFAULT_GHOST_TIME",
+    "GhostOpponentProvider",
+    "OpponentProvider",
     "POWER_WINDOW",
+    "get_opponent_provider",
     "ghost_script",
     "match_student",
     "public_projection",
+    "register_opponent_provider",
     "replay_ghost",
     "system_ghost_opponent",
 ]

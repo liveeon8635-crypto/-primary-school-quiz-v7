@@ -45,6 +45,27 @@ class BattleConfig:
 
 DEFAULT_CONFIG = BattleConfig()
 
+
+def config_for_grade(grade: int | None) -> BattleConfig:
+    """Return a BattleConfig tailored to the student's grade band.
+
+    1–2 年级低段：
+    - 仅数学、语文双塔（1 王塔 + 1 守卫塔）
+    - 守卫塔存活时王塔减伤系数 0.5，被破后 1.0
+    - 每题限时 30 秒
+    - 先答对后选塔限时 8 秒
+    3 年级及以上（或空值）：保持标准三塔制与 20s / 5s 节奏。
+    """
+    if grade is not None and int(grade) <= 2:
+        return BattleConfig(
+            default_guard_count=1,
+            king_one_guard_reduction=0.5,
+            king_no_guard_reduction=1.0,
+            question_time_limit=30,
+            tower_pick_timeout=8,
+        )
+    return DEFAULT_CONFIG
+
 KING = "king"
 
 
@@ -229,7 +250,7 @@ def judge_winner(boards: dict[str, Any], elapsed_seconds: float, *,
     When time runs out with kings standing, the side whose weakest (lowest-HP) tower is stronger wins; equal weakest
     towers draw.
     """
-    down = sorted(pid for pid, b in boards.items() if b["king_hp"] <= 0)
+    down = sorted(pid for pid, b in boards.items() if not king_alive(b))
 
     if len(down) == 1:
         winner = next(pid for pid in boards if pid not in down)
@@ -258,6 +279,7 @@ __all__ = [
     "DEFAULT_CONFIG",
     "KING",
     "alive_guard_count",
+    "config_for_grade",
     "damage",
     "judge_winner",
     "king_reduction",

@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 
 from changying.services import arena_points_core as pcore
 from changying.services import arena_review_and_custom as arc
+from changying.services import battle_analytics as analytics
 from changying.services import battle_matchmaking as matchmaking
 from changying.services import battle_power as power
 from changying.services import battle_rules as rules
@@ -54,6 +55,10 @@ def register_battle_tables(implementation: Any) -> tuple[Table, Table]:
               Column("opponent_json", Text, nullable=False), Column("player_snapshot_json", Text, nullable=False),
               Column("ghost_script_json", Text, nullable=False),
               Column("result", String(16)), Column("result_reason", String(40)), Column("points_awarded", Integer, nullable=False, default=0),
+              Column("mode", String(24), nullable=False, server_default="ghost"),
+              Column("season_id", String(32), nullable=True),
+              Column("rules_version", String(16), nullable=False, server_default="v1"),
+              Column("ext_json", Text, nullable=True),
               UniqueConstraint("school_id", "student_id", "idempotency_key", name="uq_battle_start_idempotency"),
               UniqueConstraint("school_id", "student_id", "local_day", "daily_slot", name="uq_battle_daily_slot"))
     if "battle_rounds" not in md.tables:
@@ -67,6 +72,25 @@ def register_battle_tables(implementation: Any) -> tuple[Table, Table]:
               Column("target", String(16)), Column("outcome_json", Text),
               UniqueConstraint("match_id", "round_index", name="uq_battle_round_index"))
     return md.tables["battle_matches"], md.tables["battle_rounds"]
+
+
+def ensure_battle_columns(db: Any) -> None:
+    """Idempotently add new Phase 3 columns to battle_matches on existing instances."""
+    from sqlalchemy import inspect, text as sql_text
+    conn = db.connection()
+    inspector = inspect(conn)
+    if not inspector.has_table("battle_matches"):
+        return
+    existing_cols = {c["name"] for c in inspector.get_columns("battle_matches")}
+    wanted = [
+        ("mode", "VARCHAR(24) DEFAULT 'ghost' NOT NULL"),
+        ("season_id", "VARCHAR(32)"),
+        ("rules_version", "VARCHAR(16) DEFAULT 'v1' NOT NULL"),
+        ("ext_json", "TEXT"),
+    ]
+    for col_name, ddl_type in wanted:
+        if col_name not in existing_cols:
+            conn.execute(sql_text(f"ALTER TABLE battle_matches ADD COLUMN {col_name} {ddl_type}"))
 
 
 class StartBody(BaseModel):
@@ -193,6 +217,32 @@ def _tower_subjects(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {"king": king, "guards": [subject for subject in SUBJECTS if subject != king]} if king else {}
 
 
+def _get_match_wrong_items(db: Any, rounds: Table, match_id: int) -> list[dict[str, Any]]:
+    """收集一场对战中学生答错的题目详情，用于战后复盘与错题修补。"""
+    rows = db.execute(
+        select(rounds.c.question_json, rounds.c.correct)
+        .where(rounds.c.match_id == int(match_id))
+        .order_by(rounds.c.round_index.asc())
+    ).fetchall()
+    wrong_items = []
+    for r in rows:
+        if r.correct == 0 and r.question_json:
+            q = _load_json(r.question_json, {})
+            subj = q.get("subject", "数学")
+            node_key = q.get("nodeKey") or q.get("node_key") or q.get("knowledge") or ""
+            node_name = q.get("nodeName") or q.get("node_name") or q.get("knowledge") or node_key or "基础题"
+            map_base = analytics.SUBJECT_MAP_ROUTES.get(subj, "/v1/math-star-map")
+            map_url = f"{map_base}?nodeKey={node_key}" if node_key else ""
+            wrong_items.append({
+                "subject": subj,
+                "nodeKey": node_key,
+                "nodeName": node_name,
+                "questionText": q.get("text", ""),
+                "mapUrl": map_url,
+            })
+    return wrong_items
+
+
 def _row(db: Any, table: Table, match_id: int, user: Any, lock: bool = False) -> Any:
     query = select(table).where(table.c.id == match_id, table.c.school_id == int(user.school_id), table.c.student_id == int(user.id))
     found = db.execute(query.with_for_update() if lock else query).first()
@@ -229,6 +279,8 @@ def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: dateti
     }
     current_time = now or datetime.utcnow()
     payload["matchSeconds"] = max(0, ceil(rules.DEFAULT_CONFIG.match_duration - (current_time - row.started_at).total_seconds()))
+    if row.status == "finished":
+        payload["wrongItems"] = _get_match_wrong_items(db, rounds, int(row.id))
     current = _round(db, rounds, int(row.id), int(row.current_round)) if row.status == "active" else None
     if current is not None:
         payload.update(_round_payload(current, current_time))
@@ -282,6 +334,7 @@ def install_battle_views(implementation: Any) -> Any:
 
     def ensure(db: Any) -> None:
         arc.ensure_tables_on_session(db, matches, rounds, wrongbook)
+        ensure_battle_columns(db)
 
     def prepare_battle_tables() -> None:
         with implementation.SessionLocal() as db:
@@ -306,9 +359,37 @@ def install_battle_views(implementation: Any) -> Any:
             matches.c.student_id == int(user.id), matches.c.status == "active").order_by(matches.c.started_at.desc())).first()
         current = _match_payload(db, matches, rounds, active) if active is not None else None
         counts = _counts()
-        return {"grade": int(user.grade), "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
+
+        # 三科塔战力预览
+        student_grade = int(user.grade)
+        power_preview = {}
+        for s in SUBJECTS:
+            if s == "英语" and student_grade < 3:
+                continue
+            sn = power.arena_snapshot(db, user, student_grade, arena_tables, s)
+            power_preview[s] = {
+                "kingHp": sn.get("towers", {}).get("king_hp", 2000),
+                "guardHp": (sn.get("towers", {}).get("guards_hp") or [1000])[0],
+                "completion": sn.get("overall_completion", 0.0),
+            }
+
+        learning_summary = analytics.summarize_student_battle_learning(
+            db, (matches, rounds), int(user.school_id), int(user.id), days=30
+        )
+        status_summary = {
+            "usedToday": used,
+            "remainingToday": max(0, DAILY_MATCH_LIMIT - used),
+            "totalMatches": learning_summary.get("totalMatches", 0),
+            "wins": learning_summary.get("wins", 0),
+            "winRatePct": learning_summary.get("winRatePct", 0.0),
+            "recentMatches": learning_summary.get("recentMatches", []),
+            "powerPreview": power_preview,
+        }
+
+        return {"grade": student_grade, "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
                 "remainingToday": max(0, DAILY_MATCH_LIMIT - used), "questionCounts": counts,
-                "supported": _per_subject(int(user.grade)) >= MIN_PER_SUBJECT, "activeMatch": current}
+                "supported": _per_subject(student_grade) >= MIN_PER_SUBJECT, "activeMatch": current,
+                "summary": status_summary}
 
     @router.post("/student/battle/start")
     def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -372,7 +453,8 @@ def install_battle_views(implementation: Any) -> Any:
                 status="active", started_at=now, current_round=0, player_board_json=json.dumps(player_board),
                 opponent_board_json=json.dumps(ghost_board), opponent_json=json.dumps(opponent),
                 player_snapshot_json=json.dumps(snapshot), ghost_script_json=json.dumps(script),
-                result=None, result_reason=None, points_awarded=0))
+                result=None, result_reason=None, points_awarded=0,
+                mode="ghost", season_id=None, rules_version="v1", ext_json=None))
             match_id = int(created.inserted_primary_key[0])
             for idx, spec in enumerate(selected):
                 db.execute(insert(rounds).values(match_id=match_id, round_index=idx,
@@ -387,6 +469,7 @@ def install_battle_views(implementation: Any) -> Any:
                 raise HTTPException(429, "对战场次刚刚更新，请刷新后重试")
             match_id = int(existing.id)
         created = _row(db, matches, match_id, user)
+        provider = matchmaking.get_opponent_provider("ghost")
         payload = _match_payload(db, matches, rounds, created, now)
         payload["usedToday"] = used + 1
         payload["dailyLimit"] = DAILY_MATCH_LIMIT
@@ -468,6 +551,7 @@ def install_battle_views(implementation: Any) -> Any:
         outcome = {"roundIndex": int(body.round_index), "correct": correct, "timedOut": timed_out,
             "selectedIndex": selected_index, "correctIndex": int(question["correctIndex"]),
             "answer": question.get("answer", ""), "explanation": question.get("explanation", ""),
+            "effects": [],
             "event": {key: val for key, val in event.items() if key != "boards"}, "boards": event["boards"]}
         next_index = int(body.round_index) + 1
         db.execute(update(rounds).where(rounds.c.id == r.id).values(answered_at=now,
@@ -476,13 +560,20 @@ def install_battle_views(implementation: Any) -> Any:
         db.execute(update(matches).where(matches.c.id == match.id).values(
             player_board_json=json.dumps(event["boards"]["p1"]), opponent_board_json=json.dumps(event["boards"]["p2"]), current_round=next_index))
         if not correct:
+            q_node_key = str(question.get("knowledge") or question.get("nodeKey") or "")[:24]
+            q_node_name = str(question.get("knowledge") or question.get("nodeName") or "")[:120]
             record_arena_outcomes(implementation, db, school_id=int(user.school_id), student_id=int(user.id),
                 subject=question["subject"], source_kind="map", details=[{
-                    "id": question["id"], "correct": False, "nodeKey": str(question.get("knowledge") or "")[:24],
-                    "nodeName": str(question.get("knowledge") or "")[:120], "questionType": question.get("questionType", "single_choice"),
+                    "id": question["id"], "correct": False, "nodeKey": q_node_key,
+                    "nodeName": q_node_name, "questionType": question.get("questionType", "single_choice"),
                     "typeLabel": "判断题" if question.get("questionType") == "true_false" else "选择题",
                     "text": question.get("text", ""), "answer": question.get("answer", ""), "explanation": question.get("explanation", "")}],
-                default_node_key=str(question.get("knowledge") or "")[:24], default_node_name=str(question.get("knowledge") or "")[:120])
+                default_node_key=q_node_key, default_node_name=q_node_name)
+            if q_node_key:
+                analytics.mark_battle_wrong_node_for_repair(
+                    implementation, db, school_id=int(user.school_id), student_id=int(user.id),
+                    subject=question["subject"], node_key=q_node_key,
+                )
         judgment = rules.judge_winner(event["boards"], max((now - match.started_at).total_seconds(),
             rules.DEFAULT_CONFIG.match_duration if next_index >= round_count else 0))
         if judgment["result"] == "ongoing" and next_index < round_count:
@@ -522,6 +613,7 @@ def install_battle_views(implementation: Any) -> Any:
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             reason = judgment["reason"]
         payload = _finish(implementation, db, matches, match, user, result, reason, now)
+        payload["wrongItems"] = _get_match_wrong_items(db, rounds, match_id)
         db.commit()
         return payload
 
@@ -532,6 +624,79 @@ def install_battle_views(implementation: Any) -> Any:
         rows = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
             matches.c.student_id == int(user.id)).order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(max(1, min(limit, 100)))).all()
         return {"items": [_summary(row) for row in rows]}
+
+    @router.get("/student/battle/analytics")
+    def student_analytics(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        check_student(user)
+        ensure(db)
+        return analytics.summarize_student_battle_learning(
+            db, (matches, rounds), int(user.school_id), int(user.id), days=days
+        )
+
+    @router.get("/teacher/battle/overview")
+    def teacher_overview(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(user, "teacher", "admin")
+        ensure(db)
+        from changying.services import arena_scope as ascope
+        students = ascope.teacher_visible_students(implementation, db, user, limit=100)
+        items = []
+        for stu in students:
+            summary = analytics.summarize_student_battle_learning(
+                db, (matches, rounds), int(stu.school_id), int(stu.id), days=days
+            )
+            # 严格脱敏：严禁出现其他学生真实姓名，仅展示 studentId 与统计指标
+            items.append({
+                "studentId": int(stu.id),
+                "grade": getattr(stu, "grade", None),
+                "totalMatches": summary.get("totalMatches", 0),
+                "wins": summary.get("wins", 0),
+                "winRatePct": summary.get("winRatePct", 0.0),
+                "bySubject": summary.get("bySubject", {}),
+                "weakNodes": summary.get("weakNodes", [])[:5],
+            })
+        return {
+            "role": user.role,
+            "days": days,
+            "totalStudents": len(items),
+            "items": items,
+        }
+
+    @router.get("/parent/battle/children")
+    def parent_children(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(user, "parent")
+        ensure(db)
+        User = implementation.User
+        ParentStudent = getattr(implementation, "ParentStudent", None)
+        children: list[Any] = []
+        if ParentStudent is not None:
+            sids = list(
+                db.scalars(
+                    select(ParentStudent.student_id).where(
+                        ParentStudent.parent_id == user.id,
+                    )
+                ).all()
+            )
+            if sids:
+                children = db.scalars(select(User).where(User.school_id == user.school_id, User.id.in_(sids))).all()
+        items = []
+        for c in children:
+            summary = analytics.summarize_student_battle_learning(
+                db, (matches, rounds), int(c.school_id), int(c.id), days=days
+            )
+            items.append({
+                "studentId": int(c.id),
+                "grade": getattr(c, "grade", None),
+                "totalMatches": summary.get("totalMatches", 0),
+                "wins": summary.get("wins", 0),
+                "winRatePct": summary.get("winRatePct", 0.0),
+                "bySubject": summary.get("bySubject", {}),
+                "weakNodes": summary.get("weakNodes", []),
+            })
+        return {
+            "role": "parent",
+            "days": days,
+            "items": items,
+        }
 
     app.include_router(router)
     app.state.battle_views_installed = True
