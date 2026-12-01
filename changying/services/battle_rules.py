@@ -623,7 +623,7 @@ def judge_winner(boards: dict[str, Any], elapsed_seconds: float, *,
 
 
 DOUBLE_DAMAGE_WINDOW_SECONDS = 60
-OVERTIME_SECONDS = 60
+OVERTIME_SECONDS = 120
 DOUBLE_DAMAGE_MULTIPLIER = 1.5
 
 
