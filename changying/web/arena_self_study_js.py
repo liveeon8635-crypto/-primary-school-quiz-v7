@@ -440,7 +440,8 @@ function cyOpenSelfStudy(opts,onStartTest){
 
     contentBox.appendChild(aiSection);
   }).catch(function(e){
-    contentBox.textContent='自学导读卡片加载失败，可直接点击下方按钮参加测试。';
+    var code=(e&&e.status)?('（错误码 '+e.status+'）'):'';
+    contentBox.textContent='自学导读卡片加载失败'+code+'，可直接点击下方按钮参加测试。';
   });
 
   document.body.appendChild(drawer);

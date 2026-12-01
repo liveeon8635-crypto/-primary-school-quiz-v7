@@ -45,6 +45,15 @@ CURATED_STUDY_GUIDES: dict[tuple[str, str], dict[str, Any]] = {
         ],
         "summary": "确定位置看三样：观测中心、偏转角度、实际距离；相对观测互看时：距离不变，偏向倒转。",
     },
+    ("数学", "G6-M3-2"): {
+        "concept": "表示两个比相等的式子叫作比例（如 a:b = c:d）。比例的基本性质：在比例里，两个外项的积等于两个内项的积（a×d = b×c）。解比例就是利用这一性质把比例转化为方程来求解未知项。",
+        "pitfalls": [
+            "外项与内项看错：写成 a:b = c:d 时，外项是两端的 a 和 d，内项是中间的 b 和 c；写成分数形式 a/b = c/d 时，记住“交叉相乘积相等”。",
+            "含分数或小数的比例忘记先化简或统一格式，导致计算过程繁琐出错；建议先交叉相乘，再约分求解。",
+            "解出未知数后忘记代回原比例检验左右两边比值是否相等。",
+        ],
+        "summary": "解比例口诀：两内项积等于两外项积，分数形式交叉乘，转化方程细心算，代入检验保准确。",
+    },
     ("数学", "G6-M4-2"): {
         "concept": "分数工程问题的核心是把工作总量看作单位“1”。核心数量关系：工作效率 = 1 ÷ 工作时间；合作效率 = 各自效率之和；合作时间 = 1 ÷ (效率之和)。",
         "pitfalls": [
@@ -250,9 +259,16 @@ def _check_prereqs_status(
             elif subject in ("语文", "chinese"):
                 table_name = "chinese_node_mastery"
 
-            from sqlalchemy import text
-            stmt = f"SELECT node_key, best_quiz_rate_pct FROM {table_name} WHERE student_id = :sid AND node_key IN :keys"
-            res = db.execute(text(stmt), {"sid": student_id, "keys": tuple(prereqs)}).fetchall()
+            from sqlalchemy import bindparam, text
+            stmt = text(
+                f"SELECT node_key, best_quiz_rate_pct FROM {table_name} "
+                f"WHERE student_id = :sid AND node_key IN :keys"
+            ).bindparams(bindparam("keys", expanding=True))
+            if hasattr(db, "begin_nested"):
+                with db.begin_nested():
+                    res = db.execute(stmt, {"sid": student_id, "keys": list(prereqs)}).fetchall()
+            else:
+                res = db.execute(stmt, {"sid": student_id, "keys": list(prereqs)}).fetchall()
             for row in res:
                 mastery_map[str(row[0])] = bool(int(row[1] or 0) >= 80)
         except Exception:
