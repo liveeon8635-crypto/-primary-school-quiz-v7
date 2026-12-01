@@ -351,7 +351,6 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/student/battle/status")
     def status(user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
-        ensure(db)
         _, _, day = pcore.school_day_bounds_utc()
         used = int(db.scalar(select(func.count()).select_from(matches).where(
             matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
@@ -620,7 +619,6 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/student/battle/history")
     def history(limit: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
-        ensure(db)
         rows = db.execute(select(matches).where(matches.c.school_id == int(user.school_id),
             matches.c.student_id == int(user.id)).order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(max(1, min(limit, 100)))).all()
         return {"items": [_summary(row) for row in rows]}
@@ -628,7 +626,6 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/student/battle/analytics")
     def student_analytics(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
-        ensure(db)
         return analytics.summarize_student_battle_learning(
             db, (matches, rounds), int(user.school_id), int(user.id), days=days
         )
@@ -636,7 +633,6 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/teacher/battle/overview")
     def teacher_overview(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher", "admin")
-        ensure(db)
         from changying.services import arena_scope as ascope
         students = ascope.teacher_visible_students(implementation, db, user, limit=100)
         items = []
@@ -664,7 +660,6 @@ def install_battle_views(implementation: Any) -> Any:
     @router.get("/parent/battle/children")
     def parent_children(days: int = 30, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "parent")
-        ensure(db)
         User = implementation.User
         ParentStudent = getattr(implementation, "ParentStudent", None)
         children: list[Any] = []
