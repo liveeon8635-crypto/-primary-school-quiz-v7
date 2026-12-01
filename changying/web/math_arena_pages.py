@@ -336,7 +336,7 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
 .ma-book-body{display:contents}
 @media(max-width:640px){
   .ma-map-detail{display:none!important}
-  html[data-ma-theme] .ma-book-stack{display:flex;flex-direction:column;gap:0;padding:0 3px 5px}
+  html[data-ma-theme] .ma-book-stack{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0 3px 5px}
   html[data-ma-theme] .ma-book-stack>.ma-book-page{position:relative;display:block;margin:0;padding:0 0 16px;border:1px solid var(--ma-theme-line);border-top:3px solid var(--ma-accent);border-radius:13px 13px 5px 5px;background:var(--ma-theme-wash);box-shadow:2px 3px 0 #fff,3px 5px 0 var(--ma-theme-shadow),0 7px 12px rgba(40,30,50,.10);overflow:visible}
   html[data-ma-theme] .ma-book-stack>.ma-book-page{margin-top:-8px;flex-shrink:0}
   html[data-ma-theme] .ma-book-stack>.ma-book-page[data-active="true"]{order:-1;margin-top:0}
