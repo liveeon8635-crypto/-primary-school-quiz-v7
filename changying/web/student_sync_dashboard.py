@@ -62,19 +62,21 @@ async function practice(){
  let curSubj=(window.__CY_PRACTICE_SUBJ__==='english'||window.__CY_PRACTICE_SUBJ__==='chinese')?window.__CY_PRACTICE_SUBJ__:'math';
  let curGrade=[1,2,3,4,5,6].includes(Number(window.__CY_ARENA_GRADE__))?Number(window.__CY_ARENA_GRADE__):0;
  let curSem='';try{const sv=localStorage.getItem('cy_arena_semester');if(sv==='上册'||sv==='下册')curSem=sv}catch(_e){}
- let assignedTasks=[],parentCheers=[];
+ let assignedTasks=[],parentCheers=[],battleStatus=null;
 
  async function loadGradeData(targetGrade){
   const hasG=[1,2,3,4,5,6].includes(Number(targetGrade));
   const sq=curSem?('&semester='+encodeURIComponent(curSem)):'';
   const gq=hasG?('?grade='+Number(targetGrade)+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
   const egq=hasG?('?grade='+(targetGrade&&targetGrade<3?3:Number(targetGrade))+sq):(curSem?('?semester='+encodeURIComponent(curSem)):'');
-  const [sm,em,cm,tk]=await Promise.all([
+  const [sm,em,cm,tk,bs]=await Promise.all([
    api("/student/math-star-map"+gq).catch(()=>null),
    api("/student/english-star-map"+egq).catch(()=>null),
    api("/student/chinese-star-map"+gq).catch(()=>null),
-   api("/student/arena-tasks").catch(()=>null)
+   api("/student/arena-tasks").catch(()=>null),
+   api("/student/battle/status").catch(()=>null)
   ]);
+  if(bs)battleStatus=bs;
   if(tk){
    assignedTasks=tk.items||[];
    parentCheers=tk.cheers||[];
@@ -133,6 +135,10 @@ async function practice(){
    '@media(max-width:720px){html.cy-v1-unified body.cy-classic-enhanced{padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}}'+
    '@media(max-width:640px){.ph-controls{position:relative;gap:7px!important;padding:8px 10px!important}.ph-grade-row{flex-direction:row!important;align-items:center!important;gap:7px!important}.ph-grade-selector{display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:nowrap!important;width:100%;gap:3px!important}.ph-grade-selector .phGradeBtn{flex:1 1 0;min-width:0;min-height:44px!important;padding:8px 2px!important;font-size:11px!important;white-space:nowrap}.ph-subject-row{display:flex!important;width:100%;position:sticky;top:0;z-index:15;background:#fff;padding:0}.ph-subject-row>div{display:flex!important;width:100%;gap:4px!important}.ph-subject-row button{flex:1 1 0;min-height:44px!important;padding:8px 2px!important}.ph-entry-grid{display:flex!important;flex-direction:column;gap:9px!important;margin-top:8px!important;padding:0 0 12px!important}.ph-entry-card{min-height:82px;padding:10px 13px;gap:0;border-radius:16px}.ph-entry-card h2{margin-bottom:2px;font-size:19px}.ph-entry-subtitle{margin-bottom:2px;font-size:12px}.ph-entry-card p{font-size:12px;line-height:1.25}html.cy-v1-unified .ph-map-card{box-shadow:0 5px 0 #c28b19,0 8px 13px rgba(103,74,19,.17)!important}html.cy-v1-unified .ph-sprint-card{box-shadow:0 5px 0 #853cc7,0 8px 13px rgba(79,43,119,.17)!important}html.cy-v1-unified .ph-battle-card{box-shadow:0 5px 0 #e65c00,0 8px 13px rgba(184,65,0,.17)!important}html.cy-v1-unified .ph-entry-card:active{transform:translateY(4px)!important;box-shadow:0 1px 0 rgba(56,28,24,.28),0 3px 6px rgba(56,28,24,.13)!important}}'+
    '</style>';
+  const battleTierObj=battleStatus&&(battleStatus.tier||(battleStatus.summary&&battleStatus.summary.tier))||null;
+  const battleTrophies=battleStatus&&(battleStatus.trophies!=null?battleStatus.trophies:(battleStatus.summary&&battleStatus.summary.trophies!=null?battleStatus.summary.trophies:0));
+  const battleTierText=battleTierObj?(typeof battleTierObj==='string'?battleTierObj:(battleTierObj.tierLabel||battleTierObj.label||battleTierObj.name||'')):'';
+  const battleRankPill=battleTierText?('<span class="badge" style="background:#fff6dc;color:#8f5600;border:1px solid #f0cf7b;font-size:11px;font-weight:700">🏆 '+esc(String(battleTrophies))+' · '+esc(battleTierText)+'</span>'):'';
   $("#page").innerHTML=practiceCss+cheerHtml+taskHtml+
    '<div class="card ph-controls" style="display:flex;flex-direction:column;gap:12px;padding:14px 18px">'+
     '<div class="ph-subject-row"><div style="display:inline-flex;background:#efe6dc;border-radius:10px;padding:3px;gap:4px">'+
@@ -151,8 +157,18 @@ async function practice(){
     '<a class="card ph-entry-card ph-sprint-card" href="'+conf.spHref+'" aria-label="'+esc(conf.name+gradeLabel+'应试专项')+'">'+
      '<div class="ph-entry-copy"><h2>应试专项</h2><div class="ph-entry-subtitle">'+esc(conf.name)+' · '+esc(gradeLabel)+'</div><p class="muted">'+conf.spDesc+'</p></div>'+
     '</a>'+
-    '<a class="card ph-entry-card ph-battle-card" href="/v1/tool?page=knowledgeBattle" aria-label="知识对战">'+
-     '<div class="ph-entry-copy"><h2>知识对战</h2><div class="ph-entry-subtitle">三科融合 · 幽灵防守</div><p class="muted">攻打三科知识塔，守护学科王塔，每日趣味知识演练！</p></div>'+
+    '<a class="card ph-entry-card ph-battle-card" href="/v1/knowledge-battle" aria-label="知识对战">'+
+     '<div class="ph-entry-copy" style="width:100%">'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">'+
+       '<h2>知识对战</h2>'+
+       '<div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">'+
+        battleRankPill+
+        '<span class="badge" style="background:#fff1e0;color:#b84100;border:1px solid #f7c499;font-size:11px;font-weight:700">今日剩余 '+esc(String(battleStatus?battleStatus.remainingToday:5))+'/'+esc(String(battleStatus?battleStatus.dailyLimit:5))+' 场</span>'+
+       '</div>'+
+      '</div>'+
+      '<div class="ph-entry-subtitle">'+esc((battleStatus&&battleStatus.summary&&battleStatus.summary.totalMatches>0)?('近30天 '+battleStatus.summary.wins+'胜/'+(battleStatus.summary.totalMatches-battleStatus.summary.wins)+'场 · 胜率 '+battleStatus.summary.winRatePct+'%'):'尚未开战 · 选一科作王塔出战')+'</div>'+
+      '<p class="muted">'+((battleStatus&&battleStatus.summary&&battleStatus.summary.powerPreview)?Object.keys(battleStatus.summary.powerPreview).map(s=>{const hero=s==='数学'?'哪吒':s==='语文'?'马良':'精卫';const p=battleStatus.summary.powerPreview[s]||{};return esc(s)+'('+hero+') '+esc(String(p.kingHp||2000))+'HP'}).join(' · '):'数学(哪吒) · 语文(马良) · 英语(精卫) 塔防演练')+'</p>'+
+     '</div>'+
     '</a>'+
    '</div>';
   const bm=$("#phSubjMath"),be=$("#phSubjEng"),bc=$("#phSubjChi"),ba=$("#phCheerAck");

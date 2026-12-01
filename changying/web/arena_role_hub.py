@@ -724,9 +724,40 @@ function arenaRoleHub(role,subject,sess){
     function refreshDiagnosticsQuiet(){
       loadDiag(true).catch(function(){});
     }
+    function loadBattleOverview(){
+      api('/teacher/battle/overview?days=30').then(function(d){
+        var old=document.getElementById('teacherBattleCard');
+        if(old&&old.parentNode)old.parentNode.removeChild(old);
+        var items=(d&&d.items)||[];
+        var activeStu=0,totalMatches=0,weakCounts={};
+        items.forEach(function(it){
+          var m=Number(it.totalMatches||0);
+          if(m>0){activeStu++;totalMatches+=m;}
+          (it.weakNodes||[]).forEach(function(w){
+            var k=(w.subject||'')+'·'+(w.nodeName||w.nodeKey||'');
+            if(k)weakCounts[k]=(weakCounts[k]||0)+Number(w.wrongCount||1);
+          });
+        });
+        var topWeak=Object.keys(weakCounts).sort(function(a,b){return weakCounts[b]-weakCounts[a]}).slice(0,5);
+        var card=el('div',{id:'teacherBattleCard',class:'ma-card',style:'margin-top:12px'},
+          el('div',{class:'ma-eyebrow',text:'跨学科演练 · 近 30 天'}),
+          el('h3',{style:'margin:4px 0 6px',text:'知识对战学情'}),
+          el('p',{class:'ma-sub',text:'可见学生 '+(d&&d.totalStudents||items.length)+' 人 · 参与对战 '+activeStu+' 人 · 累计 '+totalMatches+' 场（已脱敏统计）'}));
+        if(topWeak.length){
+          var row=el('div',{class:'ma-row',style:'gap:6px;margin-top:8px;flex-wrap:wrap'});
+          row.appendChild(el('span',{class:'ma-sub',text:'高频失分知识点：'}));
+          topWeak.forEach(function(lbl){
+            row.appendChild(el('span',{class:'ma-tag repair',text:lbl+' ('+weakCounts[lbl]+'次)'}));
+          });
+          card.appendChild(row);
+        }
+        body.appendChild(card);
+      }).catch(function(){});
+    }
     function loadAll(){
       loadDiag(false).then(function(){
         loadTasks();
+        loadBattleOverview();
       }).catch(function(e){say(e.message,true)});
     }
     loadAll();
@@ -835,6 +866,39 @@ function arenaRoleHub(role,subject,sess){
             targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'超本级自学记录暂未开启或无记录。'}));
           });
         })(ssBox,ssLoading,ch.studentId);
+
+        /* 知识对战学情 */
+        var btBox=el('div',{style:'margin-top:12px;padding-top:10px;border-top:1px solid #f1e8df'},
+          el('b',{style:'font-size:13.5px',text:'知识对战学情（近 30 天）'}));
+        var btLoading=el('p',{class:'ma-sub',style:'margin-top:4px',text:'正在获取知识对战记录…'});
+        btBox.appendChild(btLoading);
+        card.appendChild(btBox);
+
+        (function(targetBox,loadingEl,stuId){
+          api('/parent/battle/children?days=30').then(function(res){
+            targetBox.removeChild(loadingEl);
+            var list=(res&&res.items)||[];
+            var mine=null;
+            for(var i=0;i<list.length;i++){if(Number(list[i].studentId)===Number(stuId)){mine=list[i];break;}}
+            if(!mine||!mine.totalMatches){
+              targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'近 30 天尚未参加知识对战，可在学生端「练习 → 知识对战」体验。'}));
+              return;
+            }
+            targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'累计对战 '+mine.totalMatches+' 场 · 胜 '+mine.wins+' 场（胜率 '+mine.winRatePct+'%）'}));
+            var weak=mine.weakNodes||[];
+            if(weak.length){
+              var wRow=el('div',{class:'ma-row',style:'gap:6px;margin-top:6px;flex-wrap:wrap'});
+              weak.slice(0,4).forEach(function(w){
+                var link=el('a',{href:w.mapUrl||'/v1/math-star-map',class:'ma-tag repair',style:'text-decoration:none',text:(w.subject||'')+'·'+(w.nodeName||w.nodeKey||'薄弱点')});
+                wRow.appendChild(link);
+              });
+              targetBox.appendChild(wRow);
+            }
+          }).catch(function(){
+            targetBox.removeChild(loadingEl);
+            targetBox.appendChild(el('p',{class:'ma-sub',style:'margin-top:4px',text:'知识对战学情暂不可用。'}));
+          });
+        })(btBox,btLoading,ch.studentId);
 
         body.appendChild(card);
       });
