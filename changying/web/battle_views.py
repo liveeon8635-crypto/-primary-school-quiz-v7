@@ -944,7 +944,7 @@ def install_battle_views(implementation: Any) -> Any:
         match_ext = _load_json(match.ext_json, {})
         in_overtime = bool(match_ext.get("inOvertime"))
         total_rounds = int(_summary(match).get("roundCount") or 0)
-        if not body.forfeit and not in_overtime and int(match.current_round or 0) < total_rounds and rules.should_enter_overtime(boards, elapsed, in_overtime=False, config=config):
+        if not body.forfeit and not in_overtime and int(match.current_round or 0) < total_rounds and rules.should_enter_overtime(boards, elapsed + 2.0, in_overtime=False, config=config):
             crowns = {"p1": rules.count_crowns(boards["p2"]), "p2": rules.count_crowns(boards["p1"])}
             match_ext["inOvertime"] = True
             match_ext["overtimeStartedAt"] = now.isoformat()
