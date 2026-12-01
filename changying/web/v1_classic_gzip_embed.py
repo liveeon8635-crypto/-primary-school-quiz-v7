@@ -115,6 +115,8 @@ def install_v1_classic_gzip_embed(app: FastAPI) -> None:
         # same top-level browsing context, where the existing auth lifecycle is
         # already proven.
         if request.method == "GET" and request.url.path == "/v1/tool":
+            if request.query_params.get("page") == "knowledgeBattle":
+                return RedirectResponse("/v1/knowledge-battle", status_code=307, headers={"Cache-Control": "no-store"})
             # The hub itself is a native V1 page; only a concrete function
             # opens Classic. Refreshing the hub therefore stays in V1.
             if is_tool_hub_request(request.query_params.get("page")):
