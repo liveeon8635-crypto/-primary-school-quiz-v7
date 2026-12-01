@@ -133,7 +133,7 @@ function cyCheckSelfStudy(opts,onPass){
     onPass();
     return;
   }
-  fetch('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subj)).then(function(r){return r.json()}).then(function(d){
+  api('/v1/student/arena/self-study/summary?subject='+encodeURIComponent(subj)).then(function(d){
     var items=(d&&d.items)||[];
     var done=false;
     for(var i=0;i<items.length;i++){

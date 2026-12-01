@@ -152,6 +152,15 @@ def _get_target_fallback_hint(subject: str, target_name: str, grade: int, prompt
         }
         return hints.get(prompt_kind, hints["free"])
 
+    if "工程" in t_name or "效率" in t_name or "合修" in t_name or "合作" in t_name:
+        hints = {
+            "life_example": f"【生活中的类比】好比两个人一起打扫卫生：一个人单干需要20分钟，两个人合干肯定比20分钟更快！绝不能把时间直接加成50分钟。把整个打扫任务当成‘1’，每个人每分钟干几分之几，合起来就是合作总效率。",
+            "why_step": f"【为什么要规范步骤】工程问题标准三步法：①把工作总量看作单位‘1’；②分别写出每人工作效率 1/工作时间；③两队合做时间 = 1 ÷ (效率之和)。步骤清晰，才能彻底避免把时间直接相加的直觉错误。",
+            "common_pitfall": f"【避坑法宝】最容易踩的坑是‘把合作时间算成了两队时间的和或平均数’！切记：合作干活，合修天数一定比任何一个人单独做都要少！",
+            "free": f"【学习锦囊】牢记工程问题三大核心：总量设为1、效率是倒数、合做用和除。合作时间 = 1 ÷ (1/甲天数 + 1/乙天数)。",
+        }
+        return hints.get(prompt_kind, hints["free"])
+
     if "乘法" in t_name or "除法" in t_name or "小数" in t_name or "分数" in t_name:
         hints = {
             "life_example": f"【生活中的类比】比如买零食找零或切蛋糕分块：按整数算好总金额再点上小数点，就像先拿整块再按份额切片一样自然清晰。",

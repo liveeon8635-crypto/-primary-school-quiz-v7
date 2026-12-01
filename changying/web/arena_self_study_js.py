@@ -13,6 +13,52 @@ from __future__ import annotations
 
 ARENA_SELF_STUDY_JS = r"""
 var CY_SELF_STUDY_DRAWER=null;
+function cyStudyAuthHeader(){
+  var tok=(typeof TOKEN!=='undefined'&&TOKEN)?TOKEN:'';
+  if(!tok){
+    try{
+      var rem=localStorage.getItem('v717Remember')==='1';
+      var sList=rem?[localStorage,sessionStorage]:[sessionStorage,localStorage];
+      for(var i=0;i<sList.length&&!tok;i++){tok=sList[i].getItem('v717Token')||''}
+      if(!tok)tok=sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';
+    }catch(_e){}
+  }
+  return (tok&&tok!=='demo')?('Bearer '+tok):'';
+}
+function cyStudyApi(path,opts){
+  if(typeof TOKEN!=='undefined'&&!TOKEN){
+    var h=cyStudyAuthHeader();
+    if(h)TOKEN=h.replace(/^Bearer\s+/,'');
+  }
+  if(typeof api==='function'){
+    return api(path,opts);
+  }
+  opts=opts||{};
+  var headers=Object.assign({},opts.headers||{});
+  var auth=cyStudyAuthHeader();
+  if(auth&&!headers['Authorization']){
+    headers['Authorization']=auth;
+  }
+  if(opts.json!==undefined){
+    opts.method=opts.method||'POST';
+    headers['Content-Type']='application/json';
+    opts.body=JSON.stringify(opts.json);
+    delete opts.json;
+  }
+  opts.headers=headers;
+  opts.cache=opts.cache||'no-store';
+  return fetch(path,opts).then(function(r){
+    return r.json().catch(function(){return {}}).then(function(d){
+      if(!r.ok){
+        var e=new Error((d&&d.detail)||('请求失败 ('+r.status+')'));
+        e.status=r.status;
+        e.data=d;
+        throw e;
+      }
+      return d;
+    });
+  });
+}
 function cyCloseSelfStudy(){
   if(CY_SELF_STUDY_DRAWER){
     try{document.body.removeChild(CY_SELF_STUDY_DRAWER)}catch(_e){}
@@ -203,16 +249,15 @@ function cyOpenSelfStudy(opts,onStartTest){
   learnBtn.onclick=function(){
     learnBtn.disabled=true;
     learnBtn.textContent='正在记录自学进度…';
-    fetch('/v1/student/arena/self-study/complete',{
+    cyStudyApi('/v1/student/arena/self-study/complete',{
       method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
+      json:{
         subject:subject,
         target_kind:targetKind,
         target_key:targetKey,
         target_grade:targetGrade||null
-      })
-    }).then(function(r){return r.json()}).then(function(d){
+      }
+    }).then(function(_d){
       startDirectly();
     }).catch(function(_e){
       startDirectly();
@@ -232,18 +277,17 @@ function cyOpenSelfStudy(opts,onStartTest){
     b.onclick=function(){
       aiResp.style.display='block';
       aiResp.textContent='导师正在思考中，请稍候…';
-      fetch('/v1/student/arena/self-study/ai-ask',{
+      cyStudyApi('/v1/student/arena/self-study/ai-ask',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
+        json:{
           subject:subject,
           target_kind:targetKind,
           target_key:targetKey,
           target_name:targetName,
           target_grade:targetGrade||null,
           prompt_kind:pKind
-        })
-      }).then(function(r){return r.json()}).then(function(res){
+        }
+      }).then(function(res){
         if(res&&res.available&&res.answer){
           aiResp.textContent='💡 '+res.answer;
         }else if(res&&res.fallbackHint){
@@ -265,7 +309,7 @@ function cyOpenSelfStudy(opts,onStartTest){
   var cardUrl='/v1/student/arena/self-study/card?subject='+encodeURIComponent(subject)+'&target_kind='+encodeURIComponent(targetKind)+'&target_key='+encodeURIComponent(targetKey);
   if(targetGrade)cardUrl+='&grade='+targetGrade;
 
-  fetch(cardUrl).then(function(r){return r.json()}).then(function(d){
+  cyStudyApi(cardUrl).then(function(d){
     var card=d.card||{};
     hasUnlitPrereq=!!card.hasUnlitPrereq;
     targetName=card.targetName||targetName;
