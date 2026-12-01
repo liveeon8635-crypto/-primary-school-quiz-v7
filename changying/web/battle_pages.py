@@ -67,6 +67,11 @@ button{font:inherit;cursor:pointer}
 .ambient-spark{position:absolute;width:6px;height:6px;border-radius:50%;background:rgba(255,238,168,.75);box-shadow:0 0 8px rgba(255,230,130,.9);animation:sparkFloat 6.5s ease-in-out infinite}
 @keyframes sparkFloat{0%,100%{transform:translateY(0) scale(.7);opacity:.18}50%{transform:translateY(-26px) scale(1.2);opacity:.85}}
 .bgm-btn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:2px 6px;font-size:11px;line-height:1.2}
+.rules-overlay{position:absolute;inset:0;z-index:30;background:rgba(8,14,34,.76);display:flex;align-items:center;justify-content:center;padding:14px}
+.rules-box{width:100%;max-width:356px;max-height:82vh;overflow-y:auto;background:rgba(250,252,255,.96);color:#17213e;border-radius:18px;padding:14px 15px;box-shadow:0 14px 36px rgba(0,0,0,.55);border:1.5px solid #f4cc6c;text-align:left}
+.rules-box h3{margin:0 0 8px;font-size:16px;text-align:center;color:#1d2b57}
+.rule-sec{margin:8px 0;padding:8px 10px;border-radius:11px;background:#f0f4fd;border:1px solid #d7e2f8;font-size:11px;line-height:1.55;color:#27365e}
+.rule-sec b{display:block;font-size:12px;color:#182b63;margin-bottom:3px}
 .top{position:absolute;top:0;left:0;right:0;height:46px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:5px;z-index:12;background:linear-gradient(180deg,rgba(10,16,38,.86),rgba(10,16,38,.35))}
 .back{color:#fff;text-decoration:none;font-size:13px;font-weight:800;white-space:nowrap}
 .rank-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:14px;background:rgba(255,216,110,.22);border:1px solid rgba(255,222,122,.72);color:#ffe9a6;font-size:10px;font-weight:800;white-space:nowrap}
@@ -213,6 +218,7 @@ button{font:inherit;cursor:pointer}
   <a class="back" href="/v1/tool">‹ 返回</a>
   <span id="rankBadge" class="rank-badge">🏆 0 · 青铜·童生</span>
   <span id="powerBadge" class="power-badge">⚔️ 战力 0</span>
+  <button id="rulesBtn" type="button" class="bgm-btn" aria-label="游戏规则">❓规则</button>
   <button id="bgmBtn" type="button" class="bgm-btn" aria-label="背景音乐开关">🎵</button>
   <span id="daily" class="count">0/5</span>
   <span id="matchClock" class="count hidden"></span>
@@ -293,7 +299,30 @@ button{font:inherit;cursor:pointer}
     <button id="again" class="primary">再来一场</button>
   </div>
   <div id="error" class="error"></div>
-</section></main>
+</section>
+<div id="rulesOverlay" class="rules-overlay hidden" role="dialog" aria-label="知识对战规则">
+  <div class="rules-box">
+    <h3>📜 知识对战完全指南</h3>
+    <div class="rule-sec">
+      <b>1. 核心攻防与皇冠制</b>
+      双方各有 1 座王塔（2000+ HP）和 2 座守卫塔（1000+ HP，1–2年级为语数双塔）。两守卫在时王塔减伤 50%，剩 1 座减伤 25%，全灭破盾。先答对者可在 5 秒内选择：⚔️过桥进攻 / 🛡️筑盾回血（下次受击减伤50%）/ ⚡释放大招。拆 1 座守卫塔得 1 冠，拆王塔直接 3 冠完胜！
+    </div>
+    <div class="rule-sec">
+      <b>2. 3 分钟常规 + 2 分钟突然死亡加时赛</b>
+      常规赛 3 分钟，最后 60 秒进入 1.5 倍爆发伤害。常规结束若双方皇冠相同，自动进入 2 分钟加时赛（突然死亡）：谁先再拆掉对方任意一座塔立刻绝杀获胜！加时赛英语/填空题自动给 30 秒宽裕时间。
+    </div>
+    <div class="rule-sec">
+      <b>3. 知识地图 × 应试专项双线变强</b>
+      • 知识地图：提升塔血量（最高翻倍）+ 30% 基础攻；本年级单科地图 100% 解锁人物主动大招（哪吒火尖枪破盾 / 马良神笔绘城 / 精卫填海溅射），全年级 100% 满阶觉醒！<br>
+      • 应试专项：提升 70% 基础攻 + 0–30% 暴击率；本年级单科专项 100% 解锁常驻法宝（风火轮+15%伤 / 金墨砚防守多回40HP / 西山石破盾+30%）。
+    </div>
+    <div class="rule-sec">
+      <b>4. 段位解锁地图与三种模式</b>
+      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。胜 +30 杯、平 +5 杯、负 -10 杯且不掉出当前大段。幽灵对战与真人排位计杯；4 位房间码好友约战为友谊切磋，不掉杯且照常收录错题本。
+    </div>
+    <button id="rulesClose" type="button" class="primary">我知道了，开始挑战！</button>
+  </div>
+</div></main>
 <script>
 /*__PAGE_AUTH__*/
 (function(){
@@ -823,6 +852,9 @@ button{font:inherit;cursor:pointer}
    busy=false;
   },5900);
  }
+ if(el('rulesBtn')){el('rulesBtn').onclick=function(){unlockAudio();sfx('tap');show('rulesOverlay',true)}}
+ if(el('rulesClose')){el('rulesClose').onclick=function(){sfx('tap');show('rulesOverlay',false)}}
+ if(el('rulesOverlay')){el('rulesOverlay').onclick=function(e){if(e&&e.target===el('rulesOverlay')){show('rulesOverlay',false)}}}
  if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){startBgm()}else{stopBgm()}}}
  if(el('demoBtn')){el('demoBtn').onclick=runDemo}
  var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0;
