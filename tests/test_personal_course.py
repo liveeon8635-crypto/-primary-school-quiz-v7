@@ -1,8 +1,7 @@
 """One-click course for a personal workspace.
 
-A solo teacher has no 教学方案 concept, yet 周末课备课 refuses to load without one.
-/start offers two buttons (数学 / 语文) that build a default 18-lesson course, so
-the teacher reaches 备课 without learning school vocabulary.
+The compact /start links to the existing course management page. Removing its
+preparation panel must not remove or change the existing course creation API.
 """
 
 from __future__ import annotations
@@ -63,20 +62,20 @@ def _workspace(client):
     return headers
 
 
-def test_start_offers_course_buttons_then_builds_one(client):
+def test_start_keeps_course_entry_and_existing_creation_api(client):
     headers = _workspace(client)
     page = client.get("/start", headers=headers).text
-    assert 'action="/start/program"' in page
-    assert 'value="数学"' in page and 'value="语文"' in page
+    assert 'href="/v1/tool?page=teaching"' in page
+    assert 'action="/start/program"' not in page
+    assert client.get("/v1/tool?page=teaching", headers=headers).status_code == 200
 
     r = client.post("/start/program", headers=headers, data={"subject": "数学"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/start"
 
-    page = client.get("/start", headers=headers).text
-    assert "已有课程方案（18 节课）" in page
-    assert "数学（已建）" in page
-    assert 'value="语文"' in page
-    assert 'value="英语"' in page
+    summary = client.get("/start/summary", headers=headers).json()
+    assert summary["lessons"] == 18
+    assert summary["existingSubjects"] == ["数学"]
+    assert summary["missingSubjects"] == ["语文", "英语"]
 
     # 备课页 now has a program to work with.
     assert client.get("/v1/weekend-plan", headers=headers).status_code == 200
@@ -84,13 +83,12 @@ def test_start_offers_course_buttons_then_builds_one(client):
     # Pressing again must not duplicate lessons.
     r = client.post("/start/program", headers=headers, data={"subject": "数学"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "已有课程方案（18 节课）" in client.get("/start", headers=headers).text
+    assert client.get("/start/summary", headers=headers).json()["lessons"] == 18
 
     # Custom subject and custom lesson count (e.g. 英语 12 节, 科学 6 节)
     r = client.post("/start/program", headers=headers, data={"subject": "英语", "lessons": "12"}, follow_redirects=False)
     assert r.status_code == 303
-    page = client.get("/start", headers=headers).text
-    assert "已有课程方案（30 节课）" in page
+    assert client.get("/start/summary", headers=headers).json()["lessons"] == 30
 
     eng_rows = client.get("/teacher/weekend/schedule?subject=英语", headers=headers).json()["items"]
     assert len(eng_rows) == 12

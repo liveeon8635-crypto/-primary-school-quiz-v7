@@ -4930,35 +4930,18 @@ DEFAULT_COURSE_LESSONS=18
 MAX_COURSE_LESSONS=36
 DEFAULT_COURSE_SUBJECTS=("数学","语文","英语")
 
-def _default_course_form(missing_subjects=None):
-    missing=set(DEFAULT_COURSE_SUBJECTS if missing_subjects is None else missing_subjects)
-    opts=[]
-    selected_done=False
-    for s in DEFAULT_COURSE_SUBJECTS:
-        sel=""
-        if not selected_done and s in missing:
-            sel=" selected";selected_done=True
-        label=s if s in missing else f"{s}（已建）"
-        opts.append(f'<option value="{s}"{sel}>{label}</option>')
-    opts.append('<option value="__custom__">其他学科…</option>')
-    return (
-        '<form class="build" id="cy-build" method="post" action="/start/program">'
-        '<select id="cy-build-subject" name="subject" aria-label="选择学科">'+"".join(opts)+'</select>'
-        '<input id="cy-build-custom" type="text" maxlength="16" placeholder="输入学科名，如 科学" hidden style="width:128px">'
-        '<input id="cy-build-lessons" name="lessons" type="number" min="1" max="36" value="18" aria-label="课次数" style="width:74px">'
-        '<span class="unit">节</span>'
-        '<button type="submit" id="cy-build-btn">建立课程</button>'
-        '</form>'
-    )
-
-DEFAULT_COURSE_FORM=_default_course_form()
-
-# Browsers open /start without an Authorization header, so the page refreshes its
-# own state and posts the course form with the stored token. Kept as a plain ES5
-# script (no arrow functions, no template strings) for the iOS 12 iPad.
+# Browsers open /start without an Authorization header, so the page refreshes
+# the teacher identity with the stored token. Kept as plain ES5 for iOS 12.
 PERSONAL_START_SCRIPT = r"""<script>
 (function(){
   function el(id){return document.getElementById(id)}
+  var more=el('cy-more');
+  if(more){
+    document.addEventListener('click',function(e){if(!more.contains(e.target))more.removeAttribute('open')});
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&more.hasAttribute('open')){more.removeAttribute('open');more.querySelector('summary').focus()}
+    });
+  }
   var logoutBtn=el('cy-logout');
   if(logoutBtn){
     logoutBtn.addEventListener('click',function(){
@@ -4970,36 +4953,12 @@ PERSONAL_START_SCRIPT = r"""<script>
   }
   function token(){try{var rem=localStorage.getItem('v717Remember')==='1',f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,v=f.getItem('v717Token')||s.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';return v==='demo'?'':v}catch(e){return ''}}
   var t=token();if(!t)return;
-  function setText(id,v){var e=el(id);if(e&&typeof v==='string')e.textContent=v}
-  function setDot(id,ok){var e=el(id);if(e){e.className='dot'+(ok?' ok':'');if(ok)e.textContent='✓'}}
-  function setLink(id,href,label,plain){var a=el(id);if(!a)return;if(typeof href==='string'&&href)a.setAttribute('href',href);if(typeof label==='string')a.textContent=label;a.className='go'+(plain?' plain':'')}
   function apply(d){
-    setText('cy-title',d.title);setText('cy-subtitle',d.subtitle);
     var chip=el('identityChip');
     if(chip&&typeof d.subtitle==='string'){
       var nm=d.subtitle.split('·')[0].replace(/^\s+|\s+$/g,'');
       chip.textContent=(nm&&nm!=='个人免费版'?nm+' · ':'')+'教师';
       chip.hidden=false;
-    }
-    setText('cy-kpi-students',String(d.students||0));
-    setText('cy-kpi-lessons',String(d.lessons||0));
-    setText('cy-kpi-ai',d.ai_ready?'已启用':'待配置');
-    var done=(d.s1cls==='ok'?1:0)+(d.s2cls==='ok'?1:0)+(d.s3cls==='ok'?1:0);
-    setText('cy-progress','已完成 '+done+'/3');
-    setDot('cy-s1dot',d.s1cls==='ok');setText('cy-s1text',d.s1text);setLink('cy-s1link',d.s1url,d.s1label,d.s1a==='plain');
-    setDot('cy-s2dot',d.s2cls==='ok');setText('cy-s2text',d.s2text);setLink('cy-s2link',d.s2url,d.s2label,d.s2a==='plain');
-    setDot('cy-s3dot',d.s3cls==='ok');setText('cy-s3text',d.s3text);setLink('cy-s3link',d.s3url,d.s3label,d.s3a==='plain');
-    var sel=el('cy-build-subject');
-    if(sel&&d.existingSubjects){
-      var picked=false;
-      for(var i=0;i<sel.options.length;i++){
-        var ov=sel.options[i].value;
-        if(ov==='__custom__')continue;
-        var has=false;
-        for(var j=0;j<d.existingSubjects.length;j++){if(d.existingSubjects[j]===ov){has=true;break}}
-        sel.options[i].textContent=has?(ov+'（已建）'):ov;
-        if(!has&&!picked){sel.value=ov;picked=true}
-      }
     }
   }
   var x=new XMLHttpRequest();
@@ -5028,45 +4987,6 @@ PERSONAL_START_SCRIPT = r"""<script>
     e.preventDefault();
     goClassic(href);
   });
-  var form=el('cy-build');
-  if(!form)return;
-  var subjSel=el('cy-build-subject');
-  var customIn=el('cy-build-custom');
-  var lessonsIn=el('cy-build-lessons');
-  var submitBtn=el('cy-build-btn');
-  if(subjSel&&customIn){
-    subjSel.addEventListener('change',function(){
-      customIn.hidden=(subjSel.value!=='__custom__');
-      if(!customIn.hidden)customIn.focus();
-    });
-  }
-  form.addEventListener('submit',function(ev){
-    ev.preventDefault();
-    var msg=el('cy-build-msg');
-    if(msg){msg.hidden=true;msg.textContent=''}
-    var chosen=subjSel?subjSel.value:'数学';
-    if(chosen==='__custom__'){chosen=(customIn&&customIn.value?customIn.value:'').replace(/^\s+|\s+$/g,'')}
-    if(!chosen){if(msg){msg.textContent='请输入学科名称';msg.hidden=false}return}
-    var cnt=parseInt(lessonsIn?lessonsIn.value:'18',10);
-    if(!(cnt>=1&&cnt<=36)){if(msg){msg.textContent='课次数需在 1～36 节之间';msg.hidden=false}return}
-    if(submitBtn)submitBtn.disabled=true;
-    var r=new XMLHttpRequest();
-    r.open('POST','/start/program',true);
-    r.setRequestHeader('Authorization','Bearer '+t);
-    r.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
-    r.onload=function(){
-      if(r.status>=200&&r.status<400){location.reload();return}
-      var d=null;try{d=JSON.parse(r.responseText)}catch(e){}
-      var text=(d&&typeof d.detail==='string')?d.detail:'建课失败，请刷新后重试';
-      if(msg){msg.textContent=text;msg.hidden=false}
-      if(submitBtn)submitBtn.disabled=false;
-    };
-    r.onerror=function(){
-      if(msg){msg.textContent='网络异常，请重试';msg.hidden=false}
-      if(submitBtn)submitBtn.disabled=false;
-    };
-    r.send('subject='+encodeURIComponent(chosen)+'&lessons='+encodeURIComponent(String(cnt)));
-  });
 })();
 </script>"""
 
@@ -5075,160 +4995,89 @@ PERSONAL_START_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>我的工作室 · 长缨辅学</title>
 <style>
-:root{--ink:#242026;--muted:#65595a;--line:#e6d8ce;--bg:#faf6f1;--card:#ffffff;--brand:#a8101c;--brand-dark:#7d0c15;--brand-soft:#fdf1f0;--ok:#0b8f5a;--ok-soft:#e8f8f0;--shadow:0 10px 28px rgba(56,28,24,.06)}
+:root{--ink:#242026;--muted:#65595a;--line:#e6d8ce;--bg:#faf6f1;--brand:#a8101c;--brand-soft:#fdf1f0}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-.topbar{position:sticky;top:0;z-index:20;background:rgba(255,253,250,.96);border-bottom:1px solid var(--line)}
-.topbar-in{max-width:1360px;margin:0 auto;padding:15px 36px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand-box{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink)}
-.brand-mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--brand),#cc2b37);color:#fff;display:grid;place-items:center;font-weight:900;font-size:18px;box-shadow:0 4px 12px rgba(168,16,28,.25)}
-.brand-name{font-weight:800;font-size:17px;letter-spacing:.3px}
-.brand-badge{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand);border:1px solid #f4cfd2}
-.top-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.top-nav a,.top-nav button{text-decoration:none;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .15s ease}
-.top-nav a:hover,.top-nav button:hover{color:var(--brand);border-color:#e2b8bc;background:var(--brand-soft)}
-main{max-width:1360px;margin:0 auto;padding:36px 36px 84px}
-.hero{background:linear-gradient(135deg,#99111d 0%,#b81d2a 55%,#7c1420 100%);color:#fff;border-radius:24px;padding:38px 42px;display:flex;align-items:center;justify-content:space-between;gap:32px;flex-wrap:wrap;box-shadow:0 18px 40px rgba(132,16,28,.18);margin-bottom:36px}
-.hero-left{min-width:260px;flex:1 1 380px}
-.hero-tag{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.4px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.16);margin-bottom:12px}
-.hero h1{font-size:32px;line-height:1.25;margin:0 0 8px;font-weight:800}
-.hero p.sub{color:rgba(255,255,255,.88);margin:0 0 22px;font-size:15.5px}
-.hero-cta{display:flex;gap:12px;flex-wrap:wrap}
-.hero-cta a{text-decoration:none;border-radius:12px;padding:12px 22px;font-weight:700;font-size:15px;transition:transform .15s ease,opacity .15s ease}
-.hero-cta a:hover{transform:translateY(-1px)}
-.hero-cta a.primary{background:#fff;color:var(--brand)}
-.hero-cta a.ghost{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.32)}
-.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(132px,1fr));gap:16px;flex:0 1 460px}
-.kpi{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:18px 20px;text-align:left}
-.kpi small{display:block;font-size:13.5px;color:rgba(255,255,255,.84);margin-bottom:6px}
-.kpi strong{display:block;font-size:28px;line-height:1.2;font-weight:800}
-.studio-grid{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:32px;align-items:start}
-.sec-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 16px}
-.sec-head h2{font-size:19px;font-weight:800;margin:0}
-.sec-head span{font-size:14px;color:var(--muted)}
-.teach-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:36px}
-a.tile{display:flex;align-items:flex-start;gap:16px;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
-a.tile:hover{transform:translateY(-2px);border-color:#d89ea3;box-shadow:0 14px 32px rgba(168,16,28,.10)}
-.ico{flex:0 0 52px;height:52px;border-radius:15px;display:grid;place-items:center;font-size:22px;font-weight:800}
-.ico.red{background:#fdecec;color:#a8101c}
-.ico.amber{background:#fef3e2;color:#b45309}
-.ico.blue{background:#eaf2ff;color:#1d4ed8}
-.ico.green{background:#e8f8f0;color:#0b8f5a}
-.ico.purple{background:#f3ecff;color:#6d28d9}
-.ico.slate{background:#eef1f6;color:#334155}
-.tile-body{min-width:0;flex:1}
-.tile-body b{display:block;font-size:17.5px;font-weight:800;margin-bottom:5px}
-.tile-body span{display:block;color:var(--muted);font-size:14.5px;line-height:1.55}
-.tile-arrow{color:#c0b2aa;font-size:20px;font-weight:700;align-self:center}
-a.tile:hover .tile-arrow{color:var(--brand)}
-.manage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.manage-grid a.tile{flex-direction:column;gap:14px;padding:22px;min-height:152px}
-.manage-grid .tile-arrow{display:none}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px 24px;box-shadow:var(--shadow)}
-.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-.card-head h2{font-size:18px;font-weight:800;margin:0}
-.pill{font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
-.step{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px dashed var(--line)}
-.step:last-child{border-bottom:0;padding-bottom:4px}
-.dot{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;background:#fdecec;color:var(--brand);margin-top:2px}
-.dot.ok{background:var(--ok-soft);color:var(--ok)}
-.step-main{min-width:0;flex:1}
-.t{font-weight:700;font-size:15.5px}.d{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.5}
-a.go{margin-left:auto;white-space:nowrap;text-decoration:none;background:var(--brand);color:#fff;border-radius:10px;padding:7px 14px;font-weight:700;font-size:13.5px;align-self:flex-start}
-a.go.plain{background:#f5efe9;color:var(--ink)}
-a.go.plain:hover{background:var(--brand-soft);color:var(--brand)}
-form.build{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-form.build select,form.build input{border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
-form.build .unit{font-size:13px;color:var(--muted)}
-form.build button{border:0;border-radius:10px;padding:8px 14px;font:inherit;font-size:13.5px;font-weight:700;background:var(--brand);color:#fff;cursor:pointer}
-form.build button.alt{background:#f5efe9;color:var(--brand)}
-@media(max-width:1040px){.studio-grid{grid-template-columns:1fr}.manage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:640px){.topbar-in{padding:10px 14px}main{padding:16px 14px 48px}.hero{padding:22px 18px}.hero h1{font-size:24px}.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:10px}.kpi{padding:12px}.kpi strong{font-size:22px}.teach-grid,.manage-grid{grid-template-columns:1fr}.manage-grid a.tile{min-height:0}}
+.topbar{position:sticky;top:0;z-index:20;background:#fffdfa;border-bottom:1px solid var(--line)}
+.topbar-in{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between}
+.brand-box{display:flex;align-items:center;text-decoration:none;color:var(--ink);white-space:nowrap;min-width:0}
+.brand-mark{width:36px;height:36px;flex-shrink:0;margin-right:9px;border-radius:10px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;box-shadow:0 3px 0 #7d0c15}
+.brand-name{font-weight:800;font-size:17px}
+.brand-badge{margin-left:10px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);border:1px solid #f4cfd2}
+.more-menu{position:relative;flex-shrink:0;margin-left:8px}
+.more-menu summary{list-style:none;cursor:pointer;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--brand);font-size:14px;font-weight:700;white-space:nowrap}
+.more-menu summary::-webkit-details-marker{display:none}
+.more-menu[open] summary{background:var(--brand-soft);border-color:#d89ea3}
+.more-menu:not([open]) .top-nav{display:none}
+.top-nav{position:absolute;right:0;top:100%;margin-top:8px;width:216px;max-width:calc(100vw - 28px);max-height:calc(100vh - 100px);overflow-y:auto;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 28px rgba(56,28,24,.16)}
+.top-nav a,.top-nav button{display:block;width:100%;min-height:44px;padding:10px 12px;text-align:left;text-decoration:none;color:var(--ink);background:transparent;border:0;border-radius:8px;font:inherit;font-size:15px;cursor:pointer}
+.top-nav a:hover,.top-nav button:hover{color:var(--brand);background:var(--brand-soft)}
+.top-nav .cy-identity-pill{margin:4px 0 8px;max-width:100%;white-space:normal;overflow-wrap:break-word}
+main{max-width:600px;margin:0 auto;padding:24px 20px 110px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+main h2{font-size:18px;font-weight:800;margin:0 0 12px}
+#cy-link-msg{padding:12px;border:1px solid #d89ea3;border-radius:10px;color:var(--brand);background:var(--brand-soft)}
+.red{--tile-ink:#a8101c;--tile-bg:#fdecec;--tile-edge:#d89ca2}
+.blue{--tile-ink:#1d4ed8;--tile-bg:#eaf2ff;--tile-edge:#9eb5e5}
+.green{--tile-ink:#0b7950;--tile-bg:#e8f8f0;--tile-edge:#96c9b1}
+.amber{--tile-ink:#a64b08;--tile-bg:#fef3e2;--tile-edge:#dec09b}
+.purple{--tile-ink:#6d28d9;--tile-bg:#f3ecff;--tile-edge:#c0abe5}
+.slate{--tile-ink:#334155;--tile-bg:#eef1f6;--tile-edge:#b6c0ce}
+.teach-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:18px;margin-bottom:28px}
+.teach-tile{position:relative;display:block;min-width:0;text-decoration:none;color:var(--tile-ink);background:var(--tile-bg);border:1px solid var(--tile-edge);border-radius:20px;box-shadow:0 5px 0 var(--tile-edge),0 9px 14px rgba(56,28,24,.07);transition:transform .12s ease,box-shadow .12s ease}
+.teach-tile::before{content:"";display:block;padding-top:100%}
+.teach-tile b{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;letter-spacing:1px}
+.teach-tile:active{transform:translateY(3px);box-shadow:0 2px 0 var(--tile-edge)}
+.manage-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-gap:10px}
+.manage-link{display:flex;align-items:center;min-height:50px;padding:10px 16px;border:1px solid var(--tile-edge);border-left:4px solid var(--tile-ink);border-radius:10px;background:var(--tile-bg);color:var(--tile-ink);text-decoration:none;font-size:16px;font-weight:700}
+.manage-link:active{box-shadow:inset 0 2px 5px rgba(56,28,24,.12)}
+a:focus,button:focus,summary:focus{outline:2px solid #1557a5;outline-offset:3px}
+@media(max-width:640px){.topbar-in{padding:8px 14px}main{padding:18px 14px 110px}.teach-grid{grid-gap:16px}.teach-tile b{font-size:22px}}
+@media(max-width:360px){.brand-mark{width:30px;height:32px;margin-right:6px}.brand-name{font-size:15px}.brand-badge{font-size:10px;padding:2px 5px;margin-left:6px}.more-menu summary{font-size:13px;padding:10px 8px}.teach-tile b{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.teach-tile{transition:none}.teach-tile:active{transform:none}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
 <a class="brand-box" href="/start"><span class="brand-mark">长</span><span class="brand-name">长缨辅学</span><span class="brand-badge">个人免费版</span></a>
-<nav class="top-nav">
+<details class="more-menu" id="cy-more">
+<summary>更多功能</summary>
+<nav class="top-nav" aria-label="更多功能">
 <span class="cy-identity-pill" id="identityChip" hidden>正在识别身份</span>
 <a href="/v1/workspace?view=all">全部功能</a>
+<a href="/v1/tool?page=teaching">课程方案</a>
 <a href="/v1/training">实操沙盒</a>
 <a href="/v1/tool?page=account">修改密码</a>
 <button type="button" id="cy-logout">退出登录</button>
 </nav>
+</details>
 </div></header>
 <main>
-<section class="hero">
-<div class="hero-left">
-<span class="hero-tag">个人工作室 · 独立教师专属</span>
-<h1 id="cy-title">$title</h1>
-<p class="sub" id="cy-subtitle">$subtitle</p>
-<div class="hero-cta">
-<a class="primary" href="/v1/weekend-plan">进入周末课 →</a>
-<a class="ghost" href="/v1/weekend">直接进课堂</a>
-</div>
-</div>
-<div class="kpi-row">
-<div class="kpi"><small>我的学生</small><strong id="cy-kpi-students">$students</strong></div>
-<div class="kpi"><small>课程方案</small><strong id="cy-kpi-lessons">$lessons</strong></div>
-<div class="kpi"><small>AI 助手</small><strong id="cy-kpi-ai">$ai_label</strong></div>
+<h1 class="sr-only">我的工作室</h1>
+<p id="cy-link-msg" role="alert" hidden></p>
+<section aria-labelledby="teaching-title">
+<h2 id="teaching-title">日常教学</h2>
+<div class="teach-grid">
+<a class="teach-tile red" href="/v1/weekend-plan"><b>周末课堂</b></a>
+<a class="teach-tile blue" href="/v1/homework"><b>晚托作业</b></a>
+<a class="teach-tile green" href="/v1/math-star-map"><b>知识地图</b></a>
+<a class="teach-tile amber" href="/v1/math-sprints"><b>应试专项</b></a>
 </div>
 </section>
-<div class="studio-grid">
-<div>
-<div class="sec-head"><h2>日常教学</h2><span>点击直接进入真实教学流程</span></div>
-<div class="teach-grid">
-<a class="tile" href="/v1/weekend-plan"><span class="ico red">周</span><div class="tile-body"><b>周末课</b><span>备课、审习题、配课件与开课上课</span></div><span class="tile-arrow">›</span></a>
-<a class="tile" href="/v1/homework"><span class="ico blue">托</span><div class="tile-body"><b>晚托作业</b><span>发作业清单、拍题引导、生成巩固</span></div><span class="tile-arrow">›</span></a>
-<a class="tile" href="/v1/math-star-map"><span class="ico green">图</span><div class="tile-body"><b>知识地图</b><span>数英语文全班薄弱热力与分层派发</span></div><span class="tile-arrow">›</span></a>
-<a class="tile" href="/v1/math-sprints"><span class="ico amber">考</span><div class="tile-body"><b>应试专项</b><span>三科限时专项诊断与自动验收追踪</span></div><span class="tile-arrow">›</span></a>
-</div>
-<div class="sec-head"><h2>工作室管理</h2><span>学生名单、家长联系与自有 AI 配置</span></div>
+<section aria-labelledby="management-title">
+<h2 id="management-title">工作室管理</h2>
 <div class="manage-grid">
-<a class="tile" href="/v1/tool?page=classes"><span class="ico slate">生</span><div class="tile-body"><b>我的学生名单</b><span>直接添加学生，不用先建班</span></div></a>
-<a class="tile" href="/parent-accounts"><span class="ico purple">家</span><div class="tile-body"><b>家长账号与 AI 授权</b><span>建家长号、绑孩子、发 AI 授权链接</span></div></a>
-<a class="tile" href="/teacher/ai-settings"><span class="ico red">AI</span><div class="tile-body"><b>我的 AI 设置</b><span>选协议、填 Key、测试或暂停 AI</span></div></a>
+<a class="manage-link slate" href="/v1/tool?page=classes">我的学生名单</a>
+<a class="manage-link purple" href="/parent-accounts">家长账号与 AI 授权</a>
+<a class="manage-link red" href="/teacher/ai-settings">我的 AI 设置</a>
 </div>
-</div>
-<aside class="card">
-<div class="card-head"><h2>开课准备</h2><span class="pill" id="cy-progress">$progress</span></div>
-<div class="step"><div class="dot $s1cls" id="cy-s1dot">1</div><div class="step-main"><div class="t">添加我的学生</div><div class="d" id="cy-s1text">$s1text</div></div><a class="go $s1a" id="cy-s1link" href="$s1url">$s1label</a></div>
-<div class="step"><div class="dot $s2cls" id="cy-s2dot">2</div><div class="step-main"><div class="t">填写自己的 AI Key</div><div class="d" id="cy-s2text">$s2text</div></div><a class="go $s2a" id="cy-s2link" href="$s2url">$s2label</a></div>
-<div class="step"><div class="dot $s3cls" id="cy-s3dot">3</div><div class="step-main"><div class="t">准备并上第一节课</div><div class="d" id="cy-s3text">$s3text</div>$s3action<div class="d" id="cy-build-msg" hidden style="margin-top:8px;color:#b91c1c"></div></div><a class="go $s3a" id="cy-s3link" href="$s3url">$s3label</a></div>
-<div class="d" id="cy-link-msg" hidden style="margin-top:10px;color:#b91c1c"></div>
-</aside>
-</div>
+</section>
 </main></body></html>"""
 
 @app.get("/start",include_in_schema=False)
 def personal_start(request:Request,authorization:Optional[str]=Header(default=None),db:Session=Depends(get_db)):
-    """Quick start screen for a solo teacher.
-
-    Browsers navigate here without the JSON token, so the page also renders as a
-    plain guide; the numbers simply show up when the request carries a token.
-    """
-    values=dict(PERSONAL_START_BLANK)
-    values["s3action"]=DEFAULT_COURSE_FORM
-    token=(authorization or "")[7:].strip() if (authorization or "").startswith("Bearer ") else ""
-    if token:
-        try:
-            u=authenticated_user("Bearer "+token,db)
-            u.school_individual=is_individual_school(db,u.school_id)
-            if is_personal_workspace_user(u):
-                state=personal_start_state(db,u)
-                values.update(state)
-                values["s3action"]=_default_course_form(state.get("missingSubjects"))
-        except HTTPException:
-            pass
+    """Public navigation shell; the authenticated summary supplies identity only."""
     from changying.web.mythology_companions import inject_mythology_ui
-    html=Template(PERSONAL_START_HTML).substitute(**values).replace("</body>",PERSONAL_START_SCRIPT+"</body>")
+    html=PERSONAL_START_HTML.replace("</body>",PERSONAL_START_SCRIPT+"</body>")
     return HTMLResponse(inject_mythology_ui(apply_surface(html, "personal"), companion="nezha", include_assistant=True))
-
-PERSONAL_START_BLANK=dict(
-    title="我的工作室",subtitle="个人免费版 · 一个账号就是一间工作室",
-    students="0",lessons="0",ai_label="待配置",progress="已完成 0/3",
-    s1cls="",s1text="先把要带的学生加进来，1-2 个也行",s1url="/v1/tool?page=classes",s1label="去添加",s1a="",
-    s2cls="",s2text="填模型地址、模型名和 Key；不填也能手工写教案",s2url="/teacher/ai-settings",s2label="去填写",s2a="",
-    s3cls="",s3text="先建课程方案，再导入教案、审习题、上课",s3url="/v1/tool?page=teaching",s3label="去准备",s3a="",
-)
 
 def personal_start_state(db,u):
     """What the quick page knows about a real personal workspace.
