@@ -38,6 +38,7 @@ from changying.services import chinese_ai_grader as caig
 from changying.services import chinese_arena_points as capts
 from changying.services import chinese_builtin_map as cbm
 from changying.services import chinese_exam_sprints as ces
+from changying.web.arena_self_study_views import process_self_study_reward
 from changying.web.arena_wrongbook import record_arena_outcomes
 from changying.web.knowledge_map_views import NO_CACHE
 
@@ -502,6 +503,11 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             subject="语文", source_kind="map", details=details,
             default_node_key=node_key, default_node_name=node["name"],
         )
+        if passed:
+            process_self_study_reward(
+                implementation, db, u,
+                subject="语文", target_kind="map", target_key=node_key,
+            )
         db.commit()
         return {
             "quizId": int(row.id),
@@ -743,6 +749,11 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             implementation, db, school_id=int(u.school_id), student_id=int(u.id),
             subject="语文", source_kind="sprint", details=result["details"],
         )
+        if result["tier"]["passed"]:
+            process_self_study_reward(
+                implementation, db, u,
+                subject="语文", target_kind="sprint", target_key=row.slug,
+            )
         db.commit()
         return {
             "attemptId": int(row.id),
