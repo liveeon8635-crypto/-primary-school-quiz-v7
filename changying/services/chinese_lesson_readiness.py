@@ -1,7 +1,39 @@
 """One server-side preparation gate shared by creation, start and teacher status."""
+import gc
+import hashlib
 from sqlalchemy import select
 from changying.services.weekend_course_types import course_type_for, register_weekend_course_type_tables
 from changying.services.weekend_stages import stages_for
+
+# Lightweight per-lesson readiness cache keyed by DB freshness stamps so
+# GET /teacher/weekend/schedule?subject=语文 does not deserialize multi-MB
+# base64 media JSON across all 18 lessons on every page load.
+_READINESS_CACHE: dict[int, tuple[tuple, dict]] = {}
+_READINESS_CACHE_MAX = 256
+
+
+def _cache_get(lesson_id: int, stamp: tuple) -> dict | None:
+    entry = _READINESS_CACHE.get(lesson_id)
+    if entry and entry[0] == stamp:
+        return dict(entry[1])
+    return None
+
+
+def _cache_set(lesson_id: int, stamp: tuple, value: dict) -> None:
+    if len(_READINESS_CACHE) >= _READINESS_CACHE_MAX:
+        _READINESS_CACHE.clear()
+    _READINESS_CACHE[lesson_id] = (stamp, dict(value))
+
+
+def _lesson_plan_digest(lesson) -> str:
+    parts = (
+        str(getattr(lesson, "title", "") or ""),
+        str(getattr(lesson, "reading_plan", "") or ""),
+        str(getattr(lesson, "writing_plan", "") or ""),
+        str(getattr(lesson, "teacher_plan", "") or ""),
+        str(getattr(lesson, "ppt_json", "") or ""),
+    )
+    return hashlib.sha1("\x1f".join(parts).encode("utf-8", errors="ignore")).hexdigest()[:12]
 
 
 def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
@@ -9,11 +41,29 @@ def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
     from changying.web.weekend_courseware import (
         items_of, register_courseware_table, stage_pages, practice_courseware_sources,
     )
+    lid = int(lesson.id)
     course_type = course_type_for(db, implementation, lesson)
     if course_type == "writing":
+        from changying.web.weekend_paired_import import register_paired_import_tables
         from changying.services.writing_lesson import writing_package, writing_readiness
-        _, package = writing_package(implementation, db, lesson.id)
-        return writing_readiness(package)
+        pairs = register_paired_import_tables(implementation)["lesson_import_pairs"]
+        latest_pair = db.execute(
+            select(pairs.c.id, pairs.c.updated_at)
+            .where(pairs.c.lesson_id == lid)
+            .order_by(pairs.c.id.desc())
+            .limit(1)
+        ).first()
+        stamp = ("writing", latest_pair.id if latest_pair else None,
+                 str(latest_pair.updated_at) if latest_pair else "")
+        cached = _cache_get(lid, stamp)
+        if cached is not None:
+            return cached
+        _, package = writing_package(implementation, db, lid)
+        result = writing_readiness(package)
+        del package
+        gc.collect()
+        _cache_set(lid, stamp, result)
+        return result
     reasons = []
     if course_type not in ("reading", "writing"):
         reasons.append("先选择并保存阅读课或作文课")
@@ -26,13 +76,42 @@ def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
     if pending:
         reasons.append(f"还有 {pending} 项导入素材待确认")
     table = register_courseware_table(implementation)
-    row = db.execute(select(table).where(table.c.school_id == lesson.school_id,
-                                        table.c.lesson_id == lesson.id)).first()
+    sources = practice_courseware_sources(implementation, db, lesson, teacher_id)
+    cw_meta = db.execute(
+        select(table.c.id, table.c.status, table.c.updated_at)
+        .where(table.c.school_id == lesson.school_id, table.c.lesson_id == lesson.id)
+    ).first()
+    stamp = (
+        course_type,
+        pending,
+        _lesson_plan_digest(lesson),
+        tuple((s[0][:32], s[1]) for s in sources),
+        cw_meta.id if cw_meta else None,
+        str(cw_meta.status) if cw_meta else "",
+        str(cw_meta.updated_at) if cw_meta else "",
+    )
+    cached = _cache_get(lid, stamp)
+    if cached is not None:
+        return cached
+    row = None
+    if cw_meta is not None:
+        row = db.execute(
+            select(
+                table.c.stage_no,
+                table.c.kind,
+                table.c.status,
+                table.c.params_json,
+                table.c.approved_json,
+                table.c.approved_stage,
+                table.c.template_id,
+            ).where(table.c.id == cw_meta.id)
+        ).first()
     try:
         items = items_of(row, hydrate=False)
     except (TypeError, ValueError, KeyError):
         items = []
-    sources = practice_courseware_sources(implementation, db, lesson, teacher_id)
+    finally:
+        del row
     stages = []
     for spec in stages_for(course_type):
         stage = int(spec["no"])
@@ -79,6 +158,11 @@ def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
                 reason += f"（{hint}）"
             reasons.append(reason)
     reviewed = bool(stages) and all(s["status"] == "已审核" for s in stages)
-    return {"courseType": course_type, "pendingMaterials": pending,
-            "coursewareGenerated": bool(items), "coursewareApproved": reviewed,
-            "canStart": not reasons, "startReasons": reasons, "stageReadiness": stages}
+    result = {"courseType": course_type, "pendingMaterials": pending,
+              "coursewareGenerated": bool(items), "coursewareApproved": reviewed,
+              "canStart": not reasons, "startReasons": reasons, "stageReadiness": stages}
+    del items
+    if cw_meta is not None:
+        gc.collect()
+    _cache_set(lid, stamp, result)
+    return result
