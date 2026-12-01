@@ -61,6 +61,12 @@ button{font:inherit;cursor:pointer}
 @keyframes edgePulse{0%,100%{opacity:.55}50%{opacity:1}}
 .ground{position:absolute;inset:0;background-color:#192854;background-size:cover;background-position:center;z-index:1;transition:background-image .35s ease}
 .ground-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,18,44,.52) 0,rgba(10,18,44,.12) 22%,rgba(10,18,44,.16) 76%,rgba(10,18,44,.55) 100%);pointer-events:none;z-index:1}
+.ambient-layer{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.ambient-river{position:absolute;left:-40%;right:-40%;top:46%;height:72px;background:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(180,240,255,.18) 25%,rgba(255,245,190,.16) 50%,rgba(180,240,255,.18) 75%,rgba(255,255,255,0) 100%);animation:riverFlow 9s linear infinite}
+@keyframes riverFlow{0%{transform:translateX(-18%)}100%{transform:translateX(18%)}}
+.ambient-spark{position:absolute;width:6px;height:6px;border-radius:50%;background:rgba(255,238,168,.75);box-shadow:0 0 8px rgba(255,230,130,.9);animation:sparkFloat 6.5s ease-in-out infinite}
+@keyframes sparkFloat{0%,100%{transform:translateY(0) scale(.7);opacity:.18}50%{transform:translateY(-26px) scale(1.2);opacity:.85}}
+.bgm-btn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:2px 6px;font-size:11px;line-height:1.2}
 .top{position:absolute;top:0;left:0;right:0;height:46px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:5px;z-index:12;background:linear-gradient(180deg,rgba(10,16,38,.86),rgba(10,16,38,.35))}
 .back{color:#fff;text-decoration:none;font-size:13px;font-weight:800;white-space:nowrap}
 .rank-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:14px;background:rgba(255,216,110,.22);border:1px solid rgba(255,222,122,.72);color:#ffe9a6;font-size:10px;font-weight:800;white-space:nowrap}
@@ -195,10 +201,19 @@ button{font:inherit;cursor:pointer}
 </style></head><body><main class="app" id="appRoot">
 <div class="ground" id="ground"></div>
 <div class="ground-scrim"></div>
+<div class="ambient-layer" aria-hidden="true">
+  <div class="ambient-river"></div>
+  <span class="ambient-spark" style="left:14%;top:32%;animation-delay:0s"></span>
+  <span class="ambient-spark" style="left:82%;top:28%;animation-delay:1.4s"></span>
+  <span class="ambient-spark" style="left:26%;top:66%;animation-delay:2.8s"></span>
+  <span class="ambient-spark" style="left:74%;top:62%;animation-delay:4.1s"></span>
+  <span class="ambient-spark" style="left:50%;top:48%;animation-delay:0.8s"></span>
+</div>
 <header class="top">
   <a class="back" href="/v1/tool">‹ 返回</a>
   <span id="rankBadge" class="rank-badge">🏆 0 · 青铜·童生</span>
   <span id="powerBadge" class="power-badge">⚔️ 战力 0</span>
+  <button id="bgmBtn" type="button" class="bgm-btn" aria-label="背景音乐开关">🎵</button>
   <span id="daily" class="count">0/5</span>
   <span id="matchClock" class="count hidden"></span>
 </header>
@@ -285,7 +300,19 @@ button{font:inherit;cursor:pointer}
  var HEROES=/*__HERO_ASSETS__*/;
  var DEFAULT_MAP_URL='/*__DEFAULT_MAP_URL__*/';
  var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
- var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null,matchDeadline=0,matchInOvertime=false;
+ var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null,matchDeadline=0,matchInOvertime=false,bgmOn=true,bgmTimer=null,bgmStep=0;
+ var BGM_NOTES=[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33];
+ function startBgm(){
+  if(!bgmOn||ttsMuted||bgmTimer){return}
+  unlockAudio();
+  bgmTimer=setInterval(function(){
+   if(!bgmOn||ttsMuted){return}
+   var n=BGM_NOTES[bgmStep%BGM_NOTES.length];bgmStep++;
+   playTone(n,0.34,'triangle',0.028,0);
+   if(bgmStep%4===0){playTone(n/2,0.45,'sine',0.022,0)}
+  },460);
+ }
+ function stopBgm(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}}
  function unlockAudio(){try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC){return}if(!audioCtx){audioCtx=new AC()}if(audioCtx.state==='suspended'){audioCtx.resume()}}catch(_e){}}
  function playTone(freq,dur,type,vol,delay){
   if(ttsMuted){return}
@@ -745,7 +772,7 @@ button{font:inherit;cursor:pointer}
  if(el('modeDefend')){el('modeDefend').onclick=function(){setActionMode('defend')}}
  if(el('modeSkill')){el('modeSkill').onclick=function(){if(!this.disabled){setActionMode('skill')}}}
  el('start').onclick=function(){
-  unlockAudio();sfx('tap');
+  unlockAudio();startBgm();sfx('tap');
   setError('');el('start').disabled=true;
   request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
@@ -757,7 +784,7 @@ button{font:inherit;cursor:pointer}
  if(el('muteBtn')){el('muteBtn').onclick=function(){ttsMuted=!ttsMuted;text('muteBtn',ttsMuted?'自动读：关':'自动读：开');el('muteBtn').className='tts-btn'+(ttsMuted?' muted':'');if(ttsMuted&&typeof cyStopArenaTTS==='function'){try{cyStopArenaTTS()}catch(_e){}}}}
  function runDemo(){
   if(busy){return}
-  unlockAudio();sfx('tap');
+  unlockAudio();startBgm();sfx('tap');
   busy=true;
   var demoBtn=el('demoBtn');if(demoBtn){demoBtn.disabled=true}
   previewDefaultBoards();
@@ -796,6 +823,7 @@ button{font:inherit;cursor:pointer}
    busy=false;
   },5900);
  }
+ if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){startBgm()}else{stopBgm()}}}
  if(el('demoBtn')){el('demoBtn').onclick=runDemo}
  var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0;
  function stopPvp(){
