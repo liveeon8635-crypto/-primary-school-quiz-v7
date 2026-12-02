@@ -922,7 +922,17 @@ def install_battle_views(implementation: Any) -> Any:
             ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
             judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, ot_elapsed)
             if judgment["result"] == "ongoing" and next_index >= round_count:
-                judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, rules.OVERTIME_SECONDS)
+                if ot_elapsed < rules.OVERTIME_SECONDS and round_count > 0:
+                    src_round = _round(db, rounds, match_id, next_index % round_count)
+                    db.execute(insert(rounds).values(
+                        match_id=match_id, round_index=next_index,
+                        question_json=src_round.question_json,
+                        ghost_answer_json=src_round.ghost_answer_json,
+                        issued_at=now,
+                    ))
+                    round_count = next_index + 1
+                else:
+                    judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, rules.OVERTIME_SECONDS)
         else:
             if rules.should_enter_overtime(event["boards"], elapsed_match, in_overtime=False, config=config) and next_index < round_count:
                 in_overtime = True
