@@ -11,6 +11,7 @@ from sqlalchemy import desc, select, update
 
 from changying.security.login_rate import BoundedLoginRateLimiter, LoginRateLimitExceeded
 from changying.services.billing_ai_router import platform_ai_config
+from changying.services.courseware_pack_installer import install_pack_for_school, list_disk_packs
 from changying.services.marketplace_billing import (
     AI_CREDIT_TIERS,
     DEFAULT_CATALOG_PACKS,
@@ -28,6 +29,10 @@ class RedeemCodeBody(BaseModel):
 
 class BillingPreferenceBody(BaseModel):
     prefer_platform_credits: bool = True
+
+
+class PackInstallBody(BaseModel):
+    on_conflict: str = "skip"
 
 
 class GenerateBatchBody(BaseModel):
@@ -77,7 +82,16 @@ def install_marketplace_views(implementation: Any) -> Any:
             for r in rows
         ]
         if not packs:
-            packs = list(DEFAULT_CATALOG_PACKS)
+            packs = [dict(p) for p in DEFAULT_CATALOG_PACKS]
+        disk_packs = list_disk_packs()
+        known_codes = {p["packCode"] for p in packs}
+        for p in packs:
+            dp = disk_packs.get(p["packCode"])
+            p["readyLessonsOnDisk"] = int(dp["readyLessonsOnDisk"]) if dp else 0
+            p["freeDemo"] = bool(dp["freeDemo"]) if dp else False
+        for code, dp in disk_packs.items():
+            if code not in known_codes:
+                packs.insert(0, dp)
         return {
             "packs": packs,
             "aiCreditTiers": list(AI_CREDIT_TIERS),
@@ -192,6 +206,23 @@ def install_marketplace_views(implementation: Any) -> Any:
         )
         db.commit()
         return {"ok": True, "preferPlatformCredits": bool(body.prefer_platform_credits)}
+
+    @router.post("/teacher/store/packs/{pack_code}/install")
+    def teacher_install_courseware_pack(
+        pack_code: str,
+        body: PackInstallBody = PackInstallBody(),
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(user, "teacher", "admin")
+        return install_pack_for_school(
+            implementation,
+            db,
+            tables,
+            user,
+            pack_code,
+            on_conflict=body.on_conflict,
+        )
 
     @router.post("/operator/redeem-batches/generate")
     def operator_generate_redeem_batch(

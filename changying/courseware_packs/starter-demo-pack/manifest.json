@@ -1,0 +1,183 @@
+{
+  "packCode": "starter-demo-pack",
+  "title": "语数英 6 阶互动课件免费示范包（一键装课体验）",
+  "subject": "语数英示范",
+  "grade": 5,
+  "semester": "示范体验包",
+  "priceCents": 0,
+  "freeDemo": true,
+  "summary": "内置五年级数学、语文阅读与英语各 1 节标准 6 阶互动示范课，注册即可 0 门槛一键装课并开启大屏演示。",
+  "lessons": [
+    {
+      "subject": "数学",
+      "lessonNo": 10,
+      "unit": "简易方程 · 用字母表示数",
+      "title": "第 10 课 · 用字母表示数与数量关系（示范）",
+      "coreTarget": "掌握省略乘号的规范写法，能用含字母的式子表示两位数及常见数量关系，区分 2a 与 a²。",
+      "durationMin": 120,
+      "teacherPlan": "第1阶情景导入 → 第2阶算理拆解 → 第3阶典型例题精讲 → 第4阶分层随堂练 → 第5阶易错辨析 → 第6阶总结复盘。",
+      "pptOutline": ["情景导入", "字母规范写法", "例题精讲", "易错对比 2a 与 a²", "分层巩固", "课堂小结"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "例1 · 省略乘号规范",
+          "problem": "a×8×b 应写成哪一种？A. 8ab；B. ab8；C. a8b",
+          "answer": "A. 8ab",
+          "steps": [
+            "找出乘法算式中的数字因数和字母因数。",
+            "将数字因数 8 调到最前面，字母按顺序排列。",
+            "省略乘号，规范写作 8ab。"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "例2 · 区分 2a 与 a²",
+          "problem": "当 a＞0 时，哪一项一定成立？A. 2a＞a²；B. 2a＜a²；C. a²＝a×a",
+          "answer": "C. a²＝a×a",
+          "steps": [
+            "回忆 2a 表示 2 个 a 相加，a² 表示 2 个 a 相乘。",
+            "分别代入 a=1 和 a=3 验证 A、B 并不总是成立。",
+            "确认只有 C 符合平方的定义，恒成立。"
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "情景导入 · 字母也能当数用",
+          "goal": "感知用字母表示未知数与变化规律的简洁性",
+          "steps": [
+            "观察青蛙儿歌：1只青蛙4条腿，n只青蛙几条腿？",
+            "体会用字母 n 可以一口气概括无数种情况。"
+          ],
+          "answer": "n 只青蛙 4n 条腿（数字写在字母前，乘号可省略）"
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "例1 · 省略乘号的三条铁律",
+          "goal": "掌握数字在前、字母按序、1可省略的规范写法",
+          "problem": "a×8×b 应写成哪一种？A. 8ab；B. ab8；C. a8b",
+          "steps": [
+            "观察数字 8 与字母 a、b 的位置。",
+            "数字必须排在最前面，字母紧随其后。",
+            "乘号省略不写，规范结果为 8ab。"
+          ],
+          "answer": "A. 8ab"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "易错辨析 · 2a 和 a² 一样吗？",
+          "goal": "通过代值法彻底区分乘 2 与平方",
+          "problem": "当 a＞0 时，哪一项一定成立？A. 2a＞a²；B. 2a＜a²；C. a²＝a×a",
+          "steps": [
+            "令 a=1：2a=2，a²=1，此时 2a＞a²。",
+            "令 a=3：2a=6，a²=9，此时 2a＜a²。",
+            "只有定义式 a²＝a×a 对所有正数恒成立。"
+          ],
+          "answer": "C. a²＝a×a"
+        }
+      ]
+    },
+    {
+      "subject": "语文",
+      "lessonNo": 1,
+      "unit": "借物抒情 · 现代文精读",
+      "title": "第 1 课 · 桂花雨：借物抒情与关键词品读（示范）",
+      "coreTarget": "学会抓住动作词与感官描写体会童年乐趣，理解母亲“外地的桂花再香，还是比不得家乡旧宅院子里的金桂”的思乡之情。",
+      "durationMin": 120,
+      "readingPlan": "一读知大意 → 二读品摇花乐 → 三读悟思乡情 → 四练迁移答题模板。",
+      "pptOutline": ["初读感知", "摇花乐动作圈画", "对比赏析", "借物抒情答题支架", "迁移小练"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "品读 · 摇花乐",
+          "problem": "“我喊着：‘啊！真像下雨，好香的雨呀！’”这句话表达了作者怎样的心情？",
+          "answer": "表达了作者童年摇桂花时无比兴奋、喜悦与陶醉的心情。",
+          "steps": [
+            "圈出感叹词“啊”“呀”与两个感叹号。",
+            "找出比喻句：把落下的桂花比作“好香的雨”。",
+            "结合上下文提炼情感：童年摇花的兴奋与陶醉。"
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "情景引入 · 一阵桂花香里的童年",
+          "goal": "调动嗅觉与视觉想象，走进琦君笔下的江南桂花季",
+          "steps": [
+            "闭眼想象秋天满院桂花落下的画面与香味。",
+            "思考：为什么作者长大后还念念不忘一场“桂花雨”？"
+          ],
+          "answer": "桂花承载着作者最珍贵的童年记忆与对故乡的深深眷恋。"
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "方法支架 · 借物抒情三步答题法",
+          "goal": "掌握“写了什么物 + 什么特点 + 寄托什么情”的答题逻辑",
+          "problem": "母亲说“这里的桂花再香，也比不上家乡院子里的桂花”，真的只是因为家乡桂花更香吗？",
+          "steps": [
+            "第一步（看表面）：对比杭州满觉陇桂花与家乡旧宅金桂。",
+            "第二步（找深意）：家乡桂花伴随母亲大半生，连着故土与亲情。",
+            "第三步（套支架）：借桂花抒发深沉的思乡之情。"
+          ],
+          "answer": "不是真比香气浓淡，而是母亲借家乡桂花抒发深深的思乡之情。"
+        }
+      ]
+    },
+    {
+      "subject": "英语",
+      "lessonNo": 1,
+      "unit": "Unit 1 · Weekend Plans",
+      "title": "Lesson 1 · Talking About Weekend Plans (be going to)",
+      "coreTarget": "熟练运用 What are you going to do? / I'm going to... 表达周末计划并完成情景对话。",
+      "durationMin": 90,
+      "teacherPlan": "Warm-up → Core Phrases → Sentence Pattern → Pair Role-play → Mini Quiz.",
+      "pptOutline": ["Warm-up", "Key Vocabulary", "be going to Structure", "Dialogue Practice", "Summary"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "Sentence Pattern · be going to",
+          "problem": "— What are you going to do this Sunday? — I ____ visit my grandparents. (A. am going to / B. is going to / C. are going to)",
+          "answer": "A. am going to",
+          "steps": [
+            "观察主语是第一人称 I。",
+            "I 后面搭配 be 动词 am。",
+            "完整句型为 I am going to visit my grandparents."
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "Warm-up · My Colourful Weekend",
+          "goal": "激活常见周末活动短语：visit grandparents, read books, play basketball",
+          "steps": [
+            "Look at the activities and read aloud together.",
+            "Choose two activities you want to do this Saturday."
+          ],
+          "answer": "I am going to read books and play basketball."
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "Grammar Focus · be going to 搭配口诀",
+          "goal": "准确匹配主语与 am / is / are",
+          "problem": "— What are you going to do this Sunday? — I ____ visit my grandparents.",
+          "steps": [
+            "口诀：我(I)用 am，你(you)用 are，is 跟着他(he)她(she)它(it)。",
+            "本句主语为 I，因此选 am going to。",
+            "注意 to 后面永远跟动词原形 visit。"
+          ],
+          "answer": "A. am going to"
+        }
+      ]
+    }
+  ]
+}
