@@ -6350,22 +6350,70 @@ def teacher_grading_confirm(aid:int,sid:int,b:AIGradingConfirmBody,u:User=Depend
             "notice":"教师确认已保存；错题已归档，可继续生成个性化巩固练习。"}
 
 @app.get("/teacher/students/{sid}/wrong-questions")
-def teacher_student_wrong_questions(sid:int,status:str="active",u:User=Depends(current_user),db:Session=Depends(get_db)):
+def teacher_student_wrong_questions(sid:int,status:str="active",reason:str="",u:User=Depends(current_user),db:Session=Depends(get_db)):
     need(u,"teacher");stu=can_manage_student_points(db,u,sid)
     rows=wrong_question_teacher_student_rows(
         db,school_id=u.school_id,student_id=stu.id,status=status
     )
-    return {"studentID":stu.id,"studentName":stu.name,"status":status,"items":[_wrong_payload(x) for x in rows]}
+    items=[_wrong_payload(x) for x in rows]
+    r_filter=(reason or "").strip()
+    if r_filter:
+        items=[it for it in items if r_filter in str(it.get("errorReason") or it.get("reason") or it.get("diagnosis") or "")]
+    return {"studentID":stu.id,"studentName":stu.name,"status":status,"reason":r_filter,"items":items}
+
+@app.get("/teacher/students/{sid}/wrong-questions/export.docx")
+def export_student_wrong_questions_docx(sid:int,status:str="active",reason:str="",u:User=Depends(current_user),db:Session=Depends(get_db)):
+    need(u,"teacher");stu=can_manage_student_points(db,u,sid)
+    rows=wrong_question_teacher_student_rows(db,school_id=u.school_id,student_id=stu.id,status=status)
+    items=[_wrong_payload(x) for x in rows]
+    r_filter=(reason or "").strip()
+    if r_filter:
+        items=[it for it in items if r_filter in str(it.get("errorReason") or it.get("reason") or it.get("diagnosis") or "")]
+    from docx import Document
+    doc=Document()
+    doc.add_heading(f"{stu.name} · 个性化错题巩固卷",level=1)
+    doc.add_paragraph(f"导出状态：{status}  错因筛选：{r_filter or '全部'}  共 {len(items)} 题")
+    for idx,it in enumerate(items,1):
+        doc.add_paragraph(f"{idx}. [{it.get('subject','')}] {it.get('questionText') or it.get('stem') or ''}")
+        opts=it.get("options") or []
+        if opts:
+            doc.add_paragraph("   " + "   ".join(f"{chr(65+i)}. {opt}" for i,opt in enumerate(opts)))
+        doc.add_paragraph("   订正区：____________________________________________")
+    bio=io.BytesIO();doc.save(bio)
+    audit(db,u,"wrong_question.export_docx",f"student={stu.id}:count={len(items)}");db.commit()
+    return Response(bio.getvalue(),media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",headers={"Content-Disposition":f"attachment; filename=wrongbook-{stu.id}.docx","Cache-Control":"no-store"})
+
+@app.get("/teacher/students/{sid}/wrong-questions/export.xlsx")
+def export_student_wrong_questions_xlsx(sid:int,status:str="active",reason:str="",u:User=Depends(current_user),db:Session=Depends(get_db)):
+    need(u,"teacher");stu=can_manage_student_points(db,u,sid)
+    rows=wrong_question_teacher_student_rows(db,school_id=u.school_id,student_id=stu.id,status=status)
+    items=[_wrong_payload(x) for x in rows]
+    r_filter=(reason or "").strip()
+    if r_filter:
+        items=[it for it in items if r_filter in str(it.get("errorReason") or it.get("reason") or it.get("diagnosis") or "")]
+    from openpyxl import Workbook
+    wb=Workbook();ws=wb.active;ws.title="错题整理"
+    ws.append(["序号","学科","知识点","错因标签","题目","参考答案/解析","状态"])
+    for idx,it in enumerate(items,1):
+        ws.append([idx,it.get("subject",""),it.get("knowledge",""),it.get("errorReason") or it.get("reason") or "",it.get("questionText") or it.get("stem") or "",it.get("explanation") or "",it.get("status","")])
+    bio=io.BytesIO();wb.save(bio)
+    audit(db,u,"wrong_question.export_xlsx",f"student={stu.id}:count={len(items)}");db.commit()
+    return Response(bio.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",headers={"Content-Disposition":f"attachment; filename=wrongbook-{stu.id}.xlsx","Cache-Control":"no-store"})
 
 @app.get("/student/wrong-questions")
-def student_wrong_questions(u:User=Depends(current_user),db:Session=Depends(get_db)):
+def student_wrong_questions(reason:str="",u:User=Depends(current_user),db:Session=Depends(get_db)):
     need(u,"student")
     rows=wrong_question_student_rows(
         db,school_id=u.school_id,student_id=u.id
     )
+    items=[_wrong_payload(x) for x in rows]
+    r_filter=(reason or "").strip()
+    if r_filter:
+        items=[it for it in items if r_filter in str(it.get("errorReason") or it.get("reason") or it.get("diagnosis") or "")]
     return {"activeCount":sum(1 for x in rows if x.status=="active"),
             "masteredCount":sum(1 for x in rows if x.status=="mastered"),
-            "items":[_wrong_payload(x) for x in rows]}
+            "reason":r_filter,
+            "items":items}
 
 @app.post("/teacher/students/{sid}/reinforcement/generate")
 def teacher_reinforcement_generate(sid:int,b:AIReinforcementGenerateBody,u:User=Depends(current_user),db:Session=Depends(get_db)):
