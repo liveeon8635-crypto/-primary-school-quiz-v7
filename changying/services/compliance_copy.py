@@ -76,8 +76,14 @@ def compliance_meta() -> dict[str, Any]:
     psb = (os.getenv("PSB_FILING_NO") or "").strip()
     edu_app = (os.getenv("EDU_APP_FILING_NO") or "").strip()
     ai_algo = (os.getenv("AI_ALGORITHM_FILING_NO") or "").strip()
+    operator_name = (os.getenv("LEGAL_OPERATOR_NAME") or "").strip()
+    support_contact = (os.getenv("LEGAL_CONTACT") or "").strip()
+    license_url = (os.getenv("BUSINESS_LICENSE_URL") or "").strip()
     return {
         "productRole": "AI 教学督学与自主练习数字工具",
+        "operatorName": operator_name,
+        "supportContact": support_contact,
+        "businessLicenseUrl": license_url,
         "icpFilingNo": icp,
         "icpFilingUrl": icp_url,
         "psbFilingNo": psb,

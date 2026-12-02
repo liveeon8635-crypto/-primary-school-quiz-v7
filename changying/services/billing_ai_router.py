@@ -40,7 +40,7 @@ def install_billed_ai_router(implementation: Any) -> None:
     original_ai_call = implementation._ai_call
     tables = register_marketplace_tables(implementation)
 
-    def billed_ai_call(db, u, feature, prompt, images=None, timeout=90, rate_check=None):
+    def billed_ai_call(db, u, feature, prompt, images=None, timeout=90, rate_check=None, **kwargs):
         cfg = platform_ai_config()
         imgs = images or []
         if cfg["available"] and u is not None and getattr(u, "school_id", None) is not None:
@@ -127,7 +127,7 @@ def install_billed_ai_router(implementation: Any) -> None:
                         db.rollback()
 
         # Seamless fallback to teacher's own BYO-Key configuration.
-        return original_ai_call(db, u, feature, prompt, images=images, timeout=timeout, rate_check=rate_check)
+        return original_ai_call(db, u, feature, prompt, images=images, timeout=timeout, rate_check=rate_check, **kwargs)
 
     implementation._ai_call = billed_ai_call
     implementation._billed_ai_router_installed = True

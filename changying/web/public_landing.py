@@ -153,7 +153,7 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
         <a class="btn btn-primary" href="/signup">免费开通工作台</a>
         <button type="button" class="btn btn-glass" id="cyPromoOpenBtn" aria-haspopup="dialog" aria-controls="cyPromoModal">▶ 23 秒看懂长缨</button>
       </div>
-      <p class="hero-note"><span class="nowrap">基础版永久免费</span> · <span class="nowrap">22:00-08:00 夜间护眼</span> · <span class="nowrap">学生端 0 氪金</span></p>
+      <p class="hero-note"><span class="nowrap">个人基础版免费体验（1师/2班/80生）</span> · <span class="nowrap">22:00-08:00 夜间护眼</span> · <span class="nowrap">学生端 0 广告</span></p>
     </div>
     <div class="hero-corner">
       <span class="hero-ai-badge">AI 生成合成画面</span>
@@ -166,7 +166,8 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
     <div class="grid3">
       <article class="role-card">
         <div class="card-art">
-          <img src="/public/landing-assets/scene-teacher.jpg" alt="长缨辅学教师工作台与大屏互动课件场景" loading="lazy">
+          <img src="/public/landing-assets/scene-teacher.jpg" alt="长缨辅学教师工作台与大屏互动课件场景（AI 生成合成画面）" loading="lazy">
+          <span class="hero-ai-badge" style="position:absolute;right:8px;bottom:8px;font-size:10px;padding:2px 6px">AI 生成合成</span>
         </div>
         <div class="card-body">
           <div>
@@ -179,7 +180,8 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
 
       <article class="role-card">
         <div class="card-art">
-          <img src="/public/landing-assets/scene-battle.jpg" alt="长缨辅学 3D 神话知识对战竞技场场景" loading="lazy">
+          <img src="/public/landing-assets/scene-battle.jpg" alt="长缨辅学 3D 神话知识对战竞技场场景（AI 生成合成画面）" loading="lazy">
+          <span class="hero-ai-badge" style="position:absolute;right:8px;bottom:8px;font-size:10px;padding:2px 6px">AI 生成合成</span>
         </div>
         <div class="card-body">
           <div>
@@ -192,7 +194,8 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
 
       <article class="role-card">
         <div class="card-art">
-          <img src="/public/landing-assets/scene-family.jpg" alt="长缨辅学家长透明共育与成长报告场景" loading="lazy">
+          <img src="/public/landing-assets/scene-family.jpg" alt="长缨辅学家长透明共育与成长报告场景（AI 生成合成画面）" loading="lazy">
+          <span class="hero-ai-badge" style="position:absolute;right:8px;bottom:8px;font-size:10px;padding:2px 6px">AI 生成合成</span>
         </div>
         <div class="card-body">
           <div>
@@ -208,19 +211,19 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
   <section class="section" id="storefront" aria-label="透明方案">
     <div class="pricing-strip" id="storeGrid">
       <div class="pricing-col">
-        <span class="pricing-name">基础版</span>
-        <div class="pricing-val">¥0<small>永久免费</small></div>
-        <p class="pricing-desc">晚托督学、3D 对战与家长报告全免费</p>
+        <span class="pricing-name">个人免费体验版</span>
+        <div class="pricing-val">¥0<small>明示边界</small></div>
+        <p class="pricing-desc">限 1 师 / 2 班 / 80 生；含基础作业巩固、错题本与家长报告</p>
       </div>
       <div class="pricing-col">
-        <span class="pricing-name">学期互动课件包</span>
-        <div class="pricing-val">¥299<small>起</small></div>
-        <p class="pricing-desc">语数英 6–7 阶大屏课件，卡密一键装课</p>
+        <span class="pricing-name">校内同步巩固资源包</span>
+        <div class="pricing-val">¥299–¥499<small>/学期</small></div>
+        <p class="pricing-desc">语数英同步大屏教具与巩固模板；机构年费 ¥1,980 起</p>
       </div>
       <div class="pricing-col">
         <span class="pricing-name">国产合规 AI 算力卡</span>
-        <div class="pricing-val">¥39<small>起</small></div>
-        <p class="pricing-desc">免配 Key 直连国内备案模型，按量核销</p>
+        <div class="pricing-val">¥39 / ¥99 / ¥299</div>
+        <p class="pricing-desc">500 / 1,500 / 5,500 点明码标价（常规1点/报告3点/视觉5点）</p>
       </div>
     </div>
   </section>
@@ -471,6 +474,11 @@ def install_public_landing_views(implementation: Any) -> Any:
                 "X-Changying-Entry": "public-landing",
             },
         )
+
+    @router.get("/login", include_in_schema=False)
+    def public_login_redirect():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/v1", status_code=302)
 
     @router.api_route("/public/landing-assets/{filename}", methods=["GET", "HEAD"], include_in_schema=False)
     def public_landing_asset(filename: str):

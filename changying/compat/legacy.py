@@ -603,6 +603,10 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_v1_classroom_handout_release_patch()
     install_v1_classroom_handout_release_routes(implementation)
     install_v1_guardian_visibility_patch()
+    from changying.services.billing_ai_router import install_billed_ai_router
+    # 安全红线（CY-BOARD-2026-001）：官方算力计费路由必须安装在监护人 AI 授权门禁之前，
+    # 确保 guarded_ai_call 始终位于 implementation._ai_call 最外层，未授权绝不扣点或外发。
+    install_billed_ai_router(implementation)
     install_guardian_consent_views(implementation)
     install_personal_migration_routes(implementation)
     install_v1_membership_reliability_patch()
@@ -646,12 +650,10 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_v1_auth_handoff_routes(implementation)
     install_v1_routes(implementation.app)
     install_v1_unified_tool_route(implementation.app)
-    from changying.services.billing_ai_router import install_billed_ai_router
     from changying.web.brand_poster_views import install_brand_poster_views
     from changying.web.compliance_views import install_compliance_views
     from changying.web.marketplace_views import install_marketplace_views
     from changying.web.public_landing import install_public_landing_views
-    install_billed_ai_router(implementation)
     install_marketplace_views(implementation)
     install_brand_poster_views(implementation)
     install_public_landing_views(implementation)

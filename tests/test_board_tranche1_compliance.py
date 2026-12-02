@@ -1,0 +1,87 @@
+"""Tests for CY-BOARD-2026-001 Tranche 1 P0 compliance fixes."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+import subprocess
+import sys
+
+from changying.services.content_safety import assert_safe_text, check_text_safety
+
+
+def test_prelaunch_compliance_gate_passes():
+    root = Path(__file__).resolve().parent.parent
+    proc = subprocess.run(
+        [sys.executable, str(root / "scripts" / "prelaunch_compliance_gate.py")],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "PASSED" in proc.stdout
+
+
+def test_content_safety_local_filter():
+    assert check_text_safety("小学五年级小数乘法练习")["safe"] is True
+    bad_severe = check_text_safety("包含暴力血腥内容")
+    assert bad_severe["safe"] is False and bad_severe["severity"] == "blocked"
+    bad_ad = check_text_safety("基础版永久免费，百分百提分", check_ad_law=True)
+    assert bad_ad["safe"] is False and bad_ad["severity"] == "ad_warning"
+    try:
+        assert_safe_text("周末补课押题保分", field_label="宣传标语", check_ad_law=True)
+        raise AssertionError("should have raised ValueError")
+    except ValueError as exc:
+        assert "宣传标语" in str(exc)
+
+
+def test_ai_guard_outermost_order(tmp_path):
+    root = Path(__file__).resolve().parent.parent
+    env = {
+        **__import__("os").environ,
+        "DATABASE_URL": f"sqlite:///{tmp_path / 'guard.sqlite3'}",
+        "PYTHONPATH": str(root),
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", "import app, app_v924 as impl; assert impl._ai_call.__name__ == 'guarded_ai_call', impl._ai_call.__name__; print('GUARD_OK')"],
+        cwd=str(root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0 and "GUARD_OK" in proc.stdout, proc.stdout + proc.stderr
+
+
+def test_tranche1_runtime_routes_and_ai_guard_order(tmp_path):
+    from tests import test_homework_solve as helpers
+
+    script = r'''
+with TestClient(app) as client:
+    # 1. GET /login 不再返回 405，而是 302 重定向至 /v1
+    r_login = client.get("/login", follow_redirects=False)
+    assert r_login.status_code == 302 and r_login.headers.get("location") == "/v1"
+
+    # 3. /public/compliance-meta 包含运营主体与联系字段
+    meta = client.get("/public/compliance-meta").json()
+    assert "operatorName" in meta and "supportContact" in meta and "businessLicenseUrl" in meta
+
+    # 4. /welcome 不含“永久免费”且包含明码标价与 AI 标识
+    wel = client.get("/welcome").text
+    assert "永久免费" not in wel
+    assert "AI 生成合成" in wel
+    assert "¥39 / ¥99 / ¥299" in wel
+
+    # 5. 学生端 /student/brand-profile 禁止展示商业招生二维码与标语
+    sh = {"Authorization": "Bearer " + login_and_change(client, "student1", "123456", "Student1234")}
+    bp = client.get("/student/brand-profile", headers=sh).json()
+    assert bp["disabledForStudent"] is True and bp["qrImageDataUrl"] == "" and bp["slogan"] == ""
+
+    # 6. 教师端 /teacher/brand-profile 拦截广告法违禁词
+    th = {"Authorization": "Bearer " + login_and_change(client, "teacher1", "123456", "Teacher1234")}
+    bad_bp = client.put("/teacher/brand-profile", headers=th, json={"brand_name": "测试机构", "slogan": "永久免费保分押题"})
+    assert bad_bp.status_code == 400
+
+print("TRANCHE1_OK")
+'''
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + script)
+    assert "TRANCHE1_OK" in out
