@@ -131,7 +131,7 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   try{if(window.AbortController){controller=new AbortController();CY_ARENA_TTS_ABORT=controller}}catch(_e8){}
   if(onStatus)onStatus('正在连接在线朗读…');
   var headers={'Content-Type':'application/json'};
-  try{var tok=window.localStorage&&window.localStorage.getItem('v717Token');if(tok)headers['Authorization']='Bearer '+tok}catch(_e8b){}
+  try{var tok=(window.sessionStorage&&window.sessionStorage.getItem('v717Token'))||(window.localStorage&&window.localStorage.getItem('v717Token'));if(tok)headers['Authorization']='Bearer '+tok}catch(_e8b){}
   var requestOptions={method:'POST',credentials:'same-origin',headers:headers,body:JSON.stringify({text:String(text),lang:lang})};
   if(controller)requestOptions.signal=controller.signal;
   window.fetch('/student/arena/tts',requestOptions)
