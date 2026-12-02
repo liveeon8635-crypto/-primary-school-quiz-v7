@@ -1,7 +1,7 @@
 """Shared online arena TTS playback client. Keep syntax compatible with Safari 12."""
 
 ARENA_TTS_CLIENT_JS = r"""
-var CY_ARENA_TTS_CONTEXT=null,CY_ARENA_TTS_REQUEST=0,CY_ARENA_TTS_SOURCE=null,CY_ARENA_TTS_ABORT=null,CY_ARENA_TTS_AUDIO=null,CY_ARENA_TTS_AUDIO_URL=null,CY_ARENA_TTS_RETRY=null;
+var CY_ARENA_TTS_CONTEXT=null,CY_ARENA_TTS_REQUEST=0,CY_ARENA_TTS_SOURCE=null,CY_ARENA_TTS_ABORT=null,CY_ARENA_TTS_AUDIO=null,CY_ARENA_TTS_AUDIO_URL=null,CY_ARENA_TTS_RETRY=null,CY_ARENA_TTS_UNAVAILABLE=false;
 function cyStopArenaTTS(){
   CY_ARENA_TTS_REQUEST++;
   if(CY_ARENA_TTS_ABORT){try{CY_ARENA_TTS_ABORT.abort()}catch(_e){}CY_ARENA_TTS_ABORT=null}
@@ -14,6 +14,25 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   cyStopArenaTTS();
   var speechText=String(text||''),speechLang=String(lang||''),requestId=CY_ARENA_TTS_REQUEST,finished=false;
   if(CY_ARENA_TTS_RETRY&&CY_ARENA_TTS_RETRY.expires<=Date.now())CY_ARENA_TTS_RETRY=null;
+  function speakBrowserTTS(){
+    try{
+      if(window.speechSynthesis&&window.SpeechSynthesisUtterance&&speechText){
+        window.speechSynthesis.cancel();
+        var u=new window.SpeechSynthesisUtterance(speechText);
+        u.lang=speechLang==='en'?'en-US':'zh-CN';
+        u.rate=Number(rate)||1;
+        u.onend=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished){finished=true;if(onEnded)onEnded()}};
+        u.onerror=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished)fallback()};
+        if(onStatus)onStatus('正在使用系统语音朗读…');
+        window.speechSynthesis.speak(u);
+        return true;
+      }
+    }catch(_e9){}
+    return false;
+  }
+  if(CY_ARENA_TTS_UNAVAILABLE&&speechText){
+    if(speakBrowserTTS())return true;
+  }
   function releaseAudioUrl(){
     if(CY_ARENA_TTS_AUDIO_URL){try{window.URL.revokeObjectURL(CY_ARENA_TTS_AUDIO_URL)}catch(_e){}CY_ARENA_TTS_AUDIO_URL=null}
   }
@@ -112,7 +131,7 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   var requestOptions={method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:String(text),lang:lang})};
   if(controller)requestOptions.signal=controller.signal;
   window.fetch('/student/arena/tts',requestOptions)
-    .then(function(response){if(!response.ok)throw new Error('tts');return response.arrayBuffer()})
+    .then(function(response){if(!response.ok){if(response.status===503||response.status===502)CY_ARENA_TTS_UNAVAILABLE=true;throw new Error('tts')}return response.arrayBuffer()})
     .then(function(bytes){
       if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
       var blob=new Blob([bytes],{type:'audio/mpeg'});
@@ -121,19 +140,7 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
     .catch(function(){
       if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
       CY_ARENA_TTS_ABORT=null;
-      try{
-        if(window.speechSynthesis&&window.SpeechSynthesisUtterance&&speechText){
-          window.speechSynthesis.cancel();
-          var u=new window.SpeechSynthesisUtterance(speechText);
-          u.lang=speechLang==='en'?'en-US':'zh-CN';
-          u.rate=Number(rate)||1;
-          u.onend=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished){finished=true;if(onEnded)onEnded()}};
-          u.onerror=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished)fallback()};
-          if(onStatus)onStatus('正在使用系统语音朗读…');
-          window.speechSynthesis.speak(u);
-          return;
-        }
-      }catch(_e9){}
+      if(speakBrowserTTS())return;
       fallback();
     });
   return true;
