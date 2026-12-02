@@ -1,12 +1,12 @@
 """Mythology companions, static PNG cache routes, tactile UI & reveal ceremony.
 
 Provides:
-1. Strong-cached same-origin static routes for the 8 Shanghai-Animation-style
+1. Strong-cached same-origin static routes for the 8 Oriental-ink-style
    8-bit indexed transparent PNG assets (`Cache-Control: public, max-age=31536000, immutable`).
 2. Deterministic companion mapping across all Changying surfaces with zero new DB tables:
    - Nezha (哪吒): global default assistant, header silk ribbon, math star-map, teacher/parent/admin/personal workspaces.
    - Wukong (孙悟空): math/chinese/english exam sprints & Classic student rewards shop / badge reveal.
-   - Maliang (神笔马良): chinese star-map & weekend classroom surfaces (excluding projector boards).
+   - Cangjie (仓颉): chinese star-map & unit classroom surfaces (excluding projector boards).
    - Jingwei (精卫): english star-map, Classic practice / parent-cheer / wrongbook & after-school homework.
 3. Compositor-only tactile buttons, 4-tier Oriental rarity frames, and post-submission
    scroll/chest reveal ceremony, plus Safari 12 WebP->PNG ribbon rewrite and SMIL pause.
@@ -83,13 +83,13 @@ def _build_asset_map() -> dict[str, dict[str, str]]:
         },
         "maliang": {
             "key": "maliang",
-            "name": "神笔马良",
-            "title": "神笔马良 · 妙笔点睛",
+            "name": "仓颉",
+            "title": "造字圣人仓颉 · 妙笔点睛",
             "motto": "字句生花落纸稳，笔下乾坤自成章！",
             "color": "#1e4e79",
             "accent": "#0b8f5a",
-            "avatar": mythology_asset_url("maliang_avatar.png"),
-            "sprite": mythology_asset_url("maliang_sprite.png"),
+            "avatar": mythology_asset_url("jingwei_avatar.png"),
+            "sprite": mythology_asset_url("jingwei_sprite.png"),
         },
         "jingwei": {
             "key": "jingwei",
@@ -105,7 +105,7 @@ def _build_asset_map() -> dict[str, dict[str, str]]:
 
 
 _MYTHOLOGY_CSS = r"""<style id="cy-mythology-ui-css">
-/* 1. 皇室战争灵感：微立体厚底高光触感按钮（纯合成层 transform/opacity 动画） */
+/* 1. 国潮触感：微立体厚底高光触感按钮（纯合成层 transform/opacity 动画） */
 :root{
   --cy-spring:cubic-bezier(0.34,1.56,0.64,1);
   --cy-tactile-hi:inset 0 1px 0 rgba(255,255,255,.42);
@@ -886,7 +886,7 @@ _MYTHOLOGY_JS_TEMPLATE = r"""/* Pure ES5 shared mythology companion, rarity, rev
     var sp=document.createElement('span');
     sp.textContent=p==='/v1/homework'
       ?'精卫陪你逐项勾完今日作业，遇到不会的题可拍照或一步步拆解思路。'
-      :'神笔马良伴你推进本节周末课堂，讲练结合、稳步积累。';
+      :'造字圣人仓颉伴你推进本节同步课堂，讲练结合、稳步积累。';
     body.appendChild(b);
     body.appendChild(sp);
     strip.appendChild(img);

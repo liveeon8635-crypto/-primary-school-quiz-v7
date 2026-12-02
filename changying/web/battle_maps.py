@@ -30,9 +30,9 @@ BATTLE_MAPS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "maliang",
-        "name": "神笔山水画卷",
-        "story": "神笔马良",
-        "hero": "马良",
+        "name": "兰亭墨韵画卷",
+        "story": "仓颉造字",
+        "hero": "仓颉",
         "tier": "silver",
         "tierLabel": "白银·秀才",
         "minTrophies": 100,

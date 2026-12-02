@@ -258,6 +258,12 @@ def install_brand_poster_views(implementation: Any) -> Any:
         _ensure(db)
         brand_name = (body.brand_name or "").strip()[:120]
         slogan = (body.slogan or "").strip()[:200]
+        from changying.services.content_safety import assert_safe_text
+        try:
+            assert_safe_text(brand_name, field_label="机构名称", check_ad_law=True)
+            assert_safe_text(slogan, field_label="宣传标语", check_ad_law=True)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         qr = (body.qr_image_data_url or "").strip()
         if qr and len(qr) > 280000:
             raise HTTPException(400, "二维码图片过大，请控制在 200KB 以内")
@@ -286,7 +292,14 @@ def install_brand_poster_views(implementation: Any) -> Any:
 
     @router.get("/student/brand-profile")
     def get_student_brand_profile(user: Any = Depends(current_user), db: Any = Depends(get_db)):
-        return _profile_payload(db, int(user.school_id))
+        # 教育部门合规红线（CY-BOARD-2026-001）：学生端禁止展示商业招生二维码与广告标语
+        return {
+            "brandName": "",
+            "slogan": "",
+            "qrImageDataUrl": "",
+            "updatedAt": None,
+            "disabledForStudent": True,
+        }
 
     @router.get(BATTLE_POSTER_JS_PATH, include_in_schema=False)
     def battle_poster_js():

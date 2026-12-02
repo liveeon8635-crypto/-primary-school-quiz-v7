@@ -4305,7 +4305,7 @@ def operator_commercial_backup(_ok:bool=Depends(commercial_operator),db:Session=
 def operator_school_go_live(school_id:int,b:OperatorGoLiveBody,_ok:bool=Depends(commercial_operator),db:Session=Depends(get_db)):
     school=db.get(School,school_id)
     if not school:raise HTTPException(404,"学校不存在")
-    if school.individual:raise HTTPException(400,"个人工作台为永久免费，不需要正式开通")
+    if school.individual:raise HTTPException(400,"个人基础体验版免收年费（限 1 师/2 班/80 生），不需要正式开通")
     before=_operator_snapshot(db,school_id)
     if not school.active:
         school.active=True
@@ -4590,7 +4590,7 @@ def operator_school_renewals(school_id:int,limit:int=100,_ok:bool=Depends(commer
 def operator_add_renewal(school_id:int,b:OperatorRenewalCreateBody,_ok:bool=Depends(commercial_operator),db:Session=Depends(get_db)):
     school=db.get(School,school_id)
     if not school:raise HTTPException(404,"学校不存在")
-    if school.individual:raise HTTPException(400,"个人工作台为永久免费，不需要续费")
+    if school.individual:raise HTTPException(400,"个人基础体验版免收年费（限 1 师/2 班/80 生），不需要续费")
     row=ensure_subscription(db,school_id)
     plan_code=(b.plan_code or row.plan_code or "school_standard").strip()
     if plan_code not in COMMERCIAL_PLANS:raise HTTPException(400,"套餐代码无效")
@@ -4658,7 +4658,7 @@ def operator_operations(limit:int=200,school_id:Optional[int]=None,_ok:bool=Depe
 def operator_school_state(school_id:int,b:OperatorSchoolStateBody,_ok:bool=Depends(commercial_operator),db:Session=Depends(get_db)):
     school=db.get(School,school_id)
     if not school:raise HTTPException(404,"学校不存在")
-    if school.individual:raise HTTPException(400,"个人工作台为永久免费，不能暂停或恢复")
+    if school.individual:raise HTTPException(400,"个人基础体验版免收年费，不支持暂停或恢复")
     before=_operator_snapshot(db,school_id)
     school.active=bool(b.active)
     sub=ensure_subscription(db,school_id)
@@ -4825,7 +4825,7 @@ code{background:#f4f6fb;border-radius:6px;padding:2px 6px;font-size:17px;font-we
 <div class="card">
 <div id="formView">
 <h1>免费注册个人工作台</h1>
-<p class="sub">基础教学督学、知识地图、3D 知识对战与家长报告永久免费；可兑换官方免配 Key AI 算力卡密，也可随时填写自有 Key。</p>
+<p class="sub">个人基础体验版免费开放（限 1 师 / 2 班 / 80 生）；可按需选购官方免配 Key AI 算力卡密，也可随时填写自有 Key。</p>
 <p class="sub">已经有工作台了？<a href="/v1">去登录</a></p>
 <div id="msg" class="err" hidden><span id="msgText"></span></div>
 <form id="f">
@@ -5673,7 +5673,7 @@ def operator_reset_admin(school_id:int,b:OperatorResetPasswordBody,_ok:bool=Depe
 def operator_update_subscription(school_id:int,b:SubscriptionUpdateBody,_ok:bool=Depends(commercial_operator),db:Session=Depends(get_db)):
     school=db.get(School,school_id)
     if not school:raise HTTPException(404,"学校不存在")
-    if school.individual:raise HTTPException(400,"个人工作台为永久免费，不能修改套餐或状态")
+    if school.individual:raise HTTPException(400,"个人基础体验版不支持直接修改机构套餐状态")
     if b.plan_code not in COMMERCIAL_PLANS:raise HTTPException(400,"套餐代码无效")
     status=(b.status or "active").lower()
     if status not in ("trial","active","grace","expired"):raise HTTPException(400,"订阅状态无效")
@@ -5823,10 +5823,14 @@ def account_deletion_status(u:User=Depends(current_user),db:Session=Depends(get_
 
 @app.post("/account/deletion-request")
 def account_deletion_request(b:AccountDeletionBody,u:User=Depends(current_user),db:Session=Depends(get_db)):
-    if u.role=="admin":raise HTTPException(400,"管理员账号请先移交管理权限后再处理注销")
+    if u.role=="admin":
+        other_admins=db.scalar(select(func.count()).select_from(User).where(User.school_id==u.school_id,User.role=="admin",User.active==True,User.id!=u.id)) or 0
+        if other_admins>0:raise HTTPException(400,"请先由其他管理员完成权限交接后再提交注销申请")
     pending=db.scalar(select(AccountDeletionRequest).where(AccountDeletionRequest.school_id==u.school_id,AccountDeletionRequest.user_id==u.id,AccountDeletionRequest.status=="pending").limit(1))
     if pending:raise HTTPException(400,"已有待处理的注销申请")
-    row=AccountDeletionRequest(school_id=u.school_id,user_id=u.id,reason=(b.reason or "").strip()[:500],status="pending");db.add(row);db.flush();audit(db,u,"account.deletion.request",f"request={row.id}");db.commit();db.refresh(row);return {"ok":True,"request":deletion_json(db,row)}
+    reason_txt=(b.reason or "").strip()[:460]
+    if u.role=="admin":reason_txt=f"[workspace_full] {reason_txt}".strip()[:500]
+    row=AccountDeletionRequest(school_id=u.school_id,user_id=u.id,reason=reason_txt,status="pending");db.add(row);db.flush();audit(db,u,"account.deletion.request",f"request={row.id};sla=15_business_days");db.commit();db.refresh(row);return {"ok":True,"request":deletion_json(db,row),"slaBusinessDays":15}
 
 @app.post("/account/deletion-request/cancel")
 def account_deletion_cancel(u:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -6797,9 +6801,9 @@ def admin_resolve_deletion(rid:int,b:DeletionResolveBody,u:User=Depends(current_
     if action not in ("approve","reject"):raise HTTPException(400,"处理动作必须为 approve 或 reject")
     if action=="approve":
         if target.id==u.id:raise HTTPException(400,"不能注销当前登录的管理员账号")
-        target.active=False;sec=security_for(db,target);sec.failed_login_count=0;sec.locked_until=None;sec.password_changed_at=datetime.utcnow()
-        if target.role=="parent":
-            for link in db.scalars(select(ParentStudent).where(ParentStudent.parent_id==target.id)).all():db.delete(link)
+        target.active=False;target.name=f"已注销用户#{target.id}";target.username=f"deleted_{target.id}_{secrets.token_hex(4)}"
+        sec=security_for(db,target);sec.failed_login_count=0;sec.locked_until=None;sec.password_changed_at=datetime.utcnow()
+        for link in db.scalars(select(ParentStudent).where((ParentStudent.parent_id==target.id)|(ParentStudent.student_id==target.id))).all():db.delete(link)
         row.status="approved"
     else:row.status="rejected"
     row.resolved_at=datetime.utcnow();row.resolved_by=u.id;row.resolution_note=(b.note or "").strip()[:500];audit(db,u,"account.deletion.resolve",f"request={row.id};user={target.id};action={row.status}");db.commit();return {"ok":True,"request":deletion_json(db,row),"accountActive":bool(target.active)}

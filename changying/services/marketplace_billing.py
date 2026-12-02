@@ -576,6 +576,9 @@ def redeem_code_atomic(
                 )
             )
         else:
+            if row.entitlement_valid_days:
+                base_dt = old_ent.expires_at if (old_ent.expires_at and old_ent.expires_at > now) else now
+                exp = base_dt + timedelta(days=int(row.entitlement_valid_days))
             db.execute(
                 update(ent)
                 .where(ent.c.id == int(old_ent.id))
