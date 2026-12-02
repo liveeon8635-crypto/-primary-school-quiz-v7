@@ -2,7 +2,7 @@
   "compiler": "@babel/core 7.28.5 / @babel/preset-env 7.28.5; target iOS 12",
   "routes": {
     "/": [
-      "17a59eb82f17498d8dc5f462e8be51c7e1d1cb4bbc547ed58dac62f441ce0411"
+      "a5c3d9e8812205832a1c314aa1ba03c9046570ab6b742bebb52c4540d7fcecd6"
     ],
     "/classic?legacy=1": [
       "20043754c681bb4bd2976667589825edb5d34603458c932c3f7e98ff03d971b8",
@@ -506,11 +506,6 @@
       "sourceBytes": 66815,
       "compiledBytes": 66815
     },
-    "17a59eb82f17498d8dc5f462e8be51c7e1d1cb4bbc547ed58dac62f441ce0411": {
-      "unchanged": true,
-      "sourceBytes": 5691,
-      "compiledBytes": 5691
-    },
     "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d": {
       "unchanged": true,
       "sourceBytes": 16000,
@@ -710,6 +705,11 @@
       "unchanged": true,
       "sourceBytes": 136113,
       "compiledBytes": 136113
+    },
+    "a5c3d9e8812205832a1c314aa1ba03c9046570ab6b742bebb52c4540d7fcecd6": {
+      "unchanged": true,
+      "sourceBytes": 7226,
+      "compiledBytes": 7226
     },
     "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50": {
       "unchanged": false,
