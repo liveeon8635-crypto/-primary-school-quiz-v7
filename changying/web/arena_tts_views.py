@@ -44,7 +44,20 @@ def _check_request_rate(user_id: int) -> None:
 
 
 async def _render_mp3(text: str, voice: str, lang: str = "zh-CN") -> bytes:
-    return await asyncio.to_thread(synthesize_domestic_tts, text, lang=lang, voice=voice)
+    try:
+        return await asyncio.to_thread(synthesize_domestic_tts, text, lang=lang, voice=voice)
+    except DomesticTTSNotConfiguredError:
+        import edge_tts
+
+        edge_voice = "en-US-JennyNeural" if str(lang).lower().startswith("en") else "zh-CN-XiaoxiaoNeural"
+        communicate = edge_tts.Communicate(text, voice=edge_voice)
+        chunks: list[bytes] = []
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio" and chunk.get("data"):
+                chunks.append(chunk["data"])
+        if not chunks:
+            raise HTTPException(status_code=502, detail="在线朗读暂不可用，请检查网络后重试")
+        return b"".join(chunks)
 
 
 def install_arena_tts_views(implementation: Any) -> APIRouter:
