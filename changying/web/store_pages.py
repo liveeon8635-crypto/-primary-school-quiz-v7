@@ -1,0 +1,320 @@
+"""Teacher store, 16-char redeem console, one-click courseware installer & brand profile UI (/v1/store)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse, Response
+
+STORE_CLIENT_JS_PATH = "/v1/store-client.js"
+
+STORE_HTML = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>课件包商城与算力兑换 · 长缨辅学</title>
+<style>
+:root{--ink:#172033;--muted:#5a657d;--line:#e5e9f2;--bg:#f6f8fc;--brand:#b91c1c;--ok:#059669;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:inherit;text-decoration:none}
+.top{background:#fff;border-bottom:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.top b{font-size:17px;color:var(--brand)}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.input{flex:1;min-width:220px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border-radius:10px;border:1px solid transparent;font-weight:700;font-size:14px;cursor:pointer}
+.btn-primary{background:var(--brand);color:#fff}
+.btn-ok{background:var(--ok);color:#fff}
+.btn-outline{background:#fff;border-color:#cbd5e1;color:var(--ink)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.msg{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:13px;display:none}
+.msg.ok{display:block;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+.msg.err{display:block;background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
+.pack{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;background:#fff}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:6px}
+.t-free{background:#ecfdf5;color:#047857}
+.t-owned{background:#eff6ff;color:#1d4ed8}
+.t-locked{background:#fef2f2;color:#b91c1c}
+.price{font-size:22px;font-weight:800;color:var(--brand);margin:6px 0}
+.muted{color:var(--muted);font-size:13px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat small{display:block;color:var(--muted);font-size:12px}
+.stat b{font-size:22px;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+</style>
+</head>
+<body>
+<header class="top">
+  <b>长缨辅学 · 课件包商城与算力兑换</b>
+  <div class="row">
+    <a class="btn btn-outline" href="/v1">返回工作台</a>
+    <a class="btn btn-outline" href="/v1/weekend-plan">周末备课与大屏</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="authNotice" class="msg err"></div>
+
+  <section class="card">
+    <h2>1. 16 位官方兑换卡密秒核销 &amp; AI 算力钱包</h2>
+    <div class="stat-grid">
+      <div class="stat"><small>当前官方算力余额</small><b id="walletBal">--</b></div>
+      <div class="stat"><small>累计充值点数</small><b id="walletIn">--</b></div>
+      <div class="stat"><small>累计消耗点数</small><b id="walletOut">--</b></div>
+      <div class="stat"><small>自有 BYO-Key 状态</small><b id="byoState">--</b></div>
+    </div>
+    <div class="row">
+      <input id="codeInput" class="input" maxlength="24" placeholder="输入 16 位卡密，如 AC7K-XXXX-XXXX-9M2W">
+      <button id="redeemBtn" type="button" class="btn btn-primary">立即核销激活</button>
+    </div>
+    <div id="redeemMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">2. 学期互动课件整包（核销后一键装课上大屏）</h2>
+      <label class="muted" style="display:flex;align-items:center;gap:6px">
+        <input id="overwriteToggle" type="checkbox"> 冲突时覆盖同名同节课时
+      </label>
+    </div>
+    <div id="installMsg" class="msg"></div>
+    <div id="packGrid" class="grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>3. 门店战报海报品牌设置（学生赛后转发自动带门店二维码）</h2>
+    <div class="row" style="margin-bottom:8px">
+      <input id="brandName" class="input" maxlength="120" placeholder="门店 / 工作室名称（如：长缨阳光晚托中心）">
+      <input id="brandSlogan" class="input" maxlength="200" placeholder="宣传副标题（如：晚托错题督学 + 3D 神话知识对战）">
+    </div>
+    <div class="row">
+      <input id="brandQr" class="input" placeholder="门店企微/招生二维码图片 HTTPS 链接或 Data URL（选填）">
+      <button id="saveBrandBtn" type="button" class="btn btn-ok">保存门店品牌</button>
+    </div>
+    <div id="brandMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. 最近算力流水</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>时间</th><th>类型</th><th>点数变动</th><th>余额</th><th>说明</th></tr></thead>
+        <tbody id="ledgerBody"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="/v1/store-client.js" defer></script>
+</body>
+</html>
+"""
+
+STORE_CLIENT_JS = r"""(function(){
+  function el(id){ return document.getElementById(id); }
+  function getToken(){
+    try { return localStorage.getItem("cy_token") || localStorage.getItem("token") || ""; } catch (_e) { return ""; }
+  }
+  function api(url, method, body){
+    var tok = getToken();
+    var headers = { "Content-Type": "application/json" };
+    if (tok) { headers["Authorization"] = "Bearer " + tok; }
+    var opts = { method: method || "GET", headers: headers };
+    if (body !== undefined) { opts.body = JSON.stringify(body); }
+    return fetch(url, opts).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if (!r.ok) { throw new Error((j && j.detail) || ("请求失败 HTTP " + r.status)); }
+        return j;
+      });
+    });
+  }
+  function showMsg(id, text, isErr){
+    var box = el(id);
+    if (!box) { return; }
+    box.className = "msg " + (isErr ? "err" : "ok");
+    box.textContent = text;
+  }
+
+  var unlockedMap = {};
+
+  function renderPacks(packs){
+    var grid = el("packGrid");
+    if (!grid) { return; }
+    grid.innerHTML = "";
+    for (var i = 0; i < packs.length; i++) {
+      (function(p){
+        var card = document.createElement("div");
+        card.className = "pack";
+        var isFree = !!p.freeDemo;
+        var isOwned = !!unlockedMap[p.packCode];
+        var ready = Number(p.readyLessonsOnDisk || 0);
+        var tagCls = isFree ? "t-free" : (isOwned ? "t-owned" : "t-locked");
+        var tagTxt = isFree ? "免费示范包（可直接体验装课）" : (isOwned ? "已解锁授权" : "需 16 位卡密解锁");
+        var priceTxt = p.priceCents ? ("¥" + (p.priceCents / 100).toFixed(0)) : "¥0 免费";
+        var readyTxt = ready > 0 ? ("已备妥 " + ready + " 节标准互动课") : "内容包待上传至服务器";
+
+        var top = document.createElement("div");
+        top.innerHTML =
+          '<span class="tag ' + tagCls + '">' + tagTxt + '</span>' +
+          '<h3 style="margin:4px 0 6px;font-size:16px">' + (p.title || p.packCode) + '</h3>' +
+          '<div class="price">' + priceTxt + ' <span class="muted">/ ' + (p.semester || "学期") + '</span></div>' +
+          '<p class="muted" style="margin:6px 0">' + (p.summary || "") + '</p>' +
+          '<p class="muted" style="margin:4px 0 12px">📦 ' + readyTxt + '</p>';
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn " + ((isFree || isOwned) && ready > 0 ? "btn-ok" : "btn-outline");
+        if (ready <= 0) {
+          btn.textContent = "等待课件包内容上架";
+          btn.disabled = true;
+        } else if (isFree || isOwned) {
+          btn.textContent = "⚡ 一键装课到我的周末班";
+          btn.onclick = function(){
+            btn.disabled = true;
+            btn.textContent = "正在装课…";
+            var overwrite = !!(el("overwriteToggle") && el("overwriteToggle").checked);
+            api("/teacher/store/packs/" + encodeURIComponent(p.packCode) + "/install", "POST", {
+              on_conflict: overwrite ? "overwrite" : "skip"
+            }).then(function(res){
+              showMsg("installMsg", "✅ 装课成功！新增 " + res.installedCount + " 节、覆盖 " + res.overwrittenCount + " 节、跳过 " + res.skippedCount + " 节。请前往「周末备课与大屏」直接开课！", false);
+              btn.disabled = false;
+              btn.textContent = "⚡ 重新一键装课";
+            }).catch(function(err){
+              showMsg("installMsg", err.message, true);
+              btn.disabled = false;
+              btn.textContent = "⚡ 一键装课到我的周末班";
+            });
+          };
+        } else {
+          btn.textContent = "请先在上方输入 16 位卡密解锁";
+          btn.onclick = function(){ if (el("codeInput")) { el("codeInput").focus(); } };
+        }
+        card.appendChild(top);
+        card.appendChild(btn);
+        grid.appendChild(card);
+      })(packs[i]);
+    }
+  }
+
+  function loadAll(){
+    var catPromise = fetch("/public/storefront/catalog").then(function(r){ return r.json(); }).catch(function(){ return { packs: [] }; });
+    var billPromise = api("/teacher/billing/overview").catch(function(err){
+      showMsg("authNotice", "提示：" + err.message + "（请先在工作台登录教师账号后再核销卡密或一键装课）", true);
+      return null;
+    });
+    var brandPromise = api("/teacher/brand-profile").catch(function(){ return null; });
+
+    Promise.all([catPromise, billPromise, brandPromise]).then(function(res){
+      var cat = res[0] || { packs: [] };
+      var bill = res[1];
+      var brand = res[2];
+      unlockedMap = {};
+      if (bill && bill.wallet) {
+        el("walletBal").textContent = String(bill.wallet.balancePoints) + " 点";
+        el("walletIn").textContent = String(bill.wallet.totalRecharged) + " 点";
+        el("walletOut").textContent = String(bill.wallet.totalConsumed) + " 点";
+        el("byoState").textContent = bill.byoKeyConfigured ? "已配置自有 Key" : "未配置（可用官方算力）";
+        var ents = bill.entitlements || [];
+        for (var i = 0; i < ents.length; i++) { unlockedMap[ents[i].packCode] = true; }
+        var body = el("ledgerBody");
+        var logs = bill.recentLedger || [];
+        if (!logs.length) {
+          body.innerHTML = '<tr><td colspan="5" class="muted">暂无算力流水</td></tr>';
+        } else {
+          body.innerHTML = "";
+          for (var j = 0; j < logs.length; j++) {
+            var tr = document.createElement("tr");
+            var l = logs[j];
+            tr.innerHTML =
+              "<td>" + String(l.createdAt || "").replace("T", " ").slice(0, 16) + "</td>" +
+              "<td>" + (l.txType || "") + "</td>" +
+              "<td>" + (l.deltaPoints > 0 ? ("+" + l.deltaPoints) : l.deltaPoints) + "</td>" +
+              "<td>" + l.balanceAfter + "</td>" +
+              "<td>" + (l.note || "") + "</td>";
+            body.appendChild(tr);
+          }
+        }
+      }
+      if (brand) {
+        if (el("brandName")) { el("brandName").value = brand.brandName || ""; }
+        if (el("brandSlogan")) { el("brandSlogan").value = brand.slogan || ""; }
+        if (el("brandQr")) { el("brandQr").value = brand.qrImageDataUrl || ""; }
+      }
+      renderPacks(cat.packs || []);
+    });
+  }
+
+  if (el("redeemBtn")) {
+    el("redeemBtn").onclick = function(){
+      var code = (el("codeInput").value || "").trim();
+      if (!code) { showMsg("redeemMsg", "请先输入 16 位官方兑换卡密", true); return; }
+      el("redeemBtn").disabled = true;
+      api("/teacher/billing/redeem", "POST", { code: code }).then(function(res){
+        var parts = ["✅ 核销成功！"];
+        if (res.addedPoints) { parts.push("到账算力 +" + res.addedPoints + " 点（当前余额 " + res.balancePoints + " 点）"); }
+        if (res.unlockedPack) { parts.push("已解锁课件包：" + res.unlockedPack); }
+        showMsg("redeemMsg", parts.join(" "), false);
+        el("codeInput").value = "";
+        el("redeemBtn").disabled = false;
+        loadAll();
+      }).catch(function(err){
+        showMsg("redeemMsg", err.message, true);
+        el("redeemBtn").disabled = false;
+      });
+    };
+  }
+
+  if (el("saveBrandBtn")) {
+    el("saveBrandBtn").onclick = function(){
+      el("saveBrandBtn").disabled = true;
+      api("/teacher/brand-profile", "PUT", {
+        brand_name: el("brandName").value,
+        slogan: el("brandSlogan").value,
+        qr_image_data_url: el("brandQr").value
+      }).then(function(){
+        showMsg("brandMsg", "✅ 门店品牌与二维码已保存！学生赛后生成的战报海报将自动带上您的门店信息。", false);
+        el("saveBrandBtn").disabled = false;
+      }).catch(function(err){
+        showMsg("brandMsg", err.message, true);
+        el("saveBrandBtn").disabled = false;
+      });
+    };
+  }
+
+  loadAll();
+})();
+"""
+
+
+def install_store_pages(implementation: Any) -> Any:
+    app = implementation.app
+    if getattr(app.state, "store_pages_installed", False):
+        return app
+
+    router = APIRouter()
+
+    @router.get("/v1/store", response_class=HTMLResponse, include_in_schema=False)
+    def teacher_store_page():
+        return HTMLResponse(STORE_HTML, headers={"Cache-Control": "no-store"})
+
+    @router.get(STORE_CLIENT_JS_PATH, include_in_schema=False)
+    def teacher_store_client_js():
+        return Response(
+            STORE_CLIENT_JS,
+            media_type="application/javascript; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=300"},
+        )
+
+    app.include_router(router)
+    app.state.store_pages_installed = True
+    return router
+
+
+__all__ = ["STORE_CLIENT_JS_PATH", "STORE_HTML", "install_store_pages"]
