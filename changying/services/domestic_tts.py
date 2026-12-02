@@ -40,10 +40,17 @@ def synthesize_domestic_tts(text: str, *, lang: str, voice: str, timeout: int = 
     if not api_url or not api_key:
         raise DomesticTTSNotConfiguredError("尚未配置国内商用语音合成服务（DOMESTIC_TTS_API_URL / DOMESTIC_TTS_API_KEY）")
 
+    effective_voice = (os.getenv("DOMESTIC_TTS_VOICE") or "").strip()
+    if not effective_voice:
+        if "siliconflow" in api_url.lower() and ":" not in voice:
+            effective_voice = f"{model}:anna"
+        else:
+            effective_voice = voice
+
     resp = requests.post(
         api_url,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json={"model": model, "input": clean, "voice": voice, "format": "mp3"},
+        json={"model": model, "input": clean, "voice": effective_voice, "format": "mp3"},
         timeout=timeout,
     )
     if not resp.ok or not resp.content:
