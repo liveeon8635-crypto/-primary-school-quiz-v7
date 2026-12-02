@@ -661,6 +661,19 @@ def _has_active_consent(db: Any, consents_t: Table, school_id: int, student_id: 
     return row is not None
 
 
+def has_student_ai_consent(
+    db: Any,
+    implementation: Any,
+    *,
+    school_id: int,
+    student_id: int,
+    scope: str = "student_ai_all",
+) -> bool:
+    """Return True if the student currently has an active, unexpired guardian AI consent."""
+    tables = register_guardian_consent_tables(implementation)
+    return _has_active_consent(db, tables["consents"], int(school_id), int(student_id), scope, datetime.utcnow())
+
+
 def require_student_ai_authorized(
     db: Any,
     implementation: Any,

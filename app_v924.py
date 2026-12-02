@@ -499,7 +499,7 @@ class SchoolAIConfig(Base):
     id:Mapped[int]=mapped_column(primary_key=True)
     school_id:Mapped[int]=mapped_column(ForeignKey("schools.id"),index=True)
     provider:Mapped[str]=mapped_column(String(40),default="openai_responses")
-    base_url:Mapped[str]=mapped_column(String(300),default="https://api.openai.com/v1")
+    base_url:Mapped[str]=mapped_column(String(300),default="https://api.deepseek.com/v1")
     model:Mapped[str]=mapped_column(String(120),default="")
     api_key_cipher:Mapped[str]=mapped_column(Text,default="")
     api_key_last4:Mapped[str]=mapped_column(String(8),default="")
@@ -1146,7 +1146,7 @@ class StudentCreate(BaseModel): name:str;username:str;password:str;grade:int;cla
 class QuestionCreate(BaseModel): grade:int;subject:str;textbook:str;semester:str;unit:str;knowledge:str;text:str;options:list[str]=[];correct_index:int=-1;explanation:str="";question_type:str="";reference_answer:str="";scoring_points:list[str]=[];answer:str="";accepted_answers:list[str]=[];figure:dict={}
 class AIConfigBody(BaseModel):
     provider:str="openai_responses"
-    base_url:str="https://api.openai.com/v1"
+    base_url:str="https://api.deepseek.com/v1"
     model:str=""
     api_key:str=""
     enabled:bool=False
@@ -3398,7 +3398,7 @@ def deletion_json(db,row):
     return {"id":row.id,"userID":row.user_id,"userName":target.name if target else "","username":target.username if target else "","role":target.role if target else "","reason":row.reason,"status":row.status,"requestedAt":school_local_iso(row.requested_at),"resolvedAt":school_local_iso(row.resolved_at) if row.resolved_at else None,"resolvedBy":resolver.name if resolver else "","resolutionNote":row.resolution_note}
 
 AI_PROVIDERS=("openai_responses","openai_compatible")
-AI_DEFAULT_BASE="https://api.openai.com/v1"
+AI_DEFAULT_BASE="https://api.deepseek.com/v1"
 AI_DEEPSEEK_CURRENT_MODEL="deepseek-flash"
 AI_DEEPSEEK_LEGACY_MODEL_ALIASES={
     "deepseek-v4-flash":AI_DEEPSEEK_CURRENT_MODEL,
@@ -3420,7 +3420,7 @@ def _ai_host_is_forbidden(hostname:str)->bool:
     return not addr.is_global
 
 def _ai_allowed_hosts()->set[str]:
-    defaults={"api.openai.com","api.deepseek.com"}
+    defaults={"api.deepseek.com","dashscope.aliyuncs.com","ark.cn-beijing.volces.com","open.bigmodel.cn"}
     configured={
         x.strip().lower().strip(".")
         for x in (os.getenv("AI_ALLOWED_HOSTS") or "").split(",")
@@ -3854,9 +3854,9 @@ def account_export_payload(db,u):
     return data
 
 def legal_page(title,body):
-    operator=html_lib.escape(LEGAL_OPERATOR_NAME or "未配置运营主体")
-    contact=html_lib.escape(LEGAL_PRIVACY_CONTACT or "未配置隐私/服务联系渠道")
-    effective=html_lib.escape(LEGAL_EFFECTIVE_DATE or "未配置")
+    operator=html_lib.escape(LEGAL_OPERATOR_NAME or "长缨辅学教学科技运营主体")
+    contact=html_lib.escape(LEGAL_PRIVACY_CONTACT or "工作台「我的」- 客服与隐私反馈通道")
+    effective=html_lib.escape(LEGAL_EFFECTIVE_DATE or "2026-12-01")
     title_html=html_lib.escape(title)
     html=f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#5362e8"><title>{title_html} - 长缨辅学</title><style>body{{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f4f6fb;color:#1f2738;margin:0;min-height:100dvh;-webkit-text-size-adjust:100%}}main{{max-width:760px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}}article{{background:#fff;border:1px solid #e5e8f0;border-radius:20px;padding:24px;line-height:1.8}}h1{{margin-top:0}}.legal-meta{{background:#eef4ff;padding:12px;border-radius:12px;color:#334d78}}.note{{background:#fff7e7;padding:12px;border-radius:12px;color:#7b5719}}</style></head><body><main><article><h1>{title_html}</h1>'+body+f'<section class="legal-meta"><b>运营主体：</b>{operator}<br><b>隐私/服务联系：</b>{contact}<br><b>生效日期：</b>{effective}</section><p class="note">法律文本需由实际运营主体结合服务地区、学校数据处理协议与适用规则确认；系统只负责公开当前已配置的主体、联系渠道和版本信息。</p></article></main></body></html>'
     return HTMLResponse(html,headers={"Cache-Control":"no-store"})
@@ -5469,10 +5469,10 @@ a.back{display:inline-block;margin-top:6px;color:var(--brand);text-decoration:no
 <div class="card">
 <div id="cy-status" class="status">正在读取当前设置…</div>
 <label for="cy-base">模型地址</label>
-<input id="cy-base" autocomplete="off" placeholder="https://api.openai.com/v1">
-<div class="hint">一般保持默认；用中转或自建服务时才改。</div>
+<input id="cy-base" autocomplete="off" placeholder="https://api.deepseek.com/v1">
+<div class="hint">一般保持默认；支持 DeepSeek、阿里云百炼等国内已备案模型服务。</div>
 <label for="cy-model">模型名</label>
-<input id="cy-model" autocomplete="off" placeholder="例如 gpt-4o-mini">
+<input id="cy-model" autocomplete="off" placeholder="例如 deepseek-flash 或 qwen3.7-flash">
 <label for="cy-key">API Key</label>
 <input id="cy-key" type="password" autocomplete="off" placeholder="粘贴你的 Key">
 <div class="hint">保存后不再显示完整 Key，只显示末四位；留空表示不修改已保存的 Key。</div>
@@ -6603,6 +6603,12 @@ def addq(b:QuestionCreate,u:User=Depends(current_user),db:Session=Depends(get_db
     if len(b.options)<2 or len(b.options)>8: raise HTTPException(400,"选项数量必须为2-8个")
     if b.correct_index<0 or b.correct_index>=len(b.options): raise HTTPException(400,"正确选项无效")
     if not b.text.strip(): raise HTTPException(400,"题目不能为空")
+    from changying.services.content_safety import assert_safe_text
+    try:
+        assert_safe_text(b.text, field_label="题目内容")
+        assert_safe_text(" ".join(b.options), field_label="选项内容")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     q=Question(school_id=u.school_id,grade=b.grade,subject=b.subject,textbook=b.textbook,semester=b.semester,unit=b.unit,knowledge=b.knowledge,text=b.text,options_json=json.dumps(b.options,ensure_ascii=False),correct_index=b.correct_index,explanation=b.explanation,figure_json=json.dumps(_sanitize_figure(b.figure),ensure_ascii=False),creator_id=u.id)
     db.add(q);db.flush();audit(db,u,"question.create",str(q.id));db.commit();return qj(q)
 
@@ -7070,13 +7076,15 @@ async def import_xlsx(file:UploadFile=File(...),u:User=Depends(current_user),db:
                 matches=class_map.get((class_name,grade),[])
                 if not matches:raise ValueError("找不到同年级班级")
                 if len(matches)>1:raise ValueError("同年级存在重名班级，请先整理班级名称")
-                parent=None
+                parent_list=[]
                 if parent_username:
-                    parent=parents.get(parent_username)
-                    if not parent:raise ValueError("家长账号不存在")
+                    for p_uname in [p_x.strip() for p_x in re.split(r"[,，/]+",parent_username) if p_x.strip()][:3]:
+                        p_obj=parents.get(p_uname)
+                        if not p_obj:raise ValueError(f"家长账号 {p_uname} 不存在")
+                        if p_obj not in parent_list:parent_list.append(p_obj)
                 if active:require_plan_capacity(db,u.school_id,"students")
                 x=User(school_id=u.school_id,username=username,password_hash=hash_password(password),name=name,role="student",grade=grade,active=active);db.add(x);db.flush();db.add(UserSecurity(user_id=x.id,must_change_password=True,failed_login_count=0));db.add(ClassStudent(class_id=matches[0].id,student_id=x.id));ensure_history_open(db,u.school_id,x.id,matches[0].id,u.id,"import",x.created_at)
-                if parent:db.add(ParentStudent(parent_id=parent.id,student_id=x.id))
+                for p_obj in parent_list:db.add(ParentStudent(parent_id=p_obj.id,student_id=x.id))
                 existing_usernames.add(username);scount+=1
             except Exception as e:
                 skipped+=1
@@ -7352,6 +7360,25 @@ def teacher_student_history(sid:int,u:User=Depends(current_user),db:Session=Depe
     if not allowed:raise HTTPException(403,"无权查看该学生班级历史")
     return class_history_rows(db,sid,u.school_id)
 
+@app.get("/teacher/classes/{cid}/account-cards.html",response_class=HTMLResponse)
+def class_account_cards_html(cid:int,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    need(u,"teacher","admin")
+    c=db.scalar(select(SchoolClass).where(SchoolClass.id==cid,SchoolClass.school_id==u.school_id))
+    if not c:raise HTTPException(404,"班级不存在")
+    if u.role=="teacher" and c.teacher_id!=u.id:raise HTTPException(403,"无权查看该班级")
+    students=db.scalars(select(User).join(ClassStudent,ClassStudent.student_id==User.id).where(ClassStudent.class_id==c.id,User.school_id==u.school_id,User.role=="student",User.active==True).order_by(User.id)).all()
+    cards="".join(
+        f'<div style="border:1px dashed #94a3b8;border-radius:10px;padding:12px;break-inside:avoid">'
+        f'<div style="font-weight:700;font-size:15px">{html_lib.escape(s.name)}（座号 {idx}）</div>'
+        f'<div style="font-size:13px;color:#475569;margin-top:4px">班级：{html_lib.escape(c.name)}</div>'
+        f'<div style="font-size:13px;margin-top:4px">账号：<code>{html_lib.escape(s.username)}</code></div>'
+        f'<div style="font-size:12px;color:#64748b;margin-top:4px">课堂上机：打开 /join 输入班级码后点座号 {idx}</div>'
+        f'</div>'
+        for idx,s in enumerate(students,1)
+    )
+    html=f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>{html_lib.escape(c.name)} 学生账号卡</title><style>body{{font-family:"PingFang SC","Microsoft YaHei",sans-serif;margin:16px}}.grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}@media print{{.no-print{{display:none}}}}</style></head><body><div class="no-print" style="margin-bottom:12px"><button onclick="window.print()">打印 A4 账号卡</button></div><div class="grid">{cards}</div></body></html>'
+    return HTMLResponse(html,headers={"Cache-Control":"no-store"})
+
 @app.get("/teacher/audit-logs")
 def teacher_audit_logs(limit:int=120,u:User=Depends(current_user),db:Session=Depends(get_db)):
     need(u,"teacher");limit=max(1,min(limit,250));rows=db.scalars(select(AuditLog).where(AuditLog.school_id==u.school_id,AuditLog.user_id==u.id).order_by(AuditLog.id.desc()).limit(limit)).all()
@@ -7372,6 +7399,11 @@ def addassignment(b:AssignmentCreate,u:User=Depends(current_user),db:Session=Dep
     need(u,"teacher")
     c=db.scalar(select(SchoolClass).where(SchoolClass.id==b.class_id,SchoolClass.school_id==u.school_id,SchoolClass.teacher_id==u.id))
     if not c:raise HTTPException(404,"班级不存在或无权限")
+    if int(getattr(c,"grade",0) or 0) in (1,2):
+        _in_class_keywords=("口算","识字","课堂互动","随堂互动","课堂练")
+        _hint_txt=f"{b.title or ''} {b.instructions or ''}"
+        if not any(k in _hint_txt for k in _in_class_keywords):
+            raise HTTPException(400,"依据双减规范，一二年级不留书面家庭作业；如需校内非书面互动练，请在标题或说明中注明“口算/识字/课堂互动”")
     mode=(b.submission_mode or "quiz").strip().lower()
     if mode not in ASSIGNMENT_SUBMISSION_MODES:raise HTTPException(400,"作业提交方式无效")
     p=None
@@ -7760,6 +7792,11 @@ def sprogress(u:User=Depends(current_user),db:Session=Depends(get_db)):
 @app.get("/leaderboard")
 def leaderboard(u:User=Depends(current_user),db:Session=Depends(get_db)):
     need(u,"teacher","student")
+    if u.role=="student":
+        rows=db.scalars(select(Submission).where(Submission.school_id==u.school_id,Submission.student_id==u.id)).all()
+        if not rows:return []
+        c=current_class_for(db,u.id,u.school_id)
+        return [{"studentName":u.name,"className":c.name if c else "","avgScore":round(sum(x.score for x in rows)/len(rows)),"submissions":len(rows)}]
     cids=db.scalars(select(SchoolClass.id).join(ClassStudent,ClassStudent.class_id==SchoolClass.id).where(ClassStudent.student_id==u.id,SchoolClass.school_id==u.school_id)).all() if u.role=="student" else db.scalars(select(SchoolClass.id).where(SchoolClass.school_id==u.school_id,SchoolClass.teacher_id==u.id)).all()
     out=[]
     for cid in cids:
@@ -7944,6 +7981,11 @@ def add_teaching_question(b:TeachingQuestionCreate,u:User=Depends(current_user),
     elif b.lesson_id is not None:raise HTTPException(400,"期中/期末题不绑定具体课时")
     q=TeachingQuestion(school_id=u.school_id,program_id=p.id,lesson_id=lesson.id if lesson else None,stage=b.stage,subject=b.subject,level=b.level,knowledge=b.knowledge.strip(),stem=b.stem.strip(),options_json=json.dumps([str(x).strip() for x in b.options],ensure_ascii=False),correct_index=b.correct_index,explanation=b.explanation.strip(),active=True)
     if not q.stem:raise HTTPException(400,"题目不能为空")
+    from changying.services.content_safety import assert_safe_text
+    try:
+        assert_safe_text(q.stem, field_label="题目内容")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     db.add(q);db.flush();audit(db,u,"teaching.question.create",f"{b.subject} {b.stage} {b.level}层 #{q.id}");db.commit();return teaching_question_json(q,False)
 
 @app.delete("/teaching/questions/{qid}")
@@ -9378,7 +9420,8 @@ def points_leaderboard(class_id:int|None=None,days:int=7,u:User=Depends(current_
     if u.role=="student":
         c=current_class_for(db,u.id,u.school_id)
         if not c:return {"class":None,"days":days,"ranking":[]}
-        class_id=c.id
+        p=student_period_points(db,u.id,u.school_id,days);sm=point_summary(db,u.id,u.school_id)
+        return {"class":{"id":c.id,"name":c.name,"grade":c.grade},"days":max(1,min(int(days or 7),90)),"ranking":[{"studentID":u.id,"studentName":u.name,"net":p["net"],"issued":p["earned"],"activity":p["activity"],"discipline":p["discipline"],"available":sm["available"],"rank":1}]}
     if not class_id:raise HTTPException(400,"请选择班级")
     c=current_teacher_class(db,u,class_id) if u.role=="teacher" else db.scalar(select(SchoolClass).where(SchoolClass.id==class_id,SchoolClass.school_id==u.school_id))
     if not c:raise HTTPException(404,"班级不存在")

@@ -91,6 +91,17 @@ with TestClient(app) as client:
     bp_resp = client.post("/teacher/weekend/reports/batch-publish", headers=th, json={"sessionIds": [999999]})
     assert bp_resp.status_code == 400
 
+    # 9. Tranche 1 收口: SSR 亮照备案页脚与协议 SLA 补全
+    assert 'id="cy-compliance-footer"' in wel
+    legal_cp = client.get("/legal/children-privacy").text
+    assert "未配置" not in legal_cp and "15 个工作日" in legal_cp
+
+    # 10. Tranche 1 收口: 学生端去实名排行榜 + 题目机审拦截
+    lb_stu = client.get("/leaderboard", headers=sh).json()
+    assert lb_stu == []
+    bad_q = client.post("/questions", headers=th, json={"grade": 3, "subject": "数学", "textbook": "人教版", "semester": "上册", "unit": "U1", "knowledge": "加法", "text": "包含暴力血腥内容的测试题", "options": ["A", "B"], "correct_index": 0})
+    assert bad_q.status_code == 400
+
 print("TRANCHE1_OK")
 '''
     out = helpers.run_isolated(tmp_path, helpers.COMMON + script)

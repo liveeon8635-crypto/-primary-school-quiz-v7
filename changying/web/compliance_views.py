@@ -35,7 +35,7 @@ CHILDREN_PRIVACY_BODY_HTML = (
     "<p>我们采用 HTTPS 传输加密、密码哈希、权限隔离与脱敏审计保护儿童数据；所有由人工智能辅助生成的题目解析、课件草稿、评语建议及场景配图/配音均附加显著标识，仅供参考并需教师或监护人人工核验。</p>"
     "<h2>五、监护人权利与注销撤回</h2>"
     "<p>监护人有权随时查阅、复制、更正儿童个人信息，撤回 AI 辅助授权，或在账号设置中发起数据导出与注销申请。"
-    "学校或机构托管账号在收到监护人正当请求后，将依法及时协助处理。</p>"
+    "数据仅在教学服务存续期间及法定最短保存期限内留存；收到合法注销申请后，我们将在 <strong>15 个工作日</strong> 内完成审核与匿名化/删除处理。</p>"
 )
 
 COMPLIANCE_SHELL_JS = r"""(function(){
@@ -217,9 +217,32 @@ def install_compliance_views(implementation: Any) -> Any:
                 html = softened
                 changed = True
         if COMPLIANCE_SHELL_MARKER not in html and "</body>" in html:
+            meta = compliance_meta()
+            ssr_parts = [
+                f"<span>长缨辅学 · {meta.get('productRole', 'AI 教学督学与自主练习数字工具')}</span>",
+                '<a href="/legal/terms" target="_blank" rel="noopener">用户协议</a>',
+                '<a href="/legal/privacy" target="_blank" rel="noopener">隐私政策</a>',
+                '<a href="/legal/children-privacy" target="_blank" rel="noopener">儿童个人信息保护规则</a>',
+            ]
+            if meta.get("operatorName"):
+                ssr_parts.append(f"<span>运营主体：{meta['operatorName']}</span>")
+            if meta.get("supportContact"):
+                ssr_parts.append(f"<span>客服/投诉：{meta['supportContact']}</span>")
+            if meta.get("businessLicenseUrl"):
+                ssr_parts.append(f'<a href="{meta["businessLicenseUrl"]}" target="_blank" rel="noopener">电子亮照</a>')
+            if meta.get("icpFilingNo"):
+                ssr_parts.append(f'<a href="{meta.get("icpFilingUrl") or "https://beian.miit.gov.cn/"}" target="_blank" rel="noopener">{meta["icpFilingNo"]}</a>')
+            if meta.get("psbFilingNo"):
+                ssr_parts.append(f"<span>{meta['psbFilingNo']}</span>")
+            ssr_footer = (
+                '<footer id="cy-compliance-footer" class="cy-compliance-footer" '
+                'style="max-width:1120px;margin:28px auto 16px;padding:12px 16px;border-top:1px solid rgba(31,39,56,.08);color:#6b7280;font-size:12px;line-height:1.7;text-align:center">'
+                + " · ".join(ssr_parts)
+                + "</footer>"
+            )
             html = html.replace(
                 "</body>",
-                f'<script src="{COMPLIANCE_SHELL_MARKER}" defer></script></body>',
+                f'{ssr_footer}<script src="{COMPLIANCE_SHELL_MARKER}" defer></script></body>',
                 1,
             )
             changed = True

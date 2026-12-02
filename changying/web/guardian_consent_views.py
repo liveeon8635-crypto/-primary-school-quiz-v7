@@ -86,10 +86,10 @@ a.back{display:inline-block;margin-top:6px;color:var(--brand);text-decoration:no
 </select>
 <div class="hint">DeepSeek、通义千问等中转或兼容服务请选择「OpenAI 兼容接口」。</div>
 <label for="cy-base">模型地址</label>
-<input id="cy-base" autocomplete="off" placeholder="https://api.openai.com/v1">
-<div class="hint">一般保持默认；用中转或自建服务时才改。</div>
+<input id="cy-base" autocomplete="off" placeholder="https://api.deepseek.com/v1">
+<div class="hint">一般保持默认；支持 DeepSeek、阿里云百炼等国内已备案模型服务。</div>
 <label for="cy-model">模型名</label>
-<input id="cy-model" autocomplete="off" placeholder="例如 gpt-4o-mini">
+<input id="cy-model" autocomplete="off" placeholder="例如 deepseek-flash 或 qwen3.7-flash">
 <label for="cy-key">API Key</label>
 <input id="cy-key" type="password" autocomplete="off" placeholder="粘贴你的 Key">
 <div class="hint">保存后不再显示完整 Key，只显示末四位；留空表示不修改已保存的 Key。</div>
@@ -491,6 +491,34 @@ def install_guardian_consent_views(implementation: Any) -> APIRouter:
             "complianceApproved": compliance_student_ai_enabled(),
             "consents": _serialize_consents(db, int(u.school_id), int(student_id)),
         }
+
+    @router.post("/parent/children/{student_id}/ai-consent/direct")
+    def parent_direct_consent(
+        student_id: int,
+        b: TokenCreateBody,
+        u: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(u, "parent")
+        _parent_linked_student(db, u, student_id)
+        tok = create_consent_token(
+            db,
+            implementation,
+            school_id=int(u.school_id),
+            student_id=int(student_id),
+            actor_user_id=int(u.id),
+            scope=b.scope,
+            policy_version=b.policyVersion,
+            valid_days=b.validDays,
+            ttl_hours=1,
+        )
+        return confirm_consent_token(
+            db,
+            implementation,
+            raw_token=tok["token"],
+            parent_user=u,
+            expected_student_id=int(student_id),
+        )
 
     @router.post("/parent/children/{student_id}/ai-consent/revoke")
     def parent_revoke_consent(

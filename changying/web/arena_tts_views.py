@@ -6,10 +6,11 @@ import threading
 import time
 from typing import Any, Literal
 
-import edge_tts
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+
+from changying.services.domestic_tts import DomesticTTSNotConfiguredError, synthesize_domestic_tts
 
 
 VOICE_BY_LANGUAGE = {
@@ -42,15 +43,8 @@ def _check_request_rate(user_id: int) -> None:
         recent.append(now)
 
 
-async def _render_mp3(text: str, voice: str) -> bytes:
-    communicator = edge_tts.Communicate(text=text, voice=voice, rate="-6%")
-    audio = bytearray()
-    async for chunk in communicator.stream():
-        if chunk.get("type") == "audio":
-            audio.extend(chunk.get("data") or b"")
-    if not audio:
-        raise RuntimeError("empty TTS response")
-    return bytes(audio)
+async def _render_mp3(text: str, voice: str, lang: str = "zh-CN") -> bytes:
+    return await asyncio.to_thread(synthesize_domestic_tts, text, lang=lang, voice=voice)
 
 
 def install_arena_tts_views(implementation: Any) -> APIRouter:
@@ -74,9 +68,11 @@ def install_arena_tts_views(implementation: Any) -> APIRouter:
         _check_request_rate(user_id)
         try:
             audio = await asyncio.wait_for(
-                _render_mp3(body.text, VOICE_BY_LANGUAGE[body.lang]),
+                _render_mp3(body.text, VOICE_BY_LANGUAGE[body.lang], body.lang),
                 timeout=25,
             )
+        except DomesticTTSNotConfiguredError:
+            raise HTTPException(status_code=503, detail="在线朗读需先配置国内商用语音合成服务") from None
         except asyncio.TimeoutError:
             raise HTTPException(status_code=504, detail="在线朗读响应较慢，请重试") from None
         except Exception:
