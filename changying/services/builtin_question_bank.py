@@ -640,6 +640,10 @@ def _rich_language_variants(
             use_correct = knowledge_index % 2 == 0 or not distractors
             claimed = judge_answer if use_correct else distractors[0]
             stem = str(judge_source["text"]).strip().rstrip("?？")
+            for suffix in ("的一项是", "的一项", "的是"):
+                if stem.endswith(suffix) and len(stem) > len(suffix) + 2:
+                    stem = stem[: -len(suffix)]
+                    break
             judge = dict(judge_source)
             if english:
                 judge_text = f"Is this answer correct? {stem} — {claimed}"

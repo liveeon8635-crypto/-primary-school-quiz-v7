@@ -221,7 +221,7 @@ button{font:inherit;cursor:pointer}
   <span class="ambient-spark" style="left:50%;top:48%;animation-delay:0.8s"></span>
 </div>
 <header class="top">
-  <a class="back" href="/v1/tool">‹ 返回</a>
+  <a class="back" href="/v1/student" onclick="if(window.history&&window.history.length>1){window.history.back();return false;}">‹ 返回</a>
   <span id="rankBadge" class="rank-badge">🏆 0 · 青铜·童生</span>
   <span id="powerBadge" class="power-badge">⚔️ 战力 0</span>
   <button id="rulesBtn" type="button" class="bgm-btn" aria-label="游戏规则">❓规则</button>

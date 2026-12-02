@@ -467,6 +467,34 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
       closePromoModal();
     }
   });
+  var leadForm = document.getElementById("cyLeadForm");
+  var leadMsg = document.getElementById("cyLeadMsg");
+  if (leadForm) {
+    leadForm.addEventListener("submit", function(ev){
+      if (ev && ev.preventDefault) { ev.preventDefault(); }
+      var org = (leadForm.elements["orgName"] && leadForm.elements["orgName"].value || "").trim();
+      var contact = (leadForm.elements["contact"] && leadForm.elements["contact"].value || "").trim();
+      var tier = (leadForm.elements["tier"] && leadForm.elements["tier"].value) || "studio";
+      if (leadMsg) { leadMsg.textContent = "正在提交预约…"; leadMsg.style.color = "#475569"; }
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/public/leads", true);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.onload = function(){
+        var d = null;
+        try { d = JSON.parse(xhr.responseText); } catch (_e) {}
+        if (xhr.status === 200 && d && d.ok) {
+          if (leadMsg) { leadMsg.textContent = d.message || "预约成功，顾问将尽快联系您"; leadMsg.style.color = "#0b8f5a"; }
+          leadForm.reset();
+        } else {
+          if (leadMsg) { leadMsg.textContent = (d && d.detail) || "提交失败，请稍后重试"; leadMsg.style.color = "#b91c1c"; }
+        }
+      };
+      xhr.onerror = function(){
+        if (leadMsg) { leadMsg.textContent = "网络异常，请稍后重试"; leadMsg.style.color = "#b91c1c"; }
+      };
+      xhr.send(JSON.stringify({orgName: org, contact: contact, tier: tier}));
+    });
+  }
 })();
 </script>
 </body>
