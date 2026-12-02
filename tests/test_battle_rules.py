@@ -408,3 +408,34 @@ def test_double_damage_phase_and_overtime_sudden_death():
         tied_boards,
     )
     assert r["damage"] == 150
+
+
+def test_match_student_four_tier_priority_and_privacy():
+    from changying.services.battle_matchmaking import match_student
+
+    me = {"student_id": 1, "school_id": 10, "class_id": 101, "grade": 5, "power": 500, "overall_completion": 0.6}
+    same_class = {"student_id": 2, "school_id": 10, "class_id": 101, "grade": 5, "power": 580, "nickname": "同班小明"}
+    same_school = {"student_id": 3, "school_id": 10, "class_id": 102, "grade": 5, "power": 505, "nickname": "同校小红"}
+    cross_school = {"student_id": 4, "school_id": 20, "class_id": 201, "grade": 5, "power": 500, "nickname": "外校小蓝"}
+
+    # 1. 同班优先于同校与跨校
+    r1 = match_student(me, [cross_school, same_school, same_class])
+    assert r1["source"] == "peer" and r1["scope"] == "same_school"
+    assert r1["opponent"]["student_id"] == 2
+
+    # 2. 无同班时，同校优先于跨校（即使跨校战力更接近）
+    r2 = match_student(me, [cross_school, same_school])
+    assert r2["source"] == "peer" and r2["scope"] == "same_school"
+    assert r2["opponent"]["student_id"] == 3
+
+    # 3. 同校无候选时，命中全站同年级脱敏快照且不暴露 school_id / class_id
+    r3 = match_student(me, [cross_school])
+    assert r3["source"] == "peer" and r3["scope"] == "cross_school"
+    assert r3["opponent"]["student_id"] == 4
+    assert "school_id" not in r3["opponent"] and "class_id" not in r3["opponent"]
+
+    # 4. 全部超出战力窗口时，无缝回退系统镜像幽灵
+    far_cross = {**cross_school, "power": 900}
+    r4 = match_student(me, [far_cross])
+    assert r4["source"] == "system" and r4["scope"] == "system"
+    assert r4["opponent"]["power"] == 500

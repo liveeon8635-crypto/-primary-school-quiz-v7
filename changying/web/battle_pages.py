@@ -830,14 +830,15 @@ button{font:inherit;cursor:pointer}
  if(el('modeAttack')){el('modeAttack').onclick=function(){setActionMode('attack')}}
  if(el('modeDefend')){el('modeDefend').onclick=function(){setActionMode('defend')}}
  if(el('modeSkill')){el('modeSkill').onclick=function(){if(!this.disabled){setActionMode('skill')}}}
- el('start').onclick=function(){
+ function startGhostBattle(){
   unlockAudio();startBgm();sfx('tap');
   setError('');el('start').disabled=true;
   request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
    beginMatch(data);
   }).catch(function(err){setError(err.message);el('start').disabled=false});
- };
+ }
+ el('start').onclick=startGhostBattle;
  el('submit').onclick=function(){submitAnswer(false)};
  if(el('ttsBtn')){el('ttsBtn').onclick=function(){if(current&&current.question){var old=ttsMuted;ttsMuted=false;speakQuestion(current.question);ttsMuted=old}}}
  if(el('muteBtn')){el('muteBtn').onclick=function(){ttsMuted=!ttsMuted;text('muteBtn',ttsMuted?'自动读：关':'自动读：开');el('muteBtn').className='tts-btn'+(ttsMuted?' muted':'');if(ttsMuted&&typeof cyStopArenaTTS==='function'){try{cyStopArenaTTS()}catch(_e){}}}}
@@ -894,15 +895,22 @@ button{font:inherit;cursor:pointer}
  }
  function applyPvpState(st){
   if(!st){return}
+  if(st.fallbackToGhost){
+   stopPvp();show('pvpPanel',false);show('pvpCancelBtn',false);
+   sayReferee('当前暂无同校在线对手，已自动匹配同级幽灵开战！');
+   startGhostBattle();
+   return;
+  }
   if(st.status==='waiting'){
    if(st.roomType==='ranked'){
+    var waitLimit=Number(st.waitTimeoutSeconds||10);
     pvpWaitSec++;
-    text('pvpStatusText','正在匹配同校在线真人...（'+pvpWaitSec+'/15秒）');
-    if(pvpWaitSec>=15){
-     var rid=pvpRoomId;stopPvp();
-     request(API+'/pvp/'+rid+'/cancel','POST',{}).catch(function(){});
-     text('pvpStatusText','暂无在线真人，已为你准备幽灵对手，点上方直接开战！');
-     show('pvpCancelBtn',false);
+    text('pvpStatusText','正在匹配同校在线真人...（'+pvpWaitSec+'/'+waitLimit+'秒）');
+    if(pvpWaitSec>=waitLimit){
+     var rid=pvpRoomId;stopPvp();show('pvpPanel',false);show('pvpCancelBtn',false);
+     if(rid){request(API+'/pvp/'+rid+'/cancel','POST',{}).catch(function(){})}
+     sayReferee('当前暂无同校在线对手，已自动匹配同级幽灵开战！');
+     startGhostBattle();
     }
    }
    return;

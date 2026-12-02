@@ -63,29 +63,40 @@ def match_student(student_snapshot: dict[str, Any], pool: list[dict[str, Any]], 
                   power_window: int = POWER_WINDOW, seed: Any = None) -> dict[str, Any]:
     """Pick the best opponent among frozen ``pool`` snapshots.
 
-    Priority (deterministic): 同班 → 同年级 → 战力最接近 → 学典id 稳定排序. Peers beyond ``power_window`` are excluded. An empty eligible pool falls back to a system ghost.
+    Priority (deterministic): 同校同班 → 同校同年级 → 同校相近战力 → 全站同年级相近战力 → 学典id 稳定排序.
+    Peers beyond ``power_window`` are excluded. An empty eligible pool falls back to a system ghost.
     The returned ``opponent`` is a privacy-safe :func:`public_projection` (system ghost included).
     """
     my_id = student_snapshot.get("student_id")
+    my_school = student_snapshot.get("school_id")
     my_class = student_snapshot.get("class_id")
     my_grade = student_snapshot.get("grade")
     my_power = int(student_snapshot.get("power", 0))
 
+    def _is_same_school(s: dict[str, Any]) -> bool:
+        other_school = s.get("school_id")
+        if my_school is None or other_school is None:
+            return True
+        return int(other_school) == int(my_school)
+
     def rank(s: dict[str, Any]) -> tuple:
-        same_class = 0 if (my_class is not None and s.get("class_id") == my_class) else 1
+        same_school = 0 if _is_same_school(s) else 1
+        same_class = 0 if (same_school == 0 and my_class is not None and s.get("class_id") == my_class) else 1
         same_grade = 0 if (my_grade is not None and s.get("grade") == my_grade) else 1
         gap = abs(int(s.get("power", 0)) - my_power)
-        return (same_class, same_grade, gap, str(s.get("student_id")))
+        return (same_school, same_class, same_grade, gap, str(s.get("student_id")))
 
-    candidates = [s for s in pool if s.get("student_id") != my_id and rank(s)[2] <= power_window]
+    candidates = [s for s in pool if s.get("student_id") != my_id and rank(s)[3] <= power_window]
     if not candidates:
         ghost = system_ghost_opponent(student_snapshot, seed=seed)
-        return {"matched": False, "source": "system", "power_close": True, "opponent": public_projection(ghost)}
+        return {"matched": False, "source": "system", "scope": "system", "power_close": True, "opponent": public_projection(ghost)}
 
     best = min(candidates, key=rank)
+    scope = "same_school" if _is_same_school(best) else "cross_school"
     return {
         "matched": True,
         "source": "peer",
+        "scope": scope,
         "power_close": abs(int(best.get("power", 0)) - my_power) <= power_window,
         "opponent": public_projection(best),
     }

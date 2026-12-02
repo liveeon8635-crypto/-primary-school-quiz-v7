@@ -16,6 +16,7 @@ from changying.services import battle_rules as rules
 from changying.web import battle_maps as bmaps
 
 PVP_ROOM_EXPIRE_SECONDS = 300
+RANKED_WAIT_TIMEOUT_SECONDS = 10
 
 
 class PvpCreateBody(BaseModel):
@@ -162,6 +163,8 @@ def _viewer_state(room: Any, user_id: int, now: datetime) -> dict[str, Any]:
         "result": (state.get("resultBySide") or {}).get(my_key),
         "trophyDelta": (state.get("trophyDeltaBySide") or {}).get(my_key, 0),
         "usedSkills": (state.get("usedSkills") or {}).get(my_key, []),
+        "fallbackToGhost": bool(state.get("fallbackToGhost")),
+        "waitTimeoutSeconds": RANKED_WAIT_TIMEOUT_SECONDS,
     }
 
 
@@ -381,12 +384,28 @@ def install_battle_pvp_routes(
     def pvp_state(room_id: int, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)
         _ensure_rooms(db)
+        now = datetime.utcnow()
         room = db.execute(select(rooms).where(rooms.c.id == room_id, rooms.c.school_id == int(user.school_id))).first()
         if room is None:
             raise HTTPException(404, "房间不存在")
         if int(user.id) not in (int(room.host_student_id), int(room.guest_student_id or -1)):
             raise HTTPException(403, "无权查看该对战房间")
-        return _viewer_state(room, int(user.id), datetime.utcnow())
+        if (
+            room.room_type == "ranked"
+            and room.status == "waiting"
+            and room.created_at is not None
+            and (now - room.created_at).total_seconds() >= RANKED_WAIT_TIMEOUT_SECONDS
+        ):
+            state = _load_json(room.match_state_json, {})
+            state["fallbackToGhost"] = True
+            db.execute(
+                update(rooms)
+                .where(rooms.c.id == room_id, rooms.c.status == "waiting")
+                .values(status="cancelled", match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now)
+            )
+            db.commit()
+            room = db.execute(select(rooms).where(rooms.c.id == room_id)).first()
+        return _viewer_state(room, int(user.id), now)
 
     @router.post("/student/battle/pvp/{room_id}/answer")
     def pvp_answer(room_id: int, body: PvpAnswerBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):

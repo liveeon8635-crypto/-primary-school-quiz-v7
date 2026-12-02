@@ -1,7 +1,9 @@
 {
   "compiler": "@babel/core 7.28.5 / @babel/preset-env 7.28.5; target iOS 12",
   "routes": {
-    "/": [],
+    "/": [
+      "17a59eb82f17498d8dc5f462e8be51c7e1d1cb4bbc547ed58dac62f441ce0411"
+    ],
     "/classic?legacy=1": [
       "20043754c681bb4bd2976667589825edb5d34603458c932c3f7e98ff03d971b8",
       "d1e5d7dcfd33869626fae0a94202f55c4a421a5ebe18189c4918a396533254a0",
@@ -333,7 +335,7 @@
       "43922258a188215c025a04099463470b44da2d41e4e7bf77739a98afa18d50ff"
     ],
     "/v1/knowledge-battle": [
-      "10fee98cb3f3098284ff30039f9a7d69c2ec58a127446b8c6ff480df3d9c1f5e"
+      "aa92095d7b1603bcfeb07a57edf2a22ee2022c227f8be96b3b1a9a1ec78fe612"
     ],
     "/v1/knowledge-map": [
       "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef"
@@ -499,11 +501,6 @@
       "sourceBytes": 23573,
       "compiledBytes": 24251
     },
-    "10fee98cb3f3098284ff30039f9a7d69c2ec58a127446b8c6ff480df3d9c1f5e": {
-      "unchanged": true,
-      "sourceBytes": 48495,
-      "compiledBytes": 48495
-    },
     "11e10d222421fd95deec8bdceb621ad29d0d90c6b86e78f531b047c6c0e353bf": {
       "unchanged": true,
       "sourceBytes": 174662,
@@ -513,6 +510,11 @@
       "unchanged": true,
       "sourceBytes": 66815,
       "compiledBytes": 66815
+    },
+    "17a59eb82f17498d8dc5f462e8be51c7e1d1cb4bbc547ed58dac62f441ce0411": {
+      "unchanged": true,
+      "sourceBytes": 5691,
+      "compiledBytes": 5691
     },
     "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d": {
       "unchanged": true,
@@ -713,6 +715,11 @@
       "unchanged": false,
       "sourceBytes": 75784,
       "compiledBytes": 79389
+    },
+    "aa92095d7b1603bcfeb07a57edf2a22ee2022c227f8be96b3b1a9a1ec78fe612": {
+      "unchanged": true,
+      "sourceBytes": 48851,
+      "compiledBytes": 48851
     },
     "ac04cd4d5fa6ab206d40bfb1f240516b68df89add0f63b4e4dc30d64e59708cf": {
       "unchanged": true,

@@ -292,10 +292,11 @@ def _pick_questions(sampled: list, counts: dict[str, int], caps: dict[str, int])
     return chosen[:sum(int(value) for value in counts.values())]
 
 
-def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict) -> dict:
+def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict, *, school_id: int | None = None) -> dict:
+    target_school_id = int(school_id) if school_id is not None else int(user.school_id)
     rows = db.execute(select(rounds.c.question_json, rounds.c.correct, rounds.c.elapsed_seconds)
         .select_from(rounds.join(matches, rounds.c.match_id == matches.c.id))
-        .where(matches.c.school_id == user.school_id, matches.c.student_id == opponent["student_id"],
+        .where(matches.c.school_id == target_school_id, matches.c.student_id == opponent["student_id"],
                matches.c.status == "finished", rounds.c.answered_at.is_not(None),
                rounds.c.selected_index.is_not(None), rounds.c.correct.is_not(None),
                rounds.c.elapsed_seconds.between(0, _history_time_cap()))
@@ -682,7 +683,7 @@ def install_battle_views(implementation: Any) -> Any:
         snapshot["rules_version"] = 2
         seed = snapshot["seed"]
         users = implementation.User
-        prior_rows = db.execute(select(matches.c.student_id, matches.c.player_snapshot_json, users.grade)
+        prior_rows = db.execute(select(matches.c.student_id, matches.c.school_id, matches.c.player_snapshot_json, users.grade)
             .join(users, users.id == matches.c.student_id)
             .where(matches.c.school_id == user.school_id, matches.c.status == "finished",
                    users.school_id == user.school_id, users.id != user.id, users.active.is_(True),
@@ -692,16 +693,34 @@ def install_battle_views(implementation: Any) -> Any:
         for row in prior_rows:
             candidate = _load_json(row.player_snapshot_json, {})
             if candidate.get("king_subject") and candidate.get("grade") == row.grade and _per_subject(min(grade, row.grade)) >= MIN_PER_SUBJECT:
+                candidate.setdefault("school_id", int(row.school_id))
                 candidates.setdefault(row.student_id, candidate)
         picked = matchmaking.match_student(snapshot, list(candidates.values()), seed=seed)
+        if picked["source"] == "system":
+            # 同校无满足战力窗口的候选时，回退至全站同年级脱敏快照池（仅暴露随机昵称与战力，不泄露校名/真名）
+            cross_rows = db.execute(select(matches.c.student_id, matches.c.school_id, matches.c.player_snapshot_json, users.grade)
+                .join(users, users.id == matches.c.student_id)
+                .where(matches.c.school_id != user.school_id, matches.c.status == "finished",
+                       users.school_id != user.school_id, users.id != user.id, users.active.is_(True),
+                       users.role == "student", users.grade == grade)
+                .order_by(matches.c.started_at.desc(), matches.c.id.desc()).limit(100)).all()
+            for row in cross_rows:
+                candidate = _load_json(row.player_snapshot_json, {})
+                if candidate.get("king_subject") and candidate.get("grade") == row.grade and _per_subject(min(grade, row.grade)) >= MIN_PER_SUBJECT:
+                    candidate.setdefault("school_id", int(row.school_id))
+                    candidates.setdefault(row.student_id, candidate)
+            if candidates:
+                picked = matchmaking.match_student(snapshot, list(candidates.values()), seed=seed)
         if picked["source"] == "peer":
             opponent_id = picked["opponent"]["student_id"]
             peer = db.get(users, opponent_id)
             opponent = dict(candidates[opponent_id])
             opponent.update(power.arena_snapshot(db, peer, int(peer.grade), arena_tables, opponent["king_subject"]))
-            opponent["history_by_subject"] = _recent_history(db, matches, rounds, user, opponent)
+            opponent["history_by_subject"] = _recent_history(db, matches, rounds, user, opponent, school_id=int(peer.school_id))
+            opponent["match_scope"] = picked.get("scope", "same_school")
         else:
             opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
+            opponent["match_scope"] = "system"
         question_grade = min(grade, int(opponent["grade"]))
         counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
