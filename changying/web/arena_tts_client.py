@@ -8,6 +8,7 @@ function cyStopArenaTTS(){
   if(CY_ARENA_TTS_SOURCE){try{CY_ARENA_TTS_SOURCE.stop(0)}catch(_e2){}CY_ARENA_TTS_SOURCE=null}
   if(CY_ARENA_TTS_AUDIO){try{CY_ARENA_TTS_AUDIO.onended=null;CY_ARENA_TTS_AUDIO.onerror=null;CY_ARENA_TTS_AUDIO.pause();CY_ARENA_TTS_AUDIO.src=''}catch(_e3){}CY_ARENA_TTS_AUDIO=null}
   if(CY_ARENA_TTS_AUDIO_URL){try{window.URL.revokeObjectURL(CY_ARENA_TTS_AUDIO_URL)}catch(_e4){}CY_ARENA_TTS_AUDIO_URL=null}
+  try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(_e5){}
 }
 function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   cyStopArenaTTS();
@@ -117,7 +118,24 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
       var blob=new Blob([bytes],{type:'audio/mpeg'});
       playWebAudio(context,blob,bytes);
     })
-    .catch(function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished){CY_ARENA_TTS_ABORT=null;fallback()}});
+    .catch(function(){
+      if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
+      CY_ARENA_TTS_ABORT=null;
+      try{
+        if(window.speechSynthesis&&window.SpeechSynthesisUtterance&&speechText){
+          window.speechSynthesis.cancel();
+          var u=new window.SpeechSynthesisUtterance(speechText);
+          u.lang=speechLang==='en'?'en-US':'zh-CN';
+          u.rate=Number(rate)||1;
+          u.onend=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished){finished=true;if(onEnded)onEnded()}};
+          u.onerror=function(){if(requestId===CY_ARENA_TTS_REQUEST&&!finished)fallback()};
+          if(onStatus)onStatus('正在使用系统语音朗读…');
+          window.speechSynthesis.speak(u);
+          return;
+        }
+      }catch(_e9){}
+      fallback();
+    });
   return true;
 }
 """
