@@ -7263,44 +7263,44 @@ def bind_student_parent(sid:int,b:ParentBindBody,u:User=Depends(current_user),db
     owned=db.scalar(select(ClassStudent.id).join(SchoolClass,ClassStudent.class_id==SchoolClass.id).where(ClassStudent.student_id==sid,SchoolClass.school_id==u.school_id,SchoolClass.teacher_id==u.id).limit(1))
     if not owned:raise HTTPException(403,"该学生不在你管理的班级中")
     old_links=db.scalars(select(ParentStudent).where(ParentStudent.student_id==sid)).all()
-    old_parent_names=[]
-    for link in old_links:
-        old_parent=db.get(User,link.parent_id)
-        if old_parent:old_parent_names.append(old_parent.name)
-        db.delete(link)
-    try:
-        from changying.services import guardian_consent as _gc
-        _g_tbl = _gc.CONSENT_METADATA.tables.get("guardian_ai_consents")
-        if _g_tbl is None:
-            _g_tbl = Base.metadata.tables.get("guardian_ai_consents")
-        if _g_tbl is not None:
-            _now = datetime.utcnow()
-            _cond = [
-                _g_tbl.c.school_id == u.school_id,
-                _g_tbl.c.student_id == sid,
-                _g_tbl.c.status.in_(["active", "pending_verification"]),
-            ]
-            if b.parent_id is not None:
-                _cond.append(_g_tbl.c.guardian_user_id != b.parent_id)
-            db.execute(
-                _g_tbl.update().where(*_cond).values(
-                    status="revoked", revoked_at=_now, revoked_by=u.id,
-                    revoke_reason="parent_unbound" if b.parent_id is None else "parent_rebound",
-                    updated_at=_now,
-                )
-            )
-    except Exception:
-        pass
     if b.parent_id is None:
+        old_parent_names=[]
+        for link in old_links:
+            old_parent=db.get(User,link.parent_id)
+            if old_parent:old_parent_names.append(old_parent.name)
+            db.delete(link)
+        try:
+            from changying.services import guardian_consent as _gc
+            _g_tbl = _gc.CONSENT_METADATA.tables.get("guardian_ai_consents") or Base.metadata.tables.get("guardian_ai_consents")
+            if _g_tbl is not None:
+                _now = datetime.utcnow()
+                db.execute(
+                    _g_tbl.update().where(
+                        _g_tbl.c.school_id == u.school_id,
+                        _g_tbl.c.student_id == sid,
+                        _g_tbl.c.status.in_(["active", "pending_verification"]),
+                    ).values(status="revoked", revoked_at=_now, revoked_by=u.id, revoke_reason="parent_unbound", updated_at=_now)
+                )
+        except Exception:
+            pass
         audit(db,u,"parent.unbind",f"{student.id}:{student.name}:{','.join(old_parent_names) or '无'}")
         db.commit()
-        return {"ok":True,"studentID":student.id,"parent":None}
+        return {"ok":True,"studentID":student.id,"parent":None,"parents":[]}
     parent=db.scalar(select(User).where(User.id==b.parent_id,User.school_id==u.school_id,User.role=="parent",User.active==True))
     if not parent:raise HTTPException(404,"家长账号不存在或已停用")
-    db.add(ParentStudent(parent_id=parent.id,student_id=student.id))
+    existing_ids=[int(link.parent_id) for link in old_links]
+    if int(parent.id) not in existing_ids:
+        if len(existing_ids)>=3:
+            raise HTTPException(400,"每位学生最多支持绑定 3 位监护人（父/母/祖辈），请先解绑后再新增")
+        db.add(ParentStudent(parent_id=parent.id,student_id=student.id))
+        existing_ids.append(int(parent.id))
     audit(db,u,"parent.bind",f"{student.id}:{student.name}:{parent.id}:{parent.name}")
     db.commit()
-    return {"ok":True,"studentID":student.id,"parent":{"id":parent.id,"name":parent.name,"username":parent.username}}
+    all_parents=[]
+    for pid in existing_ids:
+        p_obj=db.get(User,pid)
+        if p_obj:all_parents.append({"id":p_obj.id,"name":p_obj.name,"username":p_obj.username})
+    return {"ok":True,"studentID":student.id,"parent":{"id":parent.id,"name":parent.name,"username":parent.username},"parents":all_parents}
 
 @app.post("/teacher/students/{sid}/transfer")
 def transfer_student(sid:int,b:TransferStudentBody,u:User=Depends(current_user),db:Session=Depends(get_db)):

@@ -69,6 +69,11 @@ class PublishBody(BaseModel):
     revision: int = Field(ge=1)
 
 
+class BatchPublishBody(BaseModel):
+    sessionIds: list[int] = Field(min_length=1, max_length=MAX_LESSONS)
+    studentIds: list[int] = Field(default_factory=list, max_length=120)
+
+
 def _normalize_practice_figure(raw: Any) -> dict[str, Any]:
     """Convert PNG uploaded_image figures into <=700k-char JPEG so student assignments render them."""
     if not isinstance(raw, dict):
@@ -710,6 +715,49 @@ def install_weekend_reports(implementation: Any) -> APIRouter:
         return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": f"attachment; filename=weekend-report-{rid}-{d['date']}.docx; filename*=UTF-8''{quote(name)}",
                                  "Cache-Control": "no-store"})
+
+    @router.post("/teacher/weekend/reports/batch-publish")
+    def batch_publish_reports(b: BatchPublishBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+        """Sprint 0.5: One-click batch generate (rule template) and publish class reports with WeChat parent copy."""
+        need(u, "teacher")
+        target_ids = [int(x) for x in dict.fromkeys(b.studentIds) if int(x) > 0]
+        if not target_ids:
+            # Auto-discover students from the first session's class
+            first_sid = int(b.sessionIds[0])
+            ws_tbl = implementation.Base.metadata.tables.get("weekend_sessions")
+            if ws_tbl is not None:
+                ws_row = db.execute(select(ws_tbl).where(ws_tbl.c.id == first_sid, ws_tbl.c.school_id == u.school_id)).first()
+                if ws_row is not None and getattr(ws_row, "class_id", None):
+                    target_ids = [
+                        int(row.student_id)
+                        for row in db.scalars(
+                            select(implementation.ClassStudent).where(implementation.ClassStudent.class_id == int(ws_row.class_id))
+                        ).all()
+                    ]
+        if not target_ids:
+            raise HTTPException(400, "未找到可批量发布报告的学生，请传入 studentIds")
+
+        published_items: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for sid in target_ids:
+            try:
+                created = create_report(ReportBody(studentId=sid, sessionIds=b.sessionIds, useAi=False, replace=False), u=u, db=db)
+                rid = int(created["id"])
+                rev = int(created["draftRevision"])
+                pub = publish_report(rid, PublishBody(revision=rev), u=u, db=db)
+                stu_name = pub.get("studentName") or f"学生#{sid}"
+                share_path = f"/v1/student?id={sid}"
+                wechat_copy = f"【长缨辅学·课后成长反馈】{stu_name}家长您好，孩子今日课堂巩固与错题复盘报告已生成，点击即可免装 App 直接查看：{share_path}"
+                published_items.append({
+                    "studentId": sid,
+                    "studentName": stu_name,
+                    "reportId": rid,
+                    "sharePath": share_path,
+                    "wechatCopy": wechat_copy,
+                })
+            except HTTPException as exc:
+                skipped.append({"studentId": sid, "reason": str(exc.detail)})
+        return {"ok": True, "publishedCount": len(published_items), "items": published_items, "skipped": skipped}
 
     app.include_router(router)
     app.state.weekend_reports_installed = True
