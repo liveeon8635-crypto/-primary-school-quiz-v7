@@ -36,12 +36,14 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   function releaseAudioUrl(){
     if(CY_ARENA_TTS_AUDIO_URL){try{window.URL.revokeObjectURL(CY_ARENA_TTS_AUDIO_URL)}catch(_e){}CY_ARENA_TTS_AUDIO_URL=null}
   }
+  var lastErr='';
   function fallback(){
     if(requestId!==CY_ARENA_TTS_REQUEST||finished)return false;
     finished=true;
     if(CY_ARENA_TTS_SOURCE){try{CY_ARENA_TTS_SOURCE.stop(0)}catch(_e2){}CY_ARENA_TTS_SOURCE=null}
     if(CY_ARENA_TTS_AUDIO){try{CY_ARENA_TTS_AUDIO.onended=null;CY_ARENA_TTS_AUDIO.onerror=null;CY_ARENA_TTS_AUDIO.pause();CY_ARENA_TTS_AUDIO.src=''}catch(_e3){}CY_ARENA_TTS_AUDIO=null}
     releaseAudioUrl();
+    if(lastErr&&onStatus){onStatus(lastErr);return false}
     if(typeof onFallback==='function'){
       if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){
         if(onStatus)onStatus('在线朗读没有播放成功，请检查网络后重试');
@@ -133,7 +135,15 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
   var requestOptions={method:'POST',credentials:'same-origin',headers:headers,body:JSON.stringify({text:String(text),lang:lang})};
   if(controller)requestOptions.signal=controller.signal;
   window.fetch('/student/arena/tts',requestOptions)
-    .then(function(response){if(!response.ok){if(response.status===503||response.status===502)CY_ARENA_TTS_UNAVAILABLE=true;throw new Error('tts')}return response.arrayBuffer()})
+    .then(function(response){
+      if(!response.ok){
+        return response.text().then(function(t){
+          lastErr='朗读失败(HTTP '+response.status+'): '+String(t||'').slice(0,120);
+          throw new Error(lastErr);
+        });
+      }
+      return response.arrayBuffer();
+    })
     .then(function(bytes){
       if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
       var blob=new Blob([bytes],{type:'audio/mpeg'});
