@@ -107,6 +107,12 @@ with TestClient(app) as client:
     wq = client.get("/student/wrong-questions?reason=粗心", headers=sh).json()
     assert wq["reason"] == "粗心"
 
+    # 12. Sprint 2: 机构分级留资 + 版权避风港声明
+    assert "copyrightSafeHarbor" in meta
+    assert "cyLeadForm" in wel
+    lead_ok = client.post("/public/leads", json={"orgName": "明德晚托中心", "contact": "13800000000", "tier": "studio"})
+    assert lead_ok.status_code == 200 and lead_ok.json()["ok"] is True
+
 print("TRANCHE1_OK")
 '''
     out = helpers.run_isolated(tmp_path, helpers.COMMON + script)

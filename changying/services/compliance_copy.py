@@ -92,6 +92,7 @@ def compliance_meta() -> dict[str, Any]:
         "publicComplianceCopyMode": public_compliance_copy_enabled(),
         "copyPairs": [[s, d] for s, d in PUBLIC_SAFE_COPY_PAIRS],
         "aiLabel": "AI 生成合成内容 · 需人工核验",
+        "copyrightSafeHarbor": "上传教案与作业图片仅限本校/本班内部教学与批改自用，请勿公开传播第三方出版物",
         "legalLinks": {
             "terms": "/legal/terms",
             "privacy": "/legal/privacy",

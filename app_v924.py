@@ -6316,6 +6316,24 @@ def ai_grade_homework(b:AIGradeAssistBody,u:User=Depends(current_user),db:Sessio
     return {"result":data,"review":_grading_review_payload(review),"reviewRequired":True,"notice":"AI只提供批改建议，不会自动修改学生成绩；请老师确认后再归档错题。","imagesUsed":len(images),"quizItemsUsed":len(quiz)}
 
 
+@app.get("/teacher/assignments/{aid}/grading-review-queue")
+def teacher_grading_review_queue(aid:int,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    need(u,"teacher")
+    a=teacher_assignment_for(db,u.school_id,u.id,aid)
+    if not a:raise HTTPException(404,"作业不存在或无权限")
+    rows=db.scalars(select(AIGradingReview).where(AIGradingReview.school_id==u.school_id,AIGradingReview.assignment_id==a.id)).all()
+    items=[]
+    for r in rows:
+        if r.status=="confirmed":continue
+        try:raw=json.loads(r.ai_result_json or "{}")
+        except Exception:raw={}
+        issues=raw.get("issues") or []
+        has_low=any(str(it.get("confidence") or "").strip()=="低" for it in issues if isinstance(it,dict)) or bool(raw.get("needs_teacher_review"))
+        stu=db.get(User,r.student_id)
+        items.append({"studentID":r.student_id,"studentName":stu.name if stu else "","status":r.status,"priority":"high" if has_low else "normal","lowConfidence":has_low,"suggestedScore":raw.get("suggested_score"),"summary":raw.get("summary","")})
+    items.sort(key=lambda x:(0 if x["lowConfidence"] else 1,x["studentID"]))
+    return {"assignmentID":a.id,"lowConfidenceCount":sum(1 for x in items if x["lowConfidence"]),"items":items}
+
 @app.get("/teacher/assignments/{aid}/students/{sid}/grading-review")
 def teacher_grading_review(aid:int,sid:int,u:User=Depends(current_user),db:Session=Depends(get_db)):
     need(u,"teacher");a,stu=_teacher_assignment_student(db,u,aid,sid)

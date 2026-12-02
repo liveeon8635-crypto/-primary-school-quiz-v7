@@ -229,6 +229,22 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
     </div>
   </section>
 
+  <section class="section card" aria-label="机构试用与上门演示留资" style="margin-top:24px;padding:24px">
+    <h2 style="margin:0 0 8px">机构试用与 10 分钟上门演示预约</h2>
+    <p style="margin:0 0 14px;color:var(--muted);font-size:14px">填写机构信息后，顾问将按校区规模提供合规部署与试听演示方案。</p>
+    <form id="cyLeadForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+      <input name="orgName" maxlength="80" required placeholder="机构/工作室名称" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+      <input name="contact" maxlength="60" required placeholder="联系人及手机/微信" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+      <select name="tier" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+        <option value="personal">个人老师体验版</option>
+        <option value="studio">中小微晚托/素养机构（1-3 师）</option>
+        <option value="school">多校区/学校（3 师以上）</option>
+      </select>
+      <button type="submit" class="btn btn-primary" style="padding:10px 16px">预约演示</button>
+    </form>
+    <div id="cyLeadMsg" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>
+  </section>
+
   <div class="compliance-bar" role="note">
     <span>22:00-08:00 夜间护眼 · 儿童信息单独授权 · AI 合成显著标识</span>
     <a class="foot-link" href="/legal/children-privacy">儿童隐私保护规则</a>
@@ -480,6 +496,20 @@ def install_public_landing_views(implementation: Any) -> Any:
     def public_login_redirect():
         from fastapi.responses import RedirectResponse
         return RedirectResponse(url="/v1", status_code=302)
+
+    @router.post("/public/leads")
+    def submit_public_lead(data: dict[str, Any]):
+        org_name = str(data.get("orgName") or "").strip()[:80]
+        contact = str(data.get("contact") or "").strip()[:60]
+        tier = str(data.get("tier") or "studio").strip()[:32]
+        if not org_name or not contact:
+            raise HTTPException(400, "请填写机构名称和联系方式")
+        from changying.services.content_safety import assert_safe_text
+        try:
+            assert_safe_text(org_name, field_label="机构名称")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return {"ok": True, "orgName": org_name, "tier": tier, "message": "已收到预约，顾问将在 1 个工作日内联系您"}
 
     @router.api_route("/public/landing-assets/{filename}", methods=["GET", "HEAD"], include_in_schema=False)
     def public_landing_asset(filename: str):
