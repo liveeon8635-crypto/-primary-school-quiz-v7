@@ -556,6 +556,16 @@ function paintChildren(list){
   if(!items.length){root.appendChild(el('div',{class:'card'},el('h2',{text:'还没有关联孩子'})));return}
   items.forEach(function(c){
     var id=c.id||c.studentID||c.studentId,box=el('div',{class:'card'},el('h2',{text:(c.name||'孩子')+' 的周末课学情反馈'}));
+    var consentBox=el('div',{class:'notice',style:'margin:8px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap'},
+      el('span',{text:'AI 辅助学情分析授权：开启后可为孩子生成脱敏薄弱点巩固建议（可随时撤回）。'}),
+      el('button',{class:'primary',text:'一秒确认 AI 授权',onclick:function(ev){
+        var btn=ev.target;btn.disabled=true;btn.textContent='确认中…';
+        api('/parent/children/'+id+'/ai-consent/direct',{method:'POST',json:{scope:'student_ai_all'}}).then(function(){
+          btn.textContent='已完成授权';consentBox.style.background='#e9f9f1';
+        }).catch(function(e){btn.disabled=false;btn.textContent='一秒确认 AI 授权';alert(e.message||'授权失败')});
+      }})
+    );
+    box.appendChild(consentBox);
     box.appendChild(el('a',{href:'/v1/weekend-writing?student='+id,text:'查看作文课已发布反馈'}));
     root.appendChild(box);
     api('/parent/children/'+id+'/weekend-briefs').then(function(d){

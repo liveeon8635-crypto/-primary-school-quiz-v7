@@ -381,7 +381,7 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/tool": [
-      "2beb610c67ded660c351a3e2b2fa7bd9907a4a10656daa392801969950b23d56",
+      "5f896e3951cfe411623c19966f3197228868daae8a13047c86ae578d74f8bd4e",
       "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
       "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
     ],
@@ -427,7 +427,7 @@
       "64b6133e38f32ab3227487eba5027165cbaea38dd5d5e2c0758a7d0a142264f1"
     ],
     "/v1/weekend-brief": [
-      "001038d084ebbf806b1a10de1f3367f87f49007b7aacd33e633367b467672c80"
+      "d86783ef365c13879193f4adca97c9f00fb4485af17b246ec15e50e9a322de1c"
     ],
     "/v1/weekend-plan": [
       "214e7aa0277f6dd3e72ec7b846a47f8959d208417064feb814ca32fa7ada4992"
@@ -486,11 +486,6 @@
     ]
   },
   "scripts": {
-    "001038d084ebbf806b1a10de1f3367f87f49007b7aacd33e633367b467672c80": {
-      "unchanged": true,
-      "sourceBytes": 16913,
-      "compiledBytes": 16913
-    },
     "015df53a721a266d1542e39720c93a366cd6fdf027ef1f7f82d549e24838c49f": {
       "unchanged": false,
       "sourceBytes": 12256,
@@ -545,11 +540,6 @@
       "unchanged": false,
       "sourceBytes": 4146,
       "compiledBytes": 4683
-    },
-    "2beb610c67ded660c351a3e2b2fa7bd9907a4a10656daa392801969950b23d56": {
-      "unchanged": true,
-      "sourceBytes": 5013,
-      "compiledBytes": 5013
     },
     "2cbc960a8b4481f28b64f9272f0f9d77f7fb92263858940aa511efe15d8c0730": {
       "unchanged": true,
@@ -640,6 +630,11 @@
       "unchanged": true,
       "sourceBytes": 71889,
       "compiledBytes": 71889
+    },
+    "5f896e3951cfe411623c19966f3197228868daae8a13047c86ae578d74f8bd4e": {
+      "unchanged": true,
+      "sourceBytes": 4943,
+      "compiledBytes": 4943
     },
     "61f86b0edc81a4c77c49373d645937ded56fbf290b6d81faca80e0523a37b057": {
       "unchanged": false,
@@ -780,6 +775,11 @@
       "unchanged": false,
       "sourceBytes": 4400,
       "compiledBytes": 4352
+    },
+    "d86783ef365c13879193f4adca97c9f00fb4485af17b246ec15e50e9a322de1c": {
+      "unchanged": true,
+      "sourceBytes": 17747,
+      "compiledBytes": 17747
     },
     "d881ec81d8ea5b4f7b44bcfb173f8e1fe09c7416cf30a4490737b0809b3e3fb5": {
       "unchanged": true,

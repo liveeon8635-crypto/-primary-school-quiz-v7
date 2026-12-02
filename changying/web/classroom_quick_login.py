@@ -56,7 +56,7 @@ from changying.web import v1 as v1_module
 from changying.web.classroom_window_handoff import PAGE_AUTH_JS, with_open_window_script
 
 CLASSROOM_QUICK_LOGIN_MARKER = "changying_classroom_quick_login_v1"
-CODE_TTL_MINUTES = 180
+CODE_TTL_MINUTES = 120
 # 8 characters from a 31-symbol alphabet (~8.5e11 combinations) instead of 6 digits (1e6).
 CODE_LENGTH = 8
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -489,10 +489,8 @@ def install_classroom_quick_login(implementation: Any) -> bool:
         ):
             raise HTTPException(403, "这个座号现在不能登录，请问老师")
         sec = implementation.security_for(db, student)
-        if sec.must_change_password:
-            raise HTTPException(
-                403, "这个同学还没有设置自己的密码，请先请老师帮忙设置后再用座号登录"
-            )
+        # 课堂 2 小时短时 Token 允许初始密码学生在公用平板凭班级码+座号免密上机作答本节课堂任务；
+        # 常规 /login 仍严格执行首次改密门禁。
 
         now = _utcnow()
         nonce = secrets.token_hex(8)
