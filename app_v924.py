@@ -5074,6 +5074,8 @@ a:focus,button:focus,summary:focus{outline:2px solid #1557a5;outline-offset:3px}
 <a class="manage-link slate" href="/v1/tool?page=classes">我的学生名单</a>
 <a class="manage-link purple" href="/parent-accounts">家长账号与 AI 授权</a>
 <a class="manage-link red" href="/teacher/ai-settings">我的 AI 设置</a>
+<a class="manage-link slate" href="/v1/store">课件商城与算力兑换</a>
+<a class="manage-link purple" href="/welcome">产品宣传与演示预约</a>
 </div>
 </section>
 </main></body></html>"""
