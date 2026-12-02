@@ -102,6 +102,11 @@ with TestClient(app) as client:
     bad_q = client.post("/questions", headers=th, json={"grade": 3, "subject": "数学", "textbook": "人教版", "semester": "上册", "unit": "U1", "knowledge": "加法", "text": "包含暴力血腥内容的测试题", "options": ["A", "B"], "correct_index": 0})
     assert bad_q.status_code == 400
 
+    # 11. Sprint 1: /welcome 演示沙箱入口 + 错因过滤参数 + 知识对战去惩罚化
+    assert "3 分钟免注册演示沙箱" in wel
+    wq = client.get("/student/wrong-questions?reason=粗心", headers=sh).json()
+    assert wq["reason"] == "粗心"
+
 print("TRANCHE1_OK")
 '''
     out = helpers.run_isolated(tmp_path, helpers.COMMON + script)
