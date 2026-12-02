@@ -88,6 +88,8 @@ def install_arena_tts_views(implementation: Any) -> APIRouter:
             raise HTTPException(status_code=503, detail="在线朗读需先配置国内商用语音合成服务") from None
         except asyncio.TimeoutError:
             raise HTTPException(status_code=504, detail="在线朗读响应较慢，请重试") from None
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=f"在线朗读暂不可用：{exc}") from None
         except Exception:
             # Do not log or return provider errors: they may contain the submitted text.
             raise HTTPException(status_code=502, detail="在线朗读暂不可用，请检查网络后重试") from None

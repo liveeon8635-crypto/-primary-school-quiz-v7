@@ -50,11 +50,11 @@ def synthesize_domestic_tts(text: str, *, lang: str, voice: str, timeout: int = 
     resp = requests.post(
         api_url,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json={"model": model, "input": clean, "voice": effective_voice, "format": "mp3"},
+        json={"model": model, "input": clean, "voice": effective_voice, "response_format": "mp3"},
         timeout=timeout,
     )
     if not resp.ok or not resp.content:
-        raise RuntimeError(f"Domestic TTS upstream failed: HTTP {resp.status_code}")
+        raise RuntimeError(f"Domestic TTS upstream failed: HTTP {resp.status_code} {resp.text[:160]}")
 
     try:
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
