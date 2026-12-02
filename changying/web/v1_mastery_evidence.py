@@ -21,7 +21,7 @@ _STAGE_RULE = re.compile(
 
 _OLD_MASTERY = """<div class=\"section-head\"><div><h2>掌握状态</h2><p>由事实记录逐步表达变化</p></div></div><div class=\"mastery\">${['不会','学习中','基本掌握','稳定掌握'].map((x,i)=>`<span class=\"${i<=stage?'on':''}\">${x}</span>`).join('')}</div><div class=\"notice warn\" style=\"margin-top:14px\">当前为 V1 展示规则，尚未作为智能诊断结论。</div>"""
 
-_NEW_MASTERY = """<div class=\"section-head\"><div><h2>学习证据状态</h2><p>展示标准化证据覆盖程度，不等同于掌握结论</p></div></div><div class=\"mastery\">${['证据不足','单项证据','基础证据','稳定证据集'].map((x,i)=>`<span class=\"${i===evidenceStage?'on':''}\">${x}</span>`).join('')}</div><div class=\"notice\" style=\"margin-top:14px\"><b>当前状态：${esc(evidenceStateLabel)}</b><br>标准化样本 ${esc(evidenceSampleCount)} · 已记录维度 ${esc(evidenceDimensionText)}。</div><div class=\"notice warn\" style=\"margin-top:10px\">这里描述的是“系统已经记录了哪些证据”，不是“学生已经掌握到什么程度”。平均分、作业数量、逾期情况和薄弱项均不会自动提升证据状态，也不会生成掌握结论。</div>"""
+_NEW_MASTERY = """<div class=\"section-head\"><div><h2>学习证据状态</h2><p>展示标准化证据覆盖程度，不等同于掌握结论</p></div></div><div class=\"mastery\">${['待积累数据','单项证据','基础证据','稳定证据集'].map((x,i)=>`<span class=\"${i===evidenceStage?'on':''}\">${x}</span>`).join('')}</div><div class=\"notice\" style=\"margin-top:14px\"><b>当前状态：${esc(evidenceStateLabel)}</b><br>标准化样本 ${esc(evidenceSampleCount)} · 已记录维度 ${esc(evidenceDimensionText)}。</div><div class=\"notice\" style=\"margin-top:10px\">成长记录随课堂与作业持续同步，仅反映已记录的学习证据，不作为对学生的单一标签评价。</div>"""
 
 
 def patch_v1_mastery_evidence(html: str) -> str:

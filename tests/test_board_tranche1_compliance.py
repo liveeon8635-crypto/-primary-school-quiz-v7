@@ -81,6 +81,16 @@ with TestClient(app) as client:
     bad_bp = client.put("/teacher/brand-profile", headers=th, json={"brand_name": "测试机构", "slogan": "永久免费保分押题"})
     assert bad_bp.status_code == 400
 
+    # 7. Sprint 0.5: /v1 页面移除 8 班截断与家长端“不会”焦虑标签
+    v1_html = client.get("/v1").text
+    assert "classes.slice(0,8)" not in v1_html
+    assert "待积累数据" in v1_html
+    assert "当前为 V1 展示规则，尚未作为智能诊断结论" not in v1_html
+
+    # 8. Sprint 0.5: 全班学情报告批处理路由就绪
+    bp_resp = client.post("/teacher/weekend/reports/batch-publish", headers=th, json={"sessionIds": [999999]})
+    assert bp_resp.status_code == 400
+
 print("TRANCHE1_OK")
 '''
     out = helpers.run_isolated(tmp_path, helpers.COMMON + script)
