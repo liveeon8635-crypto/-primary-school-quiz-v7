@@ -55,7 +55,7 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
     if(requestId!==CY_ARENA_TTS_REQUEST||finished)return;
     if(!window.Audio||!window.URL||!window.URL.createObjectURL)return fallback();
     try{
-      var audio=new Audio();
+      var audio=warmedAudio||new Audio();
       CY_ARENA_TTS_AUDIO_URL=window.URL.createObjectURL(blob);
       CY_ARENA_TTS_AUDIO=audio;
       audio.preload='auto';
@@ -68,6 +68,8 @@ function cySpeakArenaTTS(text,lang,rate,onStatus,onEnded,onFallback){
       }else if(onStatus)onStatus('正在朗读…');
     }catch(playError){retryAfterGesture(playError,blob)}
   }
+  var warmedAudio=null;
+  if(window.Audio){try{warmedAudio=new Audio();warmedAudio.preload='auto';warmedAudio.load()}catch(_e0){warmedAudio=null}}
   var retry=CY_ARENA_TTS_RETRY;
   if(retry&&retry.text===speechText&&retry.lang===speechLang){
     CY_ARENA_TTS_RETRY=null;
