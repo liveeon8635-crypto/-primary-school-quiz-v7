@@ -1405,7 +1405,12 @@ def _build_g6_questions() -> dict[str, list[dict[str, Any]]]:
            "注意连读 play football with my friends 与句末降调。",
            grade=6, audio_text="I often play football with my friends on Saturday morning.",
            speak_target="I often play football with my friends on Saturday morning",
-           fallback_options=["played 中 -ed 发 /d/", "played 中 -ed 发 /ɪd/", "watched 中 -ed 发 /ɪd/", "visited 中 -ed 发 /t/"],
+           fallback_options=[
+               "句子描述周末经常做的活动，句末用降调",
+               "句子是一般疑问句，句末必须用升调",
+               "morning 中的 ng 发 /n/ 音",
+               "friends 结尾的 s 不发音",
+           ],
            fallback_correct_index=0),
     ]
 
