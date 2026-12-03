@@ -1,0 +1,184 @@
+{
+  "packCode": "junior-demo-pack",
+  "title": "初中七年级语数英互动课件免费示范包（人教版一键装课体验）",
+  "subject": "语数英示范",
+  "grade": 7,
+  "stage": "junior",
+  "semester": "初中示范体验包",
+  "priceCents": 0,
+  "freeDemo": true,
+  "summary": "内置人教版七年级数学、统编版语文阅读与人教版英语各 1 节标准互动示范课，机构与工作室可 0 门槛一键装课并开启大屏演示。",
+  "lessons": [
+    {
+      "subject": "数学",
+      "lessonNo": 1,
+      "unit": "有理数 · 相反数与绝对值",
+      "title": "第 1 课 · 有理数加减与绝对值符号法则（示范）",
+      "coreTarget": "掌握绝对值的几何意义与非负性，熟练运用同号/异号有理数加法法则，避免去绝对值符号时的符号错误。",
+      "durationMin": 120,
+      "teacherPlan": "第1阶情景导入 → 第2阶算理拆解 → 第3阶典型例题精讲 → 第4阶分层随堂练 → 第5阶易错辨析 → 第6阶总结复盘。",
+      "pptOutline": ["数轴情景导入", "绝对值非负性", "例题精讲", "易错符号辨析", "分层巩固", "课堂小结"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "例1 · 绝对值与有理数混合运算",
+          "problem": "计算 |-5| + (-8) 的结果是哪一项？A. -3；B. 3；C. -13",
+          "answer": "A. -3",
+          "steps": [
+            "先求绝对值：|-5| = 5。",
+            "转化为异号两数相加：5 + (-8)。",
+            "取绝对值较大的加数符号（负号），并用较大绝对值减去较小绝对值：-(8 - 5) = -3。"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "例2 · 绝对值的非负性应用",
+          "problem": "若 |x - 3| + |y + 2| = 0，则 x + y 的值为多少？A. 1；B. -1；C. 5",
+          "answer": "A. 1",
+          "steps": [
+            "利用绝对值非负性：|x - 3| ≥ 0 且 |y + 2| ≥ 0。",
+            "两个非负数之和为 0，必有各自为 0：x - 3 = 0 且 y + 2 = 0。",
+            "解得 x = 3，y = -2，故 x + y = 3 + (-2) = 1。"
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "情景导入 · 数轴上的距离就是绝对值",
+          "goal": "从温度计与数轴出发，理解负数与绝对值的几何意义",
+          "steps": [
+            "观察数轴上 -5 和 +5 到原点 0 的距离，发现它们都是 5 个单位长度。",
+            "归纳：一个数 a 的绝对值 |a| 表示数轴上点 a 到原点的距离，因此 |a| ≥ 0。"
+          ],
+          "answer": "距离永远是非负数，所以任意实数的绝对值都大于或等于 0。"
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "例1 · 先去绝对值，再定符号",
+          "goal": "掌握有理数加法“先定号、再算值”的标准步骤",
+          "problem": "计算 |-5| + (-8) 的结果是哪一项？A. -3；B. 3；C. -13",
+          "steps": [
+            "第一步：|-5| = 5。",
+            "第二步：比较 5 与 8 的绝对值，8 更大且带负号，结果定为负。",
+            "第三步：8 - 5 = 3，故最终结果为 -3。"
+          ],
+          "answer": "A. -3"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "易错辨析 · 非负性模型（0+0=0）",
+          "goal": "掌握中考高频“几个非负数之和为 0”的解题套路",
+          "problem": "若 |x - 3| + |y + 2| = 0，则 x + y 的值为多少？A. 1；B. -1；C. 5",
+          "steps": [
+            "由非负性列方程：x - 3 = 0，y + 2 = 0。",
+            "求得 x = 3，y = -2。",
+            "代入求值：x + y = 1。"
+          ],
+          "answer": "A. 1"
+        }
+      ]
+    },
+    {
+      "subject": "语文",
+      "lessonNo": 1,
+      "unit": "四季写景 · 现代文精读",
+      "title": "第 1 课 · 《春》：多感官写景与修辞赏析（示范）",
+      "coreTarget": "学会从修辞手法（反复、拟人、比喻）与多感官（视觉、听觉、嗅觉、触觉）角度赏析写景散文，掌握初中阅读规范答题支架。",
+      "durationMin": 120,
+      "readingPlan": "一读理春景图 → 二读析修辞 → 三读品感官 → 四练中考赏析答题公式。",
+      "pptOutline": ["整体感知五幅春图", "修辞赏析公式", "多感官写景拆解", "真题迁移演练"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "赏析 · 盼春与拟人反复",
+          "problem": "赏析句子：“盼望着，盼望着，东风来了，春天的脚步近了。”",
+          "answer": "运用反复和拟人的修辞手法，叠用两个“盼望着”强烈表达了人们期盼春天的急切心情；“脚步近了”将春天拟人化，生动形象地写出了春天的生机与亲切感。",
+          "steps": [
+            "点手法：明确指出“反复”（两个盼望着）与“拟人”（脚步近了）。",
+            "析内容：写出人们盼春的急切与春天悄然来临的动态。",
+            "悟情感：表达对春天的喜爱与赞美之情。"
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "情景引入 · 朱自清笔下的五幅春景图",
+          "goal": "快速梳理文章结构：春草、春花、春风、春雨、迎春五幅画面",
+          "steps": [
+            "浏览课文主体段落，用两字短语给每幅画面命名。",
+            "思考：作者为什么能把看不见的“春风”写得如此真切？"
+          ],
+          "answer": "调动了触觉（抚摸）、嗅觉（泥土与青草味）、听觉（鸟鸣与笛声）多感官联动描写。"
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "方法支架 · 初中修辞赏析三步公式",
+          "goal": "掌握“手法 + 效果/内容 + 情感”标准得分结构",
+          "problem": "赏析句子：“盼望着，盼望着，东风来了，春天的脚步近了。”",
+          "steps": [
+            "第一步（定手法）：运用了反复和拟人的修辞手法。",
+            "第二步（扣文本）：“盼望着”叠用强化急切，“脚步近了”赋予春天人的情态。",
+            "第三步（落情感）：表达了作者对春天的热烈期盼与喜爱。"
+          ],
+          "answer": "运用反复与拟人，生动写出盼春之切与春意渐浓，表达对春天的喜爱与赞美。"
+        }
+      ]
+    },
+    {
+      "subject": "英语",
+      "lessonNo": 1,
+      "unit": "Unit 1 · Daily Routines & Frequency",
+      "title": "Lesson 1 · Talking About Daily Habits (Simple Present & Adverbs of Frequency)",
+      "coreTarget": "熟练运用一般现在时第三人称单数与频度副词（always/usually/often/sometimes/never）描述日常作息，并掌握 How often 问答。",
+      "durationMin": 90,
+      "teacherPlan": "Warm-up → Frequency Adverbs → 3rd Person Singular → Dialogue & Cloze → Mini Quiz.",
+      "pptOutline": ["Warm-up", "Frequency Scale", "Grammar Focus", "How often Q&A", "Summary"],
+      "examples": [
+        {
+          "number": 1,
+          "title": "Grammar · Third Person Singular & Frequency",
+          "problem": "— How often does Tom go to the library? — He usually ____ there twice a week. (A. goes / B. go / C. is going)",
+          "answer": "A. goes",
+          "steps": [
+            "观察时间标志词：usually 与 twice a week，判断为一般现在时。",
+            "观察主语：He 为第三人称单数。",
+            "动词 go 的第三人称单数形式为 goes。"
+          ]
+        }
+      ],
+      "coursewarePages": [
+        {
+          "stageNo": 1,
+          "page": 0,
+          "title": "Warm-up · Frequency Adverb Ladder",
+          "goal": "掌握五大频度副词的频率梯度及在句中的位置",
+          "steps": [
+            "按频率从高到低排序：always > usually > often > sometimes > never。",
+            "记住位置口诀：be 动词、助动词之后，实义动词之前。"
+          ],
+          "answer": "He is always on time. / She usually walks to school."
+        },
+        {
+          "stageNo": 3,
+          "page": 0,
+          "title": "Grammar Focus · 一般现在时三单与 How often",
+          "goal": "准确区分 How often（频率）与 How long（时长）",
+          "problem": "— How often does Tom go to the library? — He usually ____ there twice a week.",
+          "steps": [
+            "twice a week 表示频率，用 How often 提问。",
+            "主语 He 是第三人称单数，动词 go 变 goes。",
+            "注意频度副词 usually 放在实义动词 goes 之前。"
+          ],
+          "answer": "A. goes"
+        }
+      ]
+    }
+  ]
+}

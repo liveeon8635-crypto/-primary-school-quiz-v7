@@ -92,6 +92,9 @@ def install_marketplace_views(implementation: Any) -> Any:
         for code, dp in disk_packs.items():
             if code not in known_codes:
                 packs.insert(0, dp)
+        for p in packs:
+            g = int(p.get("grade") or 0)
+            p.setdefault("stage", "junior" if g >= 7 else "primary")
         return {
             "packs": packs,
             "aiCreditTiers": list(AI_CREDIT_TIERS),

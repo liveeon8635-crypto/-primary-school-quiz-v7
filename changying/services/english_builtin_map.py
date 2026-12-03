@@ -16,6 +16,8 @@ from typing import Any, Iterable
 
 from changying.services import arena_grade_profiles as agp
 from changying.services import english_grade_curricula as egc
+from changying.services import junior_lang_curricula as jlc
+from changying.services import primary_expansion_pack as pep
 
 SUBJECT_ENGLISH = "英语"
 DEFAULT_GRADE = 5
@@ -103,6 +105,9 @@ NODES_BY_GRADE: dict[int, list[dict[str, Any]]] = {
     4: ENGLISH_G4_NODES,
     5: [{**n, "grade": 5} for n in ENGLISH_G5_NODES],
     6: ENGLISH_G6_NODES,
+    7: jlc.ENGLISH_G7_NODES,
+    8: jlc.ENGLISH_G8_NODES,
+    9: jlc.ENGLISH_G9_NODES,
 }
 
 ALL_ENGLISH_NODES: list[dict[str, Any]] = (
@@ -110,6 +115,9 @@ ALL_ENGLISH_NODES: list[dict[str, Any]] = (
     + list(ENGLISH_G4_NODES)
     + [{**n, "grade": 5} for n in ENGLISH_G5_NODES]
     + list(ENGLISH_G6_NODES)
+    + list(jlc.ENGLISH_G7_NODES)
+    + list(jlc.ENGLISH_G8_NODES)
+    + list(jlc.ENGLISH_G9_NODES)
 )
 
 NODE_BY_KEY = {n["key"]: n for n in ALL_ENGLISH_NODES}
@@ -789,9 +797,18 @@ def _build_question_bank() -> dict[str, list[dict[str, Any]]]:
 G5_QUESTION_BANK = _build_question_bank()
 
 QUESTION_BANK: dict[str, list[dict[str, Any]]] = {}
-for _g_bank in (egc.G3_QUESTION_BANK, egc.G4_QUESTION_BANK, G5_QUESTION_BANK, egc.G6_QUESTION_BANK):
+for _g_bank in (
+    egc.G3_QUESTION_BANK,
+    egc.G4_QUESTION_BANK,
+    G5_QUESTION_BANK,
+    egc.G6_QUESTION_BANK,
+    jlc.ENGLISH_G7_QUESTIONS,
+    jlc.ENGLISH_G8_QUESTIONS,
+    jlc.ENGLISH_G9_QUESTIONS,
+):
     for _nk, _qs in _g_bank.items():
         QUESTION_BANK[_nk] = list(_qs)
+pep.augment_primary_english_bank(QUESTION_BANK, NODES_BY_GRADE)
 
 
 def collect_audio_specs() -> list[dict[str, str]]:

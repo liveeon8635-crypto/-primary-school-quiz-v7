@@ -12,7 +12,9 @@ from decimal import Decimal, InvalidOperation
 import re
 from typing import Any, Iterable
 
+from changying.services import junior_math_curricula as jmc
 from changying.services import math_grade_curricula as mgc
+from changying.services import primary_expansion_pack as pep
 from changying.services import visual_questions as vq
 from changying.services.arena_grade_profiles import infer_grade_from_node_key
 
@@ -147,7 +149,7 @@ MATH_G5_CORE_MAP: dict[str, Any] = {
 
 
 def get_builtin_math_map(grade: int | None = None) -> dict[str, Any]:
-    """返回去教材版本的通用数学知识地图副本（支持 1、2、3、4、5、6 年级）."""
+    """返回通用数学知识地图副本（支持小学 1～6 年级与初中 7～9 年级）."""
     if grade is not None:
         try:
             g = int(grade)
@@ -155,6 +157,10 @@ def get_builtin_math_map(grade: int | None = None) -> dict[str, Any]:
             g = DEFAULT_GRADE
         if g in (1, 2, 3, 4, 6):
             grade_map = mgc.get_grade_math_map(g)
+            if grade_map is not None:
+                return grade_map
+        if g in (7, 8, 9):
+            grade_map = jmc.get_junior_math_map(g)
             if grade_map is not None:
                 return grade_map
     data = copy.deepcopy(MATH_G5_CORE_MAP)
@@ -165,7 +171,7 @@ def get_builtin_math_map(grade: int | None = None) -> dict[str, Any]:
 
 
 def get_all_math_nodes() -> dict[str, dict[str, Any]]:
-    """返回 G1/G2/G3/G4/G5/G6 所有数学节点的字典映射 (key -> node dict)."""
+    """返回 G1～G9 所有数学节点的字典映射 (key -> node dict)."""
     out: dict[str, dict[str, Any]] = {}
     for m in (
         mgc.MATH_G1_CORE_MAP,
@@ -174,6 +180,9 @@ def get_all_math_nodes() -> dict[str, dict[str, Any]]:
         mgc.MATH_G4_CORE_MAP,
         MATH_G5_CORE_MAP,
         mgc.MATH_G6_CORE_MAP,
+        jmc.MATH_G7_CORE_MAP,
+        jmc.MATH_G8_CORE_MAP,
+        jmc.MATH_G9_CORE_MAP,
     ):
         for n in m["nodes"]:
             out[n["key"]] = copy.deepcopy(n)
@@ -278,7 +287,10 @@ def _build_node_pool(node_key: str, seed: int) -> list[dict[str, Any]]:
     """为单个知识节点确定性生成覆盖 5 题型、3 难度档的 6 道自带题."""
     k = str(node_key or "").strip().upper()
     if k.startswith(("G1-", "G2-", "G3-", "G4-", "G6-")):
-        return mgc.build_grade_node_pool(k, seed)
+        g = int(k[1])
+        return mgc.build_grade_node_pool(k, seed) + pep.build_primary_math_extra_six(k, g, seed)
+    if k.startswith(("G7-", "G8-", "G9-")):
+        return jmc.build_junior_node_pool(k, seed)
     if k.startswith("G5-"):
         node_key = k[3:]
     s = abs(int(seed))

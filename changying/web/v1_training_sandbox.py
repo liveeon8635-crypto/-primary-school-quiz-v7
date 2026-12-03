@@ -60,7 +60,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "teacher_weekend_writing_review", "page": "/v1/weekend-writing", "title": "作文课：六环节素材审核与开课检查"},
         {"id": "teacher_weekend_class", "page": "/v1/weekend", "title": "周末课上课：控制页、大屏、作答与预批进度"},
         {"id": "teacher_weekend_report", "page": "/v1/weekend", "title": "周末课课后：学情反馈与纸质备用"},
-        {"id": "teacher_knowledge_map", "page": "/v1/math-star-map", "title": "三科知识地图：手机筛选、薄弱热力榜、分层派发与私房题"},
+        {"id": "teacher_knowledge_map", "page": "/v1/math-star-map", "title": "三科知识地图：小初学段切换（1～9年级）、薄弱热力榜与分层派发"},
         {"id": "teacher_textbook_map", "page": "/v1/knowledge-map", "title": "教材知识地图：建本校草稿、分档并发布"},
         {"id": "teacher_knowledge_class", "page": "/v1/math-star-map", "title": "任务追踪与学生明细：强制重刷、自动验收与逐生排查"},
         {"id": "teacher_exam_prep", "page": "/v1/math-sprints", "title": "三科应试专项：限时提速诊断、题目预览与专项派发"},
