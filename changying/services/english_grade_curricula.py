@@ -1445,7 +1445,12 @@ def _build_g6_questions() -> dict[str, list[dict[str, Any]]]:
            "has 词尾 s 发浊音 /z/，fresh / fish 词尾 sh 发 /ʃ/。",
            grade=6, audio_text="She has three fresh fish for lunch.",
            speak_target="She has three fresh fish for lunch",
-           fallback_options=["knife 中首字母 k 不发音", "write 中首字母 r 不发音", "Wednesday 中 s 不发音", "books 词尾 s 发 /ɪz/"],
+           fallback_options=[
+               "has 词尾 s 发浊音 /z/",
+               "fresh 与 fish 词尾 sh 发 /s/",
+               "three 中的 th 发浊音 /ð/",
+               "lunch 词尾 ch 发 /ʃ/",
+           ],
            fallback_correct_index=0),
     ]
 
@@ -1477,7 +1482,12 @@ def _build_g6_questions() -> dict[str, list[dict[str, Any]]]:
            "陈述句句末用降调，hard-working 和 helpful 的核心重音要清晰。",
            grade=6, audio_text="Leo is hard-working and helpful at school.",
            speak_target="Leo is hard-working and helpful at school",
-           fallback_options=["一般疑问句通常用升调", "特殊疑问句通常用升调", "陈述句通常用升调", "delicious 重音在第一音节"],
+           fallback_options=[
+               "本句是陈述句，句末通常用降调",
+               "本句是陈述句，句末必须用升调",
+               "helpful 的重音在第二个音节 ful 上",
+               "school 中的 ch 发 /tʃ/ 音",
+           ],
            fallback_correct_index=0),
     ]
 
