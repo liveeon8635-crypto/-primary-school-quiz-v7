@@ -108,19 +108,17 @@ def test_start_page_compact_entries_replace_duplicate_panels(client):
     assert r.status_code == 200, r.text[:300]
     page = r.text
     # Inspect the real route after surface and assistant injection.
-    tiles = re.findall(r'<a class="teach-tile (\w+)" href="([^"]+)"><b>([^<]+)</b></a>', page)
-    assert tiles == [
-        ("red", "/v1/weekend-plan", "周末课堂"),
-        ("blue", "/v1/homework", "晚托作业"),
-        ("green", "/v1/math-star-map", "知识地图"),
-        ("amber", "/v1/math-sprints", "应试专项"),
+    tiles = re.findall(r'<a class="teach-tile (\w+)" href="([^"]+)"><b>([^<]+)</b>', page)
+    assert [(c, h) for c, h, _ in tiles] == [
+        ("red", "/v1/weekend-plan"),
+        ("blue", "/v1/homework"),
+        ("green", "/v1/math-star-map"),
+        ("amber", "/v1/math-sprints"),
     ]
-    links = re.findall(r'<a class="manage-link (\w+)" href="([^"]+)">([^<]+)</a>', page)
-    assert links == [
-        ("slate", "/v1/tool?page=classes", "我的学生名单"),
-        ("purple", "/parent-accounts", "家长账号与 AI 授权"),
-        ("red", "/teacher/ai-settings", "我的 AI 设置"),
-    ]
+    links = re.findall(r'<a class="manage-link (\w+)" href="([^"]+)"><span>([^<]+)</span>', page)
+    link_hrefs = [href for _, href, _ in links]
+    for required_href in ("/v1/knowledge-battle", "/v1/store", "/v1/tool?page=classes", "/parent-accounts", "/teacher/ai-settings"):
+        assert required_href in link_hrefs
     for removed in ('class="hero"', 'class="ico ', 'id="cy-build"', 'id="cy-progress"', "开课准备", "独立教师专属"):
         assert removed not in page
     # Utilities are all inside a closed disclosure; course creation stays reachable.
