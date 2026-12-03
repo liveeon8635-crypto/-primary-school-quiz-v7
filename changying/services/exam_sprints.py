@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from changying.services import junior_math_curricula as jmc
 from changying.services import math_builtin_map as mbm
+from changying.services import primary_expansion_pack as pep
 from changying.services import math_grade_curricula as mgc
 
 GRACE_SECONDS = 15
@@ -112,6 +114,10 @@ ALL_MATH_SPRINTS: list[dict[str, Any]] = [
     *mgc.MATH_G4_SPRINTS,
     *MATH_G5_SPRINTS,
     *mgc.MATH_G6_SPRINTS,
+    *jmc.MATH_G7_SPRINTS,
+    *jmc.MATH_G8_SPRINTS,
+    *jmc.MATH_G9_SPRINTS,
+    *pep.PRIMARY_EXTRA_MATH_SPRINTS,
 ]
 SPRINT_BY_SLUG = {s["slug"]: s for s in ALL_MATH_SPRINTS}
 

@@ -151,7 +151,7 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
       <p class="hero-sub"><span class="nowrap">AI 教师工作台</span> · <span class="nowrap">3D 神话知识对战</span> · <span class="nowrap">免费家长成长报告</span></p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="/signup">免费开通工作台</a>
-        <a class="btn btn-glass" href="/v1/training-sandbox">3 分钟免注册演示沙箱</a>
+        <a class="btn btn-glass" href="/v1/training">3 分钟免注册演示沙箱</a>
         <button type="button" class="btn btn-glass" id="cyPromoOpenBtn" aria-haspopup="dialog" aria-controls="cyPromoModal">▶ 23 秒看懂长缨</button>
       </div>
       <p class="hero-note"><span class="nowrap">个人基础版免费体验（1师/2班/80生）</span> · <span class="nowrap">22:00-08:00 夜间护眼</span> · <span class="nowrap">学生端 0 广告</span></p>

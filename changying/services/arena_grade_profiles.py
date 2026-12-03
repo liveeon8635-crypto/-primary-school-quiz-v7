@@ -22,8 +22,10 @@ from __future__ import annotations
 
 from typing import Any
 
-SUPPORTED_GRADES: tuple[int, ...] = (1, 2, 3, 4, 5, 6)
-ENGLISH_SUPPORTED_GRADES: tuple[int, ...] = (3, 4, 5, 6)
+PRIMARY_GRADES: tuple[int, ...] = (1, 2, 3, 4, 5, 6)
+JUNIOR_GRADES: tuple[int, ...] = (7, 8, 9)
+SUPPORTED_GRADES: tuple[int, ...] = PRIMARY_GRADES + JUNIOR_GRADES
+ENGLISH_SUPPORTED_GRADES: tuple[int, ...] = (3, 4, 5, 6) + JUNIOR_GRADES
 DEFAULT_ARENA_GRADE: int = 5
 
 SUBJECT_SUPPORTED_GRADES: dict[str, tuple[int, ...]] = {
@@ -42,6 +44,9 @@ GRADE_LABELS: dict[int, str] = {
     4: "四年级",
     5: "五年级",
     6: "六年级",
+    7: "七年级",
+    8: "八年级",
+    9: "九年级",
 }
 
 GRADE_THEMES: dict[int, dict[str, str]] = {
@@ -75,15 +80,52 @@ GRADE_THEMES: dict[int, dict[str, str]] = {
         "englishTitle": "小学英语通用知识地图（六年级·多时态与小升初语篇）",
         "chineseTitle": "小学语文通用知识地图（六年级·文言诗词与小升初读写）",
     },
+    7: {
+        "mathTitle": "初中数学人教版知识地图（七年级·代数方程与几何入门）",
+        "englishTitle": "初中英语人教版知识地图（七年级·核心词汇与基础语法）",
+        "chineseTitle": "初中语文统编版知识地图（七年级·古诗文积累与现代文阅读）",
+    },
+    8: {
+        "mathTitle": "初中数学人教版知识地图（八年级·全等几何与一次函数）",
+        "englishTitle": "初中英语人教版知识地图（八年级·从句时态与语篇综合）",
+        "chineseTitle": "初中语文统编版知识地图（八年级·文言精读与说明议论文）",
+    },
+    9: {
+        "mathTitle": "初中数学人教版知识地图（九年级·二次函数圆与中考三轮总复习）",
+        "englishTitle": "初中英语人教版知识地图（九年级·中考一轮二轮三轮冲刺）",
+        "chineseTitle": "初中语文统编版知识地图（九年级·中考一轮基础与读写专题）",
+    },
 }
 
 
-def supported_grades_for_subject(subject: str | None = None) -> tuple[int, ...]:
-    """返回指定学科支持的年级列表（数学/语文 1~6 年级，英语 3~6 年级）."""
+def stage_for_grade(grade: Any) -> str:
+    """根据年级返回学段编码：primary（小学 1~6）或 junior（初中 7~9）."""
+    try:
+        g = int(grade)
+    except (TypeError, ValueError):
+        return "primary"
+    return "junior" if g in JUNIOR_GRADES else "primary"
+
+
+def stage_label(stage: str | None) -> str:
+    """返回学段中文标签."""
+    return "初中" if str(stage or "").strip().lower() == "junior" else "小学"
+
+
+def supported_grades_for_subject(
+    subject: str | None = None,
+    *,
+    stage: str | None = None,
+) -> tuple[int, ...]:
+    """返回指定学科支持的年级列表（可按 primary/junior 学段过滤）."""
     key = str(subject or "").strip().lower()
-    if key in ("英语", "english"):
-        return ENGLISH_SUPPORTED_GRADES
-    return SUPPORTED_GRADES
+    base = ENGLISH_SUPPORTED_GRADES if key in ("英语", "english") else SUPPORTED_GRADES
+    st = str(stage or "").strip().lower()
+    if st == "primary":
+        return tuple(g for g in base if g in PRIMARY_GRADES)
+    if st == "junior":
+        return tuple(g for g in base if g in JUNIOR_GRADES)
+    return base
 
 
 def clamp_arena_grade(
@@ -155,18 +197,25 @@ def build_available_grades(
     student_grade: int,
     *,
     subject: str | None = None,
+    stage: str | None = None,
 ) -> list[dict[str, Any]]:
-    """构建顶栏年级切换胶囊元数据（语/数 1~6 年级 6 胶囊，英语 3~6 年级 4 胶囊）."""
-    allowed = supported_grades_for_subject(subject)
-    ag = clamp_arena_grade(active_grade, subject=subject)
+    """构建顶栏年级切换胶囊元数据（默认按学生所在学段隔离：小学 1~6 / 英语 3~6，初中 7~9）."""
     sg = clamp_arena_grade(student_grade)
+    resolved_stage = str(stage or "").strip().lower() or stage_for_grade(sg)
+    allowed = supported_grades_for_subject(subject, stage=resolved_stage)
+    ag = clamp_arena_grade(active_grade, subject=subject)
+    if ag not in allowed:
+        ag = sg if sg in allowed else allowed[0]
     out: list[dict[str, Any]] = []
     for g in allowed:
         rel_code, rel_label = grade_relation(g, sg, subject=subject)
         prof = get_age_interaction_profile(g)
+        st = stage_for_grade(g)
         out.append({
             "grade": g,
             "label": GRADE_LABELS[g],
+            "stage": st,
+            "stageLabel": stage_label(st),
             "active": g == ag,
             "isCurrentGrade": g == sg,
             "relation": rel_code,
@@ -310,12 +359,70 @@ def get_age_interaction_profile(grade: int) -> dict[str, Any]:
             "largeTouchUi": False,
             "helperTone": "mastery",
         }
+    if g == 6:
+        return {
+            "grade": 6,
+            "gradeLabel": "六年级",
+            "stage": "primary",
+            "stageLabel": "小学",
+            "tier": "g56_mastery",
+            "tierLabel": "六年级·小升初毕业冲刺型（全键盘严判 + 跨时态/文言/几何压轴限时）",
+            "tierShortLabel": "小升初冲刺模式",
+            "stemReadAloud": False,
+            "stemReadAloudDefault": False,
+            "optionReadAloud": False,
+            "speechRate": 1.0,
+            "mathKeypad": "none",
+            "spellAssist": "strict_keyboard",
+            "chineseAssistTiles": False,
+            "writingScaffold": False,
+            "writingBlockBuilder": False,
+            "writingTargetChars": "100～120字",
+            "writingMinChars": 85,
+            "perQuestionSec": 20,
+            "perQuestionSecMultiplier": 1.0,
+            "maxPlays": 2,
+            "maxPlaysBonus": 0,
+            "sprintQuestionCount": 10,
+            "largeTouchUi": False,
+            "helperTone": "graduation",
+        }
+    if g in (7, 8):
+        return {
+            "grade": g,
+            "gradeLabel": GRADE_LABELS[g],
+            "stage": "junior",
+            "stageLabel": "初中",
+            "tier": "g78_junior",
+            "tierLabel": f"{GRADE_LABELS[g]}·初中同步进阶型（全键盘严判 + 方程几何/语篇读写标准限时）",
+            "tierShortLabel": "初中同步模式",
+            "stemReadAloud": False,
+            "stemReadAloudDefault": False,
+            "optionReadAloud": False,
+            "speechRate": 1.0,
+            "mathKeypad": "none",
+            "spellAssist": "strict_keyboard",
+            "chineseAssistTiles": False,
+            "writingScaffold": False,
+            "writingBlockBuilder": False,
+            "writingTargetChars": "500～600字（初中记叙/说明文）",
+            "writingMinChars": 150,
+            "perQuestionSec": 25,
+            "perQuestionSecMultiplier": 1.0,
+            "maxPlays": 2,
+            "maxPlaysBonus": 0,
+            "sprintQuestionCount": 10,
+            "largeTouchUi": False,
+            "helperTone": "junior",
+        }
     return {
-        "grade": 6,
-        "gradeLabel": "六年级",
-        "tier": "g56_mastery",
-        "tierLabel": "六年级·小升初毕业冲刺型（全键盘严判 + 跨时态/文言/几何压轴限时）",
-        "tierShortLabel": "小升初冲刺模式",
+        "grade": 9,
+        "gradeLabel": "九年级",
+        "stage": "junior",
+        "stageLabel": "初中",
+        "tier": "g9_zhongkao",
+        "tierLabel": "九年级·中考三轮冲刺型（全键盘严判 + 一轮基础/二轮专题/三轮全真模拟）",
+        "tierShortLabel": "中考冲刺模式",
         "stemReadAloud": False,
         "stemReadAloudDefault": False,
         "optionReadAloud": False,
@@ -325,15 +432,15 @@ def get_age_interaction_profile(grade: int) -> dict[str, Any]:
         "chineseAssistTiles": False,
         "writingScaffold": False,
         "writingBlockBuilder": False,
-        "writingTargetChars": "100～120字",
-        "writingMinChars": 85,
-        "perQuestionSec": 20,
+        "writingTargetChars": "600～800字（中考命题/半命题作文）",
+        "writingMinChars": 200,
+        "perQuestionSec": 25,
         "perQuestionSecMultiplier": 1.0,
         "maxPlays": 2,
         "maxPlaysBonus": 0,
         "sprintQuestionCount": 10,
         "largeTouchUi": False,
-        "helperTone": "graduation",
+        "helperTone": "zhongkao",
     }
 
 
@@ -360,6 +467,8 @@ __all__ = [
     "ENGLISH_SUPPORTED_GRADES",
     "GRADE_LABELS",
     "GRADE_THEMES",
+    "JUNIOR_GRADES",
+    "PRIMARY_GRADES",
     "SUBJECT_SUPPORTED_GRADES",
     "SUPPORTED_GRADES",
     "build_available_grades",
@@ -370,5 +479,7 @@ __all__ = [
     "infer_grade_from_node_key",
     "infer_grade_from_sprint_slug",
     "resolve_arena_grade",
+    "stage_for_grade",
+    "stage_label",
     "supported_grades_for_subject",
 ]

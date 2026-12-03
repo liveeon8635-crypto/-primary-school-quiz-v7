@@ -5029,17 +5029,25 @@ main h2{font-size:18px;font-weight:800;margin:0 0 12px}
 .amber{--tile-ink:#a64b08;--tile-bg:#fef3e2;--tile-edge:#dec09b}
 .purple{--tile-ink:#6d28d9;--tile-bg:#f3ecff;--tile-edge:#c0abe5}
 .slate{--tile-ink:#334155;--tile-bg:#eef1f6;--tile-edge:#b6c0ce}
-.teach-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:18px;margin-bottom:28px}
-.teach-tile{position:relative;display:block;min-width:0;text-decoration:none;color:var(--tile-ink);background:var(--tile-bg);border:1px solid var(--tile-edge);border-radius:20px;box-shadow:0 5px 0 var(--tile-edge),0 9px 14px rgba(56,28,24,.07);transition:transform .12s ease,box-shadow .12s ease}
-.teach-tile::before{content:"";display:block;padding-top:100%}
-.teach-tile b{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;letter-spacing:1px}
-.teach-tile:active{transform:translateY(3px);box-shadow:0 2px 0 var(--tile-edge)}
-.manage-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-gap:10px}
-.manage-link{display:flex;align-items:center;min-height:50px;padding:10px 16px;border:1px solid var(--tile-edge);border-left:4px solid var(--tile-ink);border-radius:10px;background:var(--tile-bg);color:var(--tile-ink);text-decoration:none;font-size:16px;font-weight:700}
+.stage-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px;padding:6px;background:#fffdfa;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 6px rgba(56,28,24,.04)}
+.stage-tabs{display:flex;gap:6px;flex:1;min-width:0}
+.stage-tab{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .12s ease,color .12s ease}
+.stage-tab.active{background:var(--brand);color:#fff;box-shadow:0 2px 0 #7d0c15}
+.stage-seal{flex-shrink:0;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--brand-soft);color:var(--brand);border:1px solid #f4cfd2;white-space:nowrap}
+.teach-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:14px;margin-bottom:20px}
+.teach-tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:112px;padding:15px 14px 13px;min-width:0;overflow:hidden;text-decoration:none;color:var(--tile-ink);background:var(--tile-bg);border:1px solid var(--tile-edge);border-radius:18px;box-shadow:0 4px 0 var(--tile-edge),0 7px 12px rgba(56,28,24,.06);transition:transform .12s ease,box-shadow .12s ease}
+.teach-tile b{position:relative;z-index:2;display:block;font-size:20px;font-weight:800;letter-spacing:.5px;line-height:1.25}
+.teach-sub{position:relative;z-index:2;display:block;margin-top:6px;font-size:12px;font-weight:600;opacity:.82;line-height:1.35}
+.tile-mascot{position:absolute;right:8px;bottom:4px;z-index:1;font-size:38px;line-height:1;opacity:.19;pointer-events:none;user-select:none}
+.teach-tile:active{transform:translateY(3px);box-shadow:0 1px 0 var(--tile-edge)}
+.manage-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-gap:9px}
+.manage-link{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:9px 14px;border:1px solid var(--tile-edge);border-left:4px solid var(--tile-ink);border-radius:10px;background:var(--tile-bg);color:var(--tile-ink);text-decoration:none;font-size:15px;font-weight:700}
 .manage-link:active{box-shadow:inset 0 2px 5px rgba(56,28,24,.12)}
+.hero-chips{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;opacity:.9}
+.hero-dot{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:#fff;border:1px solid var(--tile-edge);font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 a:focus,button:focus,summary:focus{outline:2px solid #1557a5;outline-offset:3px}
-@media(max-width:640px){.topbar-in{padding:8px 14px}main{padding:18px 14px 110px}.teach-grid{grid-gap:16px}.teach-tile b{font-size:22px}}
-@media(max-width:360px){.brand-mark{width:30px;height:32px;margin-right:6px}.brand-name{font-size:15px}.brand-badge{font-size:10px;padding:2px 5px;margin-left:6px}.more-menu summary{font-size:13px;padding:10px 8px}.teach-tile b{font-size:20px}}
+@media(max-width:640px){.topbar-in{padding:8px 14px}main{padding:14px 14px 96px}.teach-grid{grid-gap:12px}.teach-tile{min-height:106px;padding:13px 12px 11px}.teach-tile b{font-size:19px}}
+@media(max-width:360px){.brand-mark{width:30px;height:32px;margin-right:6px}.brand-name{font-size:15px}.brand-badge{font-size:10px;padding:2px 5px;margin-left:6px}.more-menu summary{font-size:13px;padding:10px 8px}.teach-tile b{font-size:17px}.stage-seal{display:none}}
 @media(prefers-reduced-motion:reduce){.teach-tile{transition:none}.teach-tile:active{transform:none}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
@@ -5059,25 +5067,50 @@ a:focus,button:focus,summary:focus{outline:2px solid #1557a5;outline-offset:3px}
 <main>
 <h1 class="sr-only">我的工作室</h1>
 <p id="cy-link-msg" role="alert" hidden></p>
+<div class="stage-bar" role="group" aria-label="学段切换">
+<div class="stage-tabs">
+<button type="button" class="stage-tab active" id="stagePrimaryBtn" data-stage="primary">小学 1–6 年级</button>
+<button type="button" class="stage-tab" id="stageJuniorBtn" data-stage="junior">初中 7–9 年级</button>
+</div>
+<span class="stage-seal" id="stageSeal">🔥 哪吒伴学</span>
+</div>
 <section aria-labelledby="teaching-title">
 <h2 id="teaching-title">日常教学</h2>
 <div class="teach-grid">
-<a class="teach-tile red" href="/v1/weekend-plan"><b>周末课堂</b></a>
-<a class="teach-tile blue" href="/v1/homework"><b>晚托作业</b></a>
-<a class="teach-tile green" href="/v1/math-star-map"><b>知识地图</b></a>
-<a class="teach-tile amber" href="/v1/math-sprints"><b>应试专项</b></a>
+<a class="teach-tile red" href="/v1/weekend-plan"><b>周末课堂</b><span class="teach-sub" id="subWeekend">6/7阶大屏 · 免费示范包</span><span class="tile-mascot" aria-hidden="true">📜</span></a>
+<a class="teach-tile blue" href="/v1/homework"><b>晚托作业</b><span class="teach-sub">拍照求助 · AI引导讲题</span><span class="tile-mascot" aria-hidden="true">🏮</span></a>
+<a class="teach-tile green" href="/v1/math-star-map"><b>知识地图</b><span class="teach-sub" id="subMap">1–6年级星图 · 扩容题库</span><span class="tile-mascot" aria-hidden="true">🖌️</span></a>
+<a class="teach-tile amber" href="/v1/math-sprints"><b>应试专项</b><span class="teach-sub" id="subSprint">分龄限时 · 易错压轴</span><span class="tile-mascot" aria-hidden="true">🐒</span></a>
 </div>
 </section>
 <section aria-labelledby="management-title">
 <h2 id="management-title">工作室管理</h2>
 <div class="manage-grid">
-<a class="manage-link slate" href="/v1/tool?page=classes">我的学生名单</a>
-<a class="manage-link purple" href="/parent-accounts">家长账号与 AI 授权</a>
-<a class="manage-link red" href="/teacher/ai-settings">我的 AI 设置</a>
-<a class="manage-link slate" href="/v1/store">课件商城与算力兑换</a>
-<a class="manage-link purple" href="/welcome">产品宣传与演示预约</a>
+<a class="manage-link amber" href="/v1/knowledge-battle"><span>知识对战（6大场景 · 专属背景音）</span><span class="hero-chips" aria-hidden="true"><span class="hero-dot">🔥</span><span class="hero-dot">🐒</span><span class="hero-dot">🕊️</span></span></a>
+<a class="manage-link slate" href="/v1/store"><span>课件商城与免费示范包</span><span class="hero-chips">小学/初中</span></a>
+<a class="manage-link slate" href="/v1/tool?page=classes"><span>我的学生名单</span><span class="hero-chips">1–9年级</span></a>
+<a class="manage-link purple" href="/parent-accounts"><span>家长账号与 AI 授权</span></a>
+<a class="manage-link red" href="/teacher/ai-settings"><span>我的 AI 设置</span></a>
+<a class="manage-link purple" href="/welcome"><span>产品宣传与演示预约</span></a>
 </div>
 </section>
+<script>(function(){
+var pBtn=document.getElementById("stagePrimaryBtn"),jBtn=document.getElementById("stageJuniorBtn"),seal=document.getElementById("stageSeal"),subMap=document.getElementById("subMap"),subSprint=document.getElementById("subSprint"),subWeekend=document.getElementById("subWeekend");
+function applyStage(st){
+var isJ=(st==="junior");
+if(pBtn){pBtn.className="stage-tab"+(isJ?"":" active")}
+if(jBtn){jBtn.className="stage-tab"+(isJ?" active":"")}
+if(seal){seal.textContent=isJ?"🏆 中考冲刺印":"🔥 哪吒伴学"}
+if(subMap){subMap.textContent=isJ?"7–9年级星图 · 15题高阶池":"1–6年级星图 · 扩容题库"}
+if(subSprint){subSprint.textContent=isJ?"分龄限时 · 九下中考三轮":"分龄限时 · 易错压轴"}
+if(subWeekend){subWeekend.textContent=isJ?"初中清爽板书 · 示范包":"6/7阶大屏 · 免费示范包"}
+try{localStorage.setItem("cy_start_stage",isJ?"junior":"primary")}catch(_e){}
+}
+var saved="primary";try{saved=localStorage.getItem("cy_start_stage")||"primary"}catch(_e){}
+applyStage(saved);
+if(pBtn){pBtn.onclick=function(){applyStage("primary")}}
+if(jBtn){jBtn.onclick=function(){applyStage("junior")}}
+})();</script>
 </main></body></html>"""
 
 @app.get("/start",include_in_schema=False)

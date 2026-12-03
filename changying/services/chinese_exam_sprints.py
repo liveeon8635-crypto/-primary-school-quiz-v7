@@ -7,6 +7,8 @@ from changying.services import arena_grade_profiles as agp
 from changying.services import chinese_ai_grader as caig
 from changying.services import chinese_builtin_map as cbm
 from changying.services import chinese_grade_curricula as cgc
+from changying.services import junior_lang_curricula as jlc
+from changying.services import primary_expansion_pack as pep
 from changying.services import chinese_low_grade_curricula as clgc
 from changying.services import exam_sprints as math_sprints
 
@@ -87,22 +89,20 @@ CHINESE_G5_SPRINTS: list[dict[str, Any]] = [
 ]
 
 SPRINTS_BY_GRADE: dict[int, list[dict[str, Any]]] = {
-    1: clgc.CHINESE_G1_SPRINTS,
-    2: clgc.CHINESE_G2_SPRINTS,
-    3: cgc.CHINESE_G3_SPRINTS,
-    4: cgc.CHINESE_G4_SPRINTS,
-    5: CHINESE_G5_SPRINTS,
-    6: cgc.CHINESE_G6_SPRINTS,
+    1: list(clgc.CHINESE_G1_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[1]),
+    2: list(clgc.CHINESE_G2_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[2]),
+    3: list(cgc.CHINESE_G3_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[3]),
+    4: list(cgc.CHINESE_G4_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[4]),
+    5: list(CHINESE_G5_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[5]),
+    6: list(cgc.CHINESE_G6_SPRINTS) + list(pep.PRIMARY_EXTRA_CHINESE_SPRINTS[6]),
+    7: jlc.CHINESE_G7_SPRINTS,
+    8: jlc.CHINESE_G8_SPRINTS,
+    9: jlc.CHINESE_G9_SPRINTS,
 }
 
-ALL_CHINESE_SPRINTS: list[dict[str, Any]] = (
-    list(clgc.CHINESE_G1_SPRINTS)
-    + list(clgc.CHINESE_G2_SPRINTS)
-    + list(cgc.CHINESE_G3_SPRINTS)
-    + list(cgc.CHINESE_G4_SPRINTS)
-    + list(CHINESE_G5_SPRINTS)
-    + list(cgc.CHINESE_G6_SPRINTS)
-)
+ALL_CHINESE_SPRINTS: list[dict[str, Any]] = [
+    s for _g in sorted(SPRINTS_BY_GRADE) for s in SPRINTS_BY_GRADE[_g]
+]
 
 SPRINT_BY_SLUG: dict[str, dict[str, Any]] = {s["slug"]: s for s in ALL_CHINESE_SPRINTS}
 
