@@ -721,7 +721,7 @@ def install_battle_views(implementation: Any) -> Any:
         else:
             opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
             opponent["match_scope"] = "system"
-        question_grade = min(grade, int(opponent["grade"]))
+        question_grade = grade
         counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
         sampled = [item for subject, want in counts.items() if want > 0

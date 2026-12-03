@@ -18,8 +18,8 @@ from changying.services import battle_power as bp
 from changying.services import battle_rules as br
 
 POWER_WINDOW = 150                 # 战力差在此范围内视为"相近"，可正常匹配
-DEFAULT_GHOST_ACCURACY = 0.5       # 无历史数据时的兜底正确率
-DEFAULT_GHOST_TIME = 10.0          # 无历史数据时的兜底平均用时（秒）
+DEFAULT_GHOST_ACCURACY = 0.72      # 无历史数据时的兜底正确率
+DEFAULT_GHOST_TIME = 7.5           # 无历史数据时的兜底平均用时（秒）
 
 
 # -------------------------------------------------------------------------------- 对外脱敏投影
@@ -111,7 +111,7 @@ def _resolve_accuracy(snapshot: dict[str, Any], override: float | None) -> float
             value = float(value) / 100.0 if float(value) > 1.0 else float(value)
     if value is None:
         overall = snapshot.get("overall_completion")
-        value = DEFAULT_GHOST_ACCURACY if overall is None else max(0.4, min(0.85, 0.5 + (float(overall) - 0.5) * 0.4))
+        value = DEFAULT_GHOST_ACCURACY if overall is None else max(0.62, min(0.92, 0.72 + (float(overall) - 0.5) * 0.4))
     return max(0.0, min(1.0, value))
 
 
