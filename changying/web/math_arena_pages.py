@@ -192,7 +192,7 @@ html.ma-arena-mobile-layout .ma-mobile-account,html.ma-arena-mobile-layout .ma-m
 html.ma-arena-mobile-layout .ma-mobile-account{align-items:center;gap:4px;min-width:0}
 html.ma-arena-mobile-layout .ma-sem-summary-row{display:flex;align-items:center;gap:0}
 html.ma-arena-mobile-layout .ma-sem-short,html.ma-arena-mobile-layout .ma-sum-icon{display:none}
-/* English/Chinese overview widgets still use the shared legacy selectors. */
+/* Legacy overview selectors retained for compatibility; new suggestions use inline styles below. */
 html.ma-arena-mobile-layout .ma-helper-float{position:relative}
 html.ma-arena-mobile-layout .ma-helper-bubble{position:relative}
 html.ma-arena-mobile-layout .ma-helper-close,html.ma-arena-mobile-layout .ma-helper-fab{display:none}

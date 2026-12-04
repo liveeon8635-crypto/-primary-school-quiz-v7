@@ -22,11 +22,13 @@
 
 保留在原业务：题目分步提示、晚托阶梯教学、老师办公表单与审核、课堂/系统通知、伙伴奖励动效、反馈提交及反馈记录页。它们承担具体业务，不伪装成新的聊天能力。课堂大屏继续不挂聊天助手。
 
-数学页面学习建议改为文档流内展示，求助按钮打开公共面板；不再自动弹出另一浮动建议面板。题目页原提示展开、地图返回、模块选择与提交防重逻辑继续由原页面执行。
+三科地图与专项页面学习建议改为文档流内展示，求助按钮打开公共面板；不再自动弹出另一浮动建议面板。题目页原提示展开、地图返回、模块选择与提交防重逻辑继续由原页面执行。对战和最新 main 新增的教师对战储备台也接入公共面板，身份胶囊沿用现有会话读取。
 
 ## 上下文与请求生命周期
 
-`assistant_lifecycle.js` 持有 scope/generation/serial 和可用时的 AbortController。scope 变化清理会话、输入、附件和反馈视图，收起面板。请求返回和图片读取完成都再次核对 ticket；即使 abort 无效也不接纳旧响应。聊天及题目上下文不持久化。
+`assistant_lifecycle.js` 持有 scope/generation，以及问答、反馈各自的 serial 和可用时的 AbortController；两通道互不取消。scope 变化清理会话、输入、附件和反馈视图，恢复问答标签并收起面板。请求返回和图片读取完成都再次核对 ticket；即使 abort 无效也不接纳旧响应。反馈记录读取仅捕获范围，不取消问答。聊天及题目上下文不持久化。
+
+实际题干从三科 `.ma-q-text` 读取，已选选项从 `.ma-opt.picked` 读取；测试走真实开题流程确认。含“这题错在哪里/怎么用乘法”的学科问句不会被“哪里/怎么用”误归为页面导航。URL 指定助手标签时，先等待身份及初始界面范围稳定再打开，主动关闭会取消未消费的打开意图。
 
 指纹包括账号、身份、URL/Classic 页面、孩子、课程、班级、业务阶段、当前题干/选项/位置；也观察既有课程选择状态、选择框和显式上下文事件。测试中的课程/班级/孩子切换使用隔离状态 fixture，不能替代所有真实教学页面的现场验收。未来新增页面应提供既有 state/query 约定或 `data-assistant-*` / `changying:assistant-context` 接口。
 
@@ -50,9 +52,15 @@
 
 CI 未安装 Playwright，新增 Chromium 模块在该环境明确 skip；本地 Chromium 结果单独记录，不将 CI 绿等同浏览器验收通过。Safari 编译产物检查仍由现有兼容测试与本地构建检查执行。
 
-截图 `artifacts/p1a/before-mobile.png` 来自施工前未登录页面，`after-mobile.png` 来自隔离 fixture 下的助手交互及缩小视口。二者状态不同，只记录各自环境，不能作为严格同状态视觉对比；真实 iPad 软键盘与触摸仍需人工验收。
+截图 `artifacts/p1a/before-fixture-mobile.png` 由 `capture_before.py` 读取原施工基线的助手/伙伴/Arena Python 源码，使用显式本地身份和空业务响应生成；`after-fixture-mobile.png` 是新面板，业务数据由隔离 SQLite 的真实学生路由提供；`after-mobile.png` 是缩小视口输入区。均为 Chromium，业务数据不完全相同，只用于识别面板和入口变化，不能作为严格同数据视觉对比。真实 iPad 软键盘与触摸仍需人工验收。
 
-最终测试统计、精确 SHA、PR-head CI 与冲突检查在 Draft PR 描述中记录。
+另在 Browser pane 使用临时 SQLite、正常免费注册与登录，完成真实 teacher 导航问答：query 200、navigation、一个面板、反馈列表请求 0、Freeman 请求 0、控制台错误 0；375×812 视口下边界为 x=11、width=353，没有横向溢出。观察结果见 `artifacts/p1a/preview-evidence.json`。预览工具内部截图未导出。
+
+最终本地核心套件（含真实接口、浏览器、监护授权、反馈及沙盒）：**268 passed，0 failed，0 skipped**。Safari/三科完整流程与伙伴回归另列最终结果，不能将重复运行相加为覆盖数量。编译漂移检查：54 routes、78 scripts、missing=[]、extra=[]。
+
+扩大回归中两项对战失败保留：`test_battle_maps_tiers_and_trophy_protection` 期望 (70,-10)，实际 (80,0)；`test_battle_real_routes_and_student_flow` 期望第二次题目 grade=3，实际不符。通过只读加载 `1b819aa5…` 原始生产 Python 源码，在隔离 SQLite 独立重现同样两项失败；相关测试及规则/接口文件相对 main 未改。复现器为 `artifacts/p1a/check_baseline_failures.py`。这两项不是本轮全绿项，也没有为 P1-A 修改对战规则或放宽断言。
+
+精确 SHA、PR-head CI、最终测试明细与冲突检查在 Draft PR 描述中记录。
 
 ## 并行改动、风险和回退
 

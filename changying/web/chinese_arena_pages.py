@@ -281,23 +281,11 @@ function caHelperTip(text,tag){
       el('div',{class:'ma-helper-name',text:tag||'长缨助手'}),
       el('p',{class:'ma-helper-text',text:text})));
 }
-function caSetOverviewHelperOpen(widget,open){
-  if(!widget)return;
-  widget.setAttribute('data-open',open?'true':'false');
-  var toggle=widget.querySelector('.ma-helper-fab');
-  if(toggle){toggle.setAttribute('aria-expanded',open?'true':'false');toggle.setAttribute('aria-label',open?'收起长缨助手建议':'展开长缨助手建议')}
-}
 function caOverviewHelper(text,tag){
   if(!MA_ARENA_MOBILE_LAYOUT)return caHelperTip(text,tag);
-  var autoOpen=!window.__CY_ARENA_HELPER_AUTO_OPENED__;
-  if(autoOpen)window.__CY_ARENA_HELPER_AUTO_OPENED__=true;
-  var wrap=el('div',{class:'ma-helper-float','data-open':autoOpen?'true':'false'});
-  var bubble=el('div',{class:'ma-helper-bubble'});
-  bubble.appendChild(el('button',{type:'button',class:'ma-helper-close','aria-label':'关闭学习建议',text:'×',onclick:function(){caSetOverviewHelperOpen(wrap,false)}}));
-  bubble.appendChild(caHelperTip(text,tag));
-  wrap.appendChild(bubble);
-  wrap.appendChild(el('button',{type:'button',class:'ma-helper-fab','aria-expanded':autoOpen?'true':'false','aria-label':autoOpen?'收起长缨助手建议':'展开长缨助手建议',text:'建议',onclick:function(){caSetOverviewHelperOpen(wrap,wrap.getAttribute('data-open')!=='true')}}));
-  return wrap;
+  return el('div',{class:'ma-helper-inline'},
+    el('div',{class:'ma-helper-inline-tip'},caHelperTip(text,tag)),
+    el('button',{type:'button',class:'ma-helper-shortcut','data-cy-assistant-open':'','data-cy-assistant-question':'结合当前页面，下一步建议先练什么？','aria-label':'打开统一长缨助手',text:'建议'}));
 }
 function caPointsGain(awarded,pts){
   if(!awarded)return null;
@@ -873,7 +861,6 @@ function _cmRealStartQuiz(n){
     if(!MAP_UI.begin())return;
     MAP_UI.focus(n.key);
   }
-  caSetOverviewHelperOpen(CM_SUM&&CM_SUM.querySelector('.ma-helper-float'),false);
   cmNotice('正在准备 '+n.key+' 微测…');
   api('/student/chinese-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
     cmNotice('');
@@ -1093,7 +1080,6 @@ function csStart(slug){
   });
 }
 function _csRealStart(slug){
-  caSetOverviewHelperOpen(CS_BODY&&CS_BODY.querySelector('.ma-helper-float'),false);
   csNotice('正在组卷开考…');
   api('/student/chinese-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(att){
     csNotice('');

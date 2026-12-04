@@ -518,7 +518,7 @@ def test_historical_standalone_routes_mount_shared_assistant():
         from changying.web.homework_assistant_pages import homework_page_html
         pages = {path: client.get(path) for path in (
             "/workbench", "/new", "/v1/weekend", "/v1/math-star-map",
-            "/v1/chinese-star-map", "/v1/english-sprints")}
+            "/v1/chinese-star-map", "/v1/english-sprints", "/v1/knowledge-battle", "/v1/teacher-battle")}
         for path, response in pages.items():
             assert response.status_code == 200, path
         # The route is feature-gated; inspect its real renderer without enabling

@@ -118,7 +118,7 @@ def test_product_assistant_fab_is_compact_collapsible_and_feedback_is_quick():
     assert 'id="cy-pa-close"' not in html
     assert "#cy-product-assistant-fab[hidden],#cy-product-assistant-panel[hidden]{display:none!important}" in html
     assert "fab.onclick=()=>panel.hidden?openPanel():closePanel()" in html
-    assert "const closePanel=()=>{panel.hidden=true;fab.hidden=!identityReady()" in html
+    assert "const closePanel=()=>{panel.hidden=true;initialAssistantRoutePending=false;fab.hidden=!identityReady()" in html
     assert "const openPanel=()=>{lifecycle.sync();if(!identityReady())return;panel.hidden=false;fab.hidden=true" in html
     assert "document.getElementById('cy-pa-collapse').onclick=closePanel" in html
     assert 'data-pa-category="这里不好懂"' in html
@@ -287,7 +287,7 @@ def test_student_assistant_detects_the_current_visible_quiz_question():
     html = rendered_v1()
 
     assert "const currentQuestionContext=()=>{" in html
-    assert "selectors=['.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
+    assert "selectors=['.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
     assert "const assessmentSignals=options.length>0||Boolean(textInput)" in html
     assert "root.querySelector('.progress,#quizNext,#quitQuiz')" in html
     assert "active_assessment:true" in html

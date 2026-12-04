@@ -1,0 +1,20 @@
+# P1-A 验收证据
+
+本目录只包含合成身份/隔离数据库证据，不含真实反馈、真实学情、登录凭据或服务密钥。
+
+| 文件 | 含义与限制 |
+|---|---|
+| before-fixture-mobile.png | 从原施工基线 `30b5ca75…` 读取助手/伙伴/Arena Python 源码，显式 fixture 身份与空业务数据；旧独立面板 |
+| after-fixture-mobile.png | 新统一面板；真实应用 HTML，账号和 query 响应是浏览器 fixture，学习列表由临时 SQLite 路由提供 |
+| after-mobile.png | 新助手实际点击发送并展示 fixture 回复，缩小视口检查输入区；不是 iPad 软键盘实测 |
+| capture_before.py | 原基线截图复现脚本；只读 git，临时 SQLite，不连接生产 |
+| check_baseline_failures.py | main 原始生产 Python 源码加载器，独立复现两项既有对战测试失败；不改源码或 checkout |
+| preview-evidence.json | Browser pane 中正常免费注册、登录后真实教师导航问答的观察结果；内部截图未导出 |
+
+前后截图的业务数据不完全相同，不能用作严格同状态像素对比；它们用于核对面板形态和唯一入口。页面源代码仍沿用各自伙伴形象、题目专业提示与反馈业务。
+
+运行测试时 `tests/conftest.py` 强制临时 SQLite。测试 API 使用真实应用登录与权限；模型和 Freeman 由测试替身阻断。浏览器迟到响应测试刻意忽略 abort，验证 generation/请求序号检查有效。真实三科微测测试另验证 `.ma-q-text` 和 `.ma-opt.picked` 接线、原有返回/分发流程及小学/初中账号页面。
+
+当前限制：`REAL_DEVICE_UNVERIFIED`。未合并、未部署。登录自动待验收提示改为主动读取反馈后更新，P2 才能治理有副作用的反馈 GET。
+
+最终测试数量、PR-head CI、Harness Guard 和精确 HEAD 以 Draft PR 描述为准；详细接线与风险见 `docs/analysis/unified-assistant-p1a-acceptance.md`。

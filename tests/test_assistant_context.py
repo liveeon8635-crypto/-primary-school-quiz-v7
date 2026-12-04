@@ -142,3 +142,17 @@ def test_missing_or_malformed_optional_fields_fall_back_without_trusting_mapping
     assert result["role"] == ""
     assert result["capability"] == "navigation"
     assert resolve_assistant_context(None, None) == result
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("这题错在哪里？", "answer_help"),
+    ("这题怎么用乘法计算？", "answer_help"),
+    ("题目讲解页面入口在哪里？", "navigation"),
+    ("作业入口在哪里？", "navigation"),
+])
+def test_academic_where_and_how_do_not_override_question_help(question, expected):
+    result = resolve_assistant_context(
+        {"question": question, "active_assessment": True, "page": "/v1/math-star-map"},
+        SimpleNamespace(role="student"),
+    )
+    assert result["capability"] == expected

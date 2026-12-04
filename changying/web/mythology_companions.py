@@ -812,8 +812,8 @@ _MYTHOLOGY_JS_TEMPLATE = r"""/* Pure ES5 shared mythology companion, rarity, rev
     var chip=document.getElementById('cy-v1-unified-identity')||document.getElementById('identityChip')||document.getElementById('identity');
     if(!chip){
       /* 周末课与晚托 header 补齐胶囊 */
-      var hdr=document.querySelector('body > header');
-      if(hdr&&(p.indexOf('/v1/weekend')===0||p==='/v1/homework'||p.indexOf('/v1/exam-')===0||p.indexOf('/v1/knowledge')===0||p==='/v1/my-knowledge-map')){
+      var hdr=document.querySelector('body > header')||(p==='/v1/knowledge-battle'?document.querySelector('#appRoot > header'):null);
+      if(hdr&&(p.indexOf('/v1/weekend')===0||p==='/v1/homework'||p.indexOf('/v1/exam-')===0||p.indexOf('/v1/knowledge')===0||p==='/v1/my-knowledge-map'||p==='/v1/teacher-battle')){
         chip=document.createElement('span');
         chip.id='identityChip';
         chip.className='cy-identity-pill';

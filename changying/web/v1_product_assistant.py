@@ -1906,7 +1906,7 @@ _ASSISTANT_SNIPPET = r'''
   const authStore=()=>authRemember()?localStorage:sessionStorage;
   const classicToken=()=>{try{return typeof state!=='undefined'&&state?.token?String(state.token):''}catch{return''}};
   const readToken=()=>authStore().getItem('v717Token')||sessionStorage.getItem('v717Token')||localStorage.getItem('v717Token')||sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||classicToken()||'';
-  const identityChipReady=()=>{const chip=getIdentityChip();return Boolean(chip&&String(chip.textContent||'').trim()&&!String(chip.textContent||'').includes('正在识别'))};
+  const identityChipReady=()=>{const chip=getIdentityChip();return Boolean(chip&&String(chip.textContent||'').trim()&&!/正在识别|检查登录状态|正在加载|正在登录/.test(String(chip.textContent||'')))};
   const identityButtonReady=()=>{const button=getIdentityButton();return Boolean(button&&button.hidden===false)};
   const identityReady=()=>Boolean(readToken()&&(identityChipReady()||identityButtonReady()));
   const tutorialStep=()=>document.querySelector('.cy-lesson-top h2')?.textContent?.trim()||'';
@@ -1915,7 +1915,7 @@ _ASSISTANT_SNIPPET = r'''
   const isVisibleQuestionNode=el=>Boolean(el&&(el.offsetParent!==null||el.getClientRects().length));
   const currentQuestionContext=()=>{
     const page=document.getElementById('page')||document.body;
-    const selectors=['.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem'];
+    const selectors=['.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem'];
     let question=null;
     for(const selector of selectors){
       question=[...page.querySelectorAll(selector)].find(isVisibleQuestionNode)||null;
@@ -1924,7 +1924,7 @@ _ASSISTANT_SNIPPET = r'''
     if(!question)return emptyQuestionContext();
     const root=question.closest('.ma-q-card,.card')||question.parentElement||page;
     const options=[...root.querySelectorAll('.ma-opt,.option,[data-option]')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,8);
-    const selected=root.querySelector('.ma-opt.sel,.ma-opt[aria-pressed="true"],.option.selected,[data-option].selected,[aria-checked="true"]');
+    const selected=root.querySelector('.ma-opt.picked,.ma-opt.sel,.ma-opt[aria-pressed="true"],.option.selected,[data-option].selected,[aria-checked="true"]');
     const textInput=root.querySelector('#quizTextAnswer,input[type="text"],input[inputmode],textarea');
     const response=selected?String(selected.textContent||'').trim():(textInput?String(textInput.value||'').trim():'');
     const badges=[...root.querySelectorAll('.badge')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,4);
@@ -1977,6 +1977,10 @@ _ASSISTANT_SNIPPET = r'''
     const draft=document.getElementById('cy-pa-feedback-text');if(draft)draft.value='';
     const file=document.getElementById('cy-pa-feedback-file');if(file)file.value='';
     const history=document.getElementById('cy-pa-history');if(history)history.replaceChildren();
+    const records=document.getElementById('cy-pa-feedback-dropdown-records');if(records)records.replaceChildren();
+    const attachment=document.getElementById('cy-pa-attachment-status');if(attachment)attachment.textContent='未选择文件';
+    const submit=document.getElementById('cy-pa-submit-feedback');if(submit){submit.disabled=false;submit.textContent='提交反馈'}
+    setTab('ask');
     const dropdown=document.getElementById('cy-pa-feedback-dropdown');if(dropdown)dropdown.hidden=true;
     document.dispatchEvent(new CustomEvent('changying:assistant-reset'));
   });
@@ -2286,11 +2290,12 @@ _ASSISTANT_SNIPPET = r'''
   repairFeedbackReviewTarget().then(repaired=>{if(!repaired)mountFeedbackReviewReturn()});
   async function loadFeedbackHistory(){
     const box=document.getElementById('cy-pa-history');if(!box)return;
+    const ticket=lifecycle.capture();
     box.innerHTML='<div class="cy-pa-note">正在读取你的反馈记录…</div>';
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
-      const data=await r.json();if(readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
+      const data=await r.json();if(!lifecycle.current(ticket)||readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
       checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
       const head='<div class="cy-pa-history-item"><b>反馈奖励</b><small>已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 待处理 '+Number(summary.pendingFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</small></div>';
@@ -2325,15 +2330,16 @@ _ASSISTANT_SNIPPET = r'''
         const input=box.querySelector('[data-pa-followup-text="'+CSS.escape(String(followupId))+'"]');
         if(form){form.hidden=false;setTimeout(()=>input?.focus(),80)}
       }
-    }catch(err){box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
+    }catch(err){if(!lifecycle.current(ticket))return;box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
   }
   async function loadFeedbackDropdownRecords(){
     const box=document.getElementById('cy-pa-feedback-dropdown-records');if(!box)return;
+    const ticket=lifecycle.capture();
     box.innerHTML='<div class="cy-pa-note">正在读取反馈记录…</div>';
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
-      const data=await r.json();if(readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
+      const data=await r.json();if(!lifecycle.current(ticket)||readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
       checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
       const summaryHtml='<div class="cy-pa-note"><b>反馈记录</b> · 已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</div>';
@@ -2350,7 +2356,7 @@ _ASSISTANT_SNIPPET = r'''
           '</div></div>';
       }).join(''):'<div class="cy-pa-note">还没有提交过反馈。</div>';
       box.innerHTML=summaryHtml+recordsHtml;
-    }catch(err){box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
+    }catch(err){if(!lifecycle.current(ticket))return;box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
   }
   document.getElementById('cy-pa-feedback-dropdown-records')?.addEventListener('click',event=>{
     const follow=event.target.closest('[data-pa-dropdown-followup]');
@@ -2364,13 +2370,14 @@ _ASSISTANT_SNIPPET = r'''
     location.href=u.pathname+u.search;
   });
   document.getElementById('cy-pa-history')?.addEventListener('click',async event=>{
+    lifecycle.sync();if(!document.getElementById('cy-pa-history').contains(event.target))return;
     const toggle=event.target.closest('[data-pa-followup-toggle]');
     if(toggle){const form=document.querySelector('[data-pa-followup-form="'+toggle.dataset.paFollowupToggle+'"]');if(form)form.hidden=!form.hidden;return}
     const confirm=event.target.closest('[data-pa-confirm-feedback]');
     if(confirm){
-      confirm.disabled=true;
-      try{await postJson('/v1/product-feedback/mine/'+confirm.dataset.paConfirmFeedback+'/acknowledge',{});await loadFeedbackHistory()}
-      catch(err){confirm.disabled=false;alert(err.message||'确认失败')}
+      const ticket=lifecycle.begin('feedback');confirm.disabled=true;
+      try{await postJson('/v1/product-feedback/mine/'+confirm.dataset.paConfirmFeedback+'/acknowledge',{},ticket);if(lifecycle.current(ticket))await loadFeedbackHistory()}
+      catch(err){if(lifecycle.current(ticket)){confirm.disabled=false;alert(err.message||'确认失败')}}
       return;
     }
     const submit=event.target.closest('[data-pa-followup-submit]');
@@ -2379,23 +2386,24 @@ _ASSISTANT_SNIPPET = r'''
     const input=document.querySelector('[data-pa-followup-text="'+id+'"]');
     const message=String(input?.value||'').trim();if(!message){input?.focus();return}
     const photo=document.querySelector('[data-pa-followup-photo="'+id+'"]')?.files?.[0];
-    submit.disabled=true;
+    const ticket=lifecycle.begin('feedback');submit.disabled=true;
     try{
       let attachment={};
       if(photo){
         if(!['image/jpeg','image/png','image/webp'].includes(photo.type))throw new Error('追加反馈照片仅支持 JPG、PNG 或 WebP');
         attachment=await prepareFeedbackFile(photo);
       }
-      await postJson('/v1/product-feedback/mine/'+id+'/follow-up',{message,...attachment});
-      await loadFeedbackHistory();
-    }catch(err){submit.disabled=false;alert(err.message||'追加反馈失败')}
+      if(!lifecycle.current(ticket))return;
+      await postJson('/v1/product-feedback/mine/'+id+'/follow-up',{message,...attachment},ticket);
+      if(lifecycle.current(ticket))await loadFeedbackHistory();
+    }catch(err){if(lifecycle.current(ticket)){submit.disabled=false;alert(err.message||'追加反馈失败')}}
   });
   function setTab(name){
     document.querySelectorAll('.cy-pa-tab').forEach(x=>x.classList.toggle('active',x.dataset.paTab===name));
     ['ask','feedback','records'].forEach(id=>{const el=document.getElementById('cy-pa-'+id);if(el)el.hidden=id!==name});
     if(name==='records')loadFeedbackHistory();
   }
-  const closePanel=()=>{panel.hidden=true;fab.hidden=!identityReady();fab.setAttribute('aria-label','打开产品助手')};
+  const closePanel=()=>{panel.hidden=true;initialAssistantRoutePending=false;fab.hidden=!identityReady();fab.setAttribute('aria-label','打开产品助手')};
   const openPanel=()=>{lifecycle.sync();if(!identityReady())return;panel.hidden=false;fab.hidden=true;fab.setAttribute('aria-label','收起产品助手');updateContext();applyRoleCopy();renderGuideGrid()};
   fab.onclick=()=>panel.hidden?openPanel():closePanel();
   document.getElementById('cy-pa-collapse').onclick=closePanel;
@@ -2418,15 +2426,22 @@ _ASSISTANT_SNIPPET = r'''
   document.addEventListener('click',event=>{if(!event.target.closest('.cy-pa-feedback-menu'))closeFeedbackMenu()});
   const initialAssistantTab=new URLSearchParams(location.search).get('tab');
   let initialAssistantRoutePending=initialAssistantTab==='feedback-records'||initialAssistantTab==='feedback'||initialAssistantTab==='ask';
+  let initialAssistantRouteTimer=null;
   const openInitialAssistantRoute=()=>{
     if(!initialAssistantRoutePending||!identityReady())return false;
-    if(initialAssistantTab==='feedback-records')setTab('records');
-    else if(initialAssistantTab==='feedback')setTab('feedback');
-    else if(initialAssistantTab==='ask')setTab('ask');
-    setPaOff(false);panel.hidden=false;fab.hidden=true;initialAssistantRoutePending=false;
+    clearTimeout(initialAssistantRouteTimer);
+    const ticket=lifecycle.capture();
+    initialAssistantRouteTimer=setTimeout(()=>{
+      if(!initialAssistantRoutePending||!identityReady())return;
+      if(!lifecycle.current(ticket)){sync();return}
+      if(initialAssistantTab==='feedback-records')setTab('records');
+      else if(initialAssistantTab==='feedback')setTab('feedback');
+      else if(initialAssistantTab==='ask')setTab('ask');
+      setPaOff(false);panel.hidden=false;fab.hidden=true;initialAssistantRoutePending=false;
+    },300);
     return true;
   };
-  openInitialAssistantRoute();
+  // The final sync establishes lifecycle ownership before consuming a URL tab.
   document.querySelectorAll('[data-pa-question]').forEach(x=>x.onclick=()=>ask(x.dataset.paQuestion));
   send.onclick=()=>ask(input.value);
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask(input.value)}});
@@ -2468,18 +2483,24 @@ _ASSISTANT_SNIPPET = r'''
     }finally{URL.revokeObjectURL(url)}
   };
   document.getElementById('cy-pa-submit-feedback').onclick=async()=>{
+    lifecycle.sync();if(!identityReady())return;
     const message=document.getElementById('cy-pa-feedback-text').value.trim();
     if(!message)return;
     const file=feedbackFile.files?.[0];
     if(file&&!file.size){attachmentStatus.textContent='不能发送空文件';return}
+    const ticket=lifecycle.begin('feedback'),submittedContext=context();
+    const category=document.getElementById('cy-pa-category').value;
     const btn=document.getElementById('cy-pa-submit-feedback');btn.disabled=true;btn.textContent='提交中…';
     try{
       const attachment=file?await prepareFeedbackFile(file):{};
-      const result=await postJson('/v1/product-feedback',{category:document.getElementById('cy-pa-category').value,message,...context(),...attachment});
+      if(!lifecycle.current(ticket))return;
+      const result=await postJson('/v1/product-feedback',{category,message,...submittedContext,...attachment},ticket);
+      if(!lifecycle.current(ticket))return;
       document.getElementById('cy-pa-feedback-text').value='';feedbackFile.value='';attachmentStatus.textContent='未选择文件';
       btn.textContent=result.freemanSynced?'已同步到 Freeman ✓':'反馈已收到 · Freeman 同步待确认';
-      setTimeout(()=>{btn.textContent='提交反馈';btn.disabled=false},2200);
-    }catch(err){attachmentStatus.textContent=err.message||'附件发送失败';btn.textContent='提交失败，重试';btn.disabled=false}
+      setTimeout(()=>{if(lifecycle.current(ticket)){btn.textContent='提交反馈';btn.disabled=false}},2200);
+    }catch(err){if(!lifecycle.current(ticket)||err.name==='AbortError')return;attachmentStatus.textContent=err.message||'附件发送失败';btn.textContent='提交失败，重试';btn.disabled=false}
+    finally{if(lifecycle.current({scope:ticket.scope,generation:ticket.generation}))btn.disabled=false}
   };
 
 

@@ -86,9 +86,15 @@ def resolve_assistant_context(body, user) -> dict:
         for prefix in ("怎么", "如何", "怎样")
         for action in ("布置", "上传", "导入", "查看", "创建", "提交", "审核", "发布")
     ) or any(term in question for term in ("保存到哪", "试卷保存", "导入的试卷", "导入的题目", "上传的题目"))
-    navigation = explicit_navigation or workflow_navigation or (
-        "下一步" in question and not academic_question
-    )
+    # Academic phrasing can contain “哪里” or “怎么用” too. A clear product
+    # destination still wins; a question about the current problem does not.
+    product_destination = any(term in question for term in (
+        "入口", "页面", "功能", "工作台", "反馈记录", "作业列表", "知识地图",
+        "打开", "进入", "跳转", "返回", "上传", "导入", "布置", "发布",
+    ))
+    navigation = workflow_navigation or (
+        explicit_navigation and (not academic_question or product_destination)
+    ) or ("下一步" in question and not academic_question)
     game_question = any(term in question for term in ("知识对战", "对战", "王塔", "游戏规则", "knowledge battle"))
     if game_question:
         module = "game"

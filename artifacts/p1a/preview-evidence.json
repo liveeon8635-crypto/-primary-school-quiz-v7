@@ -1,0 +1,16 @@
+{
+  "environment": "temporary SQLite; loopback; normal signup and login",
+  "role": "teacher",
+  "route": "/start",
+  "question": "导入的试卷保存到哪里？",
+  "queryStatus": 200,
+  "capability": "navigation",
+  "panelCount": 1,
+  "feedbackListRequests": 0,
+  "freemanRequests": 0,
+  "consoleErrors": 0,
+  "viewport": [375, 812],
+  "panelBounds": {"x": 11, "y": 181.5625, "width": 353, "height": 501.4375},
+  "realDevice": "REAL_DEVICE_UNVERIFIED",
+  "limitations": "Viewport resize is a browser simulation. Earlier connection-refused requests occurred while the local server was restarting, before the verified signup/login flow. The preview tool's private screenshot is not exported. Repository screenshots are generated separately by local Chromium tests."
+}

@@ -59,15 +59,16 @@
   document.body.appendChild(backdrop);
 
   const body=backdrop.querySelector('#cy-fc-body');
+  let resetGeneration=0;
   const api=async(path,options)=>{
-    const token=readToken();
+    const token=readToken(),generation=resetGeneration;
     if(!token)throw new Error('登录状态已失效，请重新登录');
     const opts=options||{};
     const headers={Authorization:'Bearer '+token,...(opts.headers||{})};
     if(opts.body!==undefined)headers['Content-Type']='application/json';
     const response=await fetch(path,{...opts,headers});
     let data={};try{data=await response.json()}catch{}
-    if(readToken()!==token)throw new Error('账号已切换，请重新打开反馈记录');
+    if(readToken()!==token||generation!==resetGeneration)throw new Error('账号或上下文已切换，请重新打开反馈记录');
     if(!response.ok)throw new Error(data.detail||'请求失败');
     if(path==='/v1/product-feedback/mine')document.dispatchEvent(new CustomEvent('changying:feedback-records',{detail:{token,records:data.records}}));
     return data;
@@ -129,13 +130,14 @@
   };
 
   const load=async()=>{
+    const token=readToken(),generation=resetGeneration;
     body.innerHTML='<div class="cy-fc-empty">正在读取反馈记录…</div>';
-    try{renderRecords(await api('/v1/product-feedback/mine'))}
-    catch(error){body.innerHTML='<div class="cy-fc-error">反馈记录读取失败：'+escapeHtml(error.message||'请稍后重试')+'</div>'}
+    try{const data=await api('/v1/product-feedback/mine');if(token===readToken()&&generation===resetGeneration)renderRecords(data)}
+    catch(error){if(token===readToken()&&generation===resetGeneration)body.innerHTML='<div class="cy-fc-error">反馈记录读取失败：'+escapeHtml(error.message||'请稍后重试')+'</div>'}
   };
   const open=()=>{backdrop.hidden=false;load()};
   const close=()=>{backdrop.hidden=true};
-  document.addEventListener('changying:assistant-reset',()=>{close();body.replaceChildren()});
+  document.addEventListener('changying:assistant-reset',()=>{resetGeneration++;close();body.replaceChildren()});
 
   backdrop.querySelector('#cy-fc-close').onclick=close;
   backdrop.addEventListener('click',event=>{if(event.target===backdrop)close()});
@@ -166,12 +168,14 @@
       const message=text(input&&input.value);
       if(!message){if(input)input.focus();return}
       const photo=body.querySelector('[data-cy-fc-followup-photo="'+id+'"]');
+      const token=readToken(),generation=resetGeneration;
       submit.disabled=true;
       try{
         const attachment=await filePayload(photo&&photo.files&&photo.files[0]);
+        if(token!==readToken()||generation!==resetGeneration)return;
         await api('/v1/product-feedback/mine/'+id+'/follow-up',{method:'POST',body:JSON.stringify({message,...attachment})});
-        await load();
-      }catch(error){submit.disabled=false;alert(error.message||'追加反馈失败')}
+        if(token===readToken()&&generation===resetGeneration)await load();
+      }catch(error){if(token===readToken()&&generation===resetGeneration){submit.disabled=false;alert(error.message||'追加反馈失败')}}
       return;
     }
     const reject=event.target.closest('[data-cy-fc-reject]');
