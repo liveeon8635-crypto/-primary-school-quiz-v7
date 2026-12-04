@@ -170,3 +170,14 @@ def test_primary_1_to_6_maps_and_sprints_expansion():
     for g in (1, 2, 3, 4, 6):
         pool = mbm._build_node_pool(f"G{g}-M1-1", 1)
         assert len(pool) == 12
+
+
+def test_teacher_battle_hub_route_and_five_loop_elements():
+    from changying.web.battle_pages import teacher_battle_hub_html
+    html = teacher_battle_hub_html()
+    assert "对战督学与教学储备台" in html
+    assert "/v1/knowledge-battle" in html
+    assert "/teacher/battle/overview" in html
+    assert "/teacher/arena/diagnostics" in html
+    assert "/teacher/arena/custom-questions" in html
+    assert "/v1/weekend-plan" in html

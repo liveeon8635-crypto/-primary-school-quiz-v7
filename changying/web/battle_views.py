@@ -569,6 +569,11 @@ def install_battle_views(implementation: Any) -> Any:
         from changying.web.battle_pages import battle_page_html
         return HTMLResponse(battle_page_html(), headers={"Cache-Control": "no-store"})
 
+    @router.get("/v1/teacher-battle", response_class=HTMLResponse, include_in_schema=False)
+    def teacher_battle_hub_page():
+        from changying.web.battle_pages import teacher_battle_hub_html
+        return HTMLResponse(teacher_battle_hub_html(), headers={"Cache-Control": "no-store"})
+
     @router.get("/student/battle/status")
     def status(user: Any = Depends(current_user), db: Any = Depends(get_db)):
         check_student(user)

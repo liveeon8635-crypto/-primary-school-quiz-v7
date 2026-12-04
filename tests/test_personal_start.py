@@ -117,7 +117,7 @@ def test_start_page_compact_entries_replace_duplicate_panels(client):
     ]
     links = re.findall(r'<a class="manage-link (\w+)" href="([^"]+)"><span>([^<]+)</span>', page)
     link_hrefs = [href for _, href, _ in links]
-    for required_href in ("/v1/knowledge-battle", "/v1/store", "/v1/tool?page=classes", "/parent-accounts", "/teacher/ai-settings"):
+    for required_href in ("/v1/teacher-battle", "/v1/store", "/v1/tool?page=classes", "/parent-accounts", "/teacher/ai-settings"):
         assert required_href in link_hrefs
     for removed in ('class="hero"', 'class="ico ', 'id="cy-build"', 'id="cy-progress"', "开课准备", "独立教师专属"):
         assert removed not in page
