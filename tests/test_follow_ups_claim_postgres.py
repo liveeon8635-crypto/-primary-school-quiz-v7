@@ -31,6 +31,7 @@ import os
 import threading
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -50,6 +51,8 @@ if _HAS_POSTGRES:
     _PROD_MARKERS = ("render.com", "oregon-postgres", "frankfurt-postgres", "dpg-", "prod")
     if any(m in _LOWER_URL for m in _PROD_MARKERS):
         raise RuntimeError("【安全拦截】检测到潜在生产 PostgreSQL 连接特征，测试已紧急终止！")
+    if urlsplit(_RAW_URL).hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise RuntimeError("【安全拦截】PostgreSQL 并发测试只允许连接本机隔离数据库！")
 
 
 def _login_and_change(client: Any, username: str, old_pw: str, new_pw: str) -> str:
@@ -77,8 +80,12 @@ def test_concurrent_follow_ups_claim_postgres():
     """验证两个并发客户端同时请求 claim 时，同班名额严格受限且幂等。"""
     os.environ["DATABASE_URL"] = _RAW_URL
     os.environ["HOMEWORK_ASSISTANT"] = "1"
+    os.environ["ENABLE_DEMO_SEED"] = "1"
 
     import app_v924 as legacy
+    # Register legacy tables before importing the compatibility app: that import
+    # installs additive tables with foreign keys to audit_logs/users/schools.
+    legacy.Base.metadata.create_all(bind=legacy.engine)
     from app import app
     from fastapi.testclient import TestClient
     from sqlalchemy import insert, select
