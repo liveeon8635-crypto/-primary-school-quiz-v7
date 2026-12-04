@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -667,7 +667,8 @@ def test_r3_07_and_r3_08_parent_confirmed_grading_and_sync_views(client: TestCli
         assert r_deny.status_code == 403, (ep, r_deny.text)
 
 
-def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: TestClient):
+@pytest.mark.parametrize("consent_metadata_source", ["guardian", "base"])
+def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: TestClient, monkeypatch, consent_metadata_source):
     import app_v924 as legacy
     from changying.services import guardian_consent as gc
 
@@ -711,8 +712,8 @@ def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: Te
         now = datetime.utcnow()
         db.execute(tbls["consents"].insert().values(
             school_id=org["school_id"], student_id=stu["id"], guardian_user_id=p1["id"],
-            status="active", scope="ai_tutor", policy_version="v1",
-            verification_method="parent_bind", valid_until=now, retention_until=now,
+            status="active", scope="student_ai_all", policy_version="v1",
+            verification_method="parent_bind", valid_until=now + timedelta(days=1), retention_until=now + timedelta(days=30),
             created_at=now, updated_at=now,
         ))
         db.commit()
@@ -726,14 +727,46 @@ def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: Te
     assert rx.status_code == 200, rx.text
     assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).json() == []
 
-    # Rebind parent to p2 -> p1 loses access and p1's guardian_ai_consents is revoked
+    # Adding another guardian preserves existing links and consent.
     rb2 = client.post(
         f"/teacher/students/{stu['id']}/parent",
         headers=teacher["headers"],
         json={"parent_id": p2["id"]},
     )
     assert rb2.status_code == 200, rb2.text
+    assert {p["id"] for p in rb2.json()["parents"]} == {p1["id"], p2["id"]}
+    for parent in (p1, p2):
+        assert client.get(f"/parent/children/{stu['id']}/assignments", headers=parent["headers"]).status_code == 200
+    with legacy.SessionLocal() as db:
+        assert gc.has_student_ai_consent(db, legacy, school_id=org["school_id"], student_id=stu["id"])
+
+    with legacy.SessionLocal() as db:
+        db.execute(tbls["consents"].insert().values(
+            school_id=org["school_id"], student_id=stu["id"], guardian_user_id=p2["id"],
+            status="active", scope="homework_help", policy_version="v1", verification_method="parent_bind",
+            valid_until=now + timedelta(days=1), retention_until=now + timedelta(days=30),
+            created_at=now, updated_at=now,
+        ))
+        db.commit()
+
+    # Explicit unbinding removes all guardians and revokes their consent.
+    with monkeypatch.context() as patch:
+        if consent_metadata_source == "base":
+            from types import SimpleNamespace
+
+            patch.setattr(gc, "CONSENT_METADATA", SimpleNamespace(tables={}))
+            patch.setattr(legacy.Base, "metadata", SimpleNamespace(tables={
+                **legacy.Base.metadata.tables, "guardian_ai_consents": tbls["consents"],
+            }))
+        unbind = client.post(
+            f"/teacher/students/{stu['id']}/parent",
+            headers=teacher["headers"],
+            json={"parent_id": None},
+        )
+    assert unbind.status_code == 200, unbind.text
+    assert unbind.json()["parents"] == []
     assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).status_code == 403
+    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p2["headers"]).status_code == 403
     with legacy.SessionLocal() as db:
         tbls = gc.register_guardian_consent_tables(legacy)
         row = db.execute(select(tbls["consents"]).where(
@@ -741,6 +774,130 @@ def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: Te
             tbls["consents"].c.guardian_user_id == p1["id"],
         )).first()
         assert row is not None and row.status == "revoked"
+        assert row.revoked_by == teacher["id"] and row.revoked_at is not None
+        consent_rows = db.execute(select(tbls["consents"]).where(tbls["consents"].c.student_id == stu["id"])).all()
+        assert {r.guardian_user_id for r in consent_rows} == {p1["id"], p2["id"]}
+        assert all(r.status == "revoked" for r in consent_rows)
+        assert not gc.has_student_ai_consent(db, legacy, school_id=org["school_id"], student_id=stu["id"])
+
+    rebound = client.post(
+        f"/teacher/students/{stu['id']}/parent",
+        headers=teacher["headers"], json={"parent_id": p2["id"]},
+    )
+    assert rebound.status_code == 200, rebound.text
+    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).status_code == 403
+    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p2["headers"]).status_code == 200
+    with legacy.SessionLocal() as db:
+        assert not gc.has_student_ai_consent(db, legacy, school_id=org["school_id"], student_id=stu["id"])
+
+
+def test_guardian_unbind_revokes_only_current_school_student_consents(client: TestClient):
+    import app_v924 as legacy
+    from changying.services import guardian_consent as gc
+
+    org = _create_school(client, prefix="unbindscope")
+    other_org = _create_school(client, prefix="unbindother")
+    teacher = _create_user(client, org["headers"], name="授权教师", role="teacher")
+    parent = _create_user(client, org["headers"], name="授权家长", role="parent")
+    _, student = _create_class_and_student(client, teacher["headers"], class_name="授权班", student_name="解绑学生")
+    _, other_student = _create_class_and_student(client, teacher["headers"], class_name="保留班", student_name="保留学生")
+    route = f"/teacher/students/{student['id']}/parent"
+    assert client.post(route, headers=teacher["headers"], json={"parent_id": parent["id"]}).status_code == 200
+    with legacy.SessionLocal() as db:
+        table = gc.register_guardian_consent_tables(legacy)["consents"]
+        now = datetime.utcnow()
+        cases = [
+            (org["school_id"], student["id"], "active", "revoked"),
+            (org["school_id"], student["id"], "pending_verification", "revoked"),
+            (org["school_id"], student["id"], "revoked", "revoked"),
+            (org["school_id"], other_student["id"], "active", "active"),
+            # A differently scoped row must remain untouched even if its student ID matches.
+            (other_org["school_id"], student["id"], "active", "active"),
+        ]
+        ids = []
+        for school_id, student_id, status, _ in cases:
+            result = db.execute(table.insert().values(
+                school_id=school_id, student_id=student_id, guardian_user_id=parent["id"],
+                status=status, scope="student_ai_all", policy_version="v1", verification_method="parent_bind",
+                valid_until=now + timedelta(days=1), retention_until=now + timedelta(days=30),
+                created_at=now, updated_at=now,
+            ))
+            ids.append(result.inserted_primary_key[0])
+        db.commit()
+    response = client.post(route, headers=teacher["headers"], json={"parent_id": None})
+    assert response.status_code == 200, response.text
+    with legacy.SessionLocal() as db:
+        rows = {row.id: row for row in db.execute(select(table).where(table.c.id.in_(ids)))}
+        for row_id, (_, _, original_status, expected_status) in zip(ids, cases):
+            row = rows[row_id]
+            assert row.status == expected_status
+            if original_status != expected_status:
+                assert row.revoked_by == teacher["id"]
+                assert row.revoke_reason == "parent_unbound" and row.revoked_at is not None
+            else:
+                assert row.revoked_at is None
+
+
+@pytest.mark.parametrize("failure_mode", ["write_failure", "missing_metadata"])
+def test_guardian_unbind_rolls_back_links_when_revocation_fails(client: TestClient, monkeypatch, failure_mode):
+    import app_v924 as legacy
+    from changying.services import guardian_consent as gc
+    from sqlalchemy.sql.dml import Update
+
+    org = _create_school(client, prefix="unbindatomic")
+    teacher = _create_user(client, org["headers"], name="事务教师", role="teacher")
+    parents = [_create_user(client, org["headers"], name=f"事务家长{i}", role="parent") for i in range(2)]
+    _, student = _create_class_and_student(client, teacher["headers"], class_name="事务班", student_name="事务学生")
+    route = f"/teacher/students/{student['id']}/parent"
+    for parent in parents:
+        assert client.post(route, headers=teacher["headers"], json={"parent_id": parent["id"]}).status_code == 200
+    with legacy.SessionLocal() as db:
+        table = gc.register_guardian_consent_tables(legacy)["consents"]
+        now = datetime.utcnow()
+        for parent in parents:
+            db.execute(table.insert().values(
+                school_id=org["school_id"], student_id=student["id"], guardian_user_id=parent["id"],
+                status="active", scope="student_ai_all", policy_version="v1", verification_method="parent_bind",
+                valid_until=now + timedelta(days=1), retention_until=now + timedelta(days=30),
+                created_at=now, updated_at=now,
+            ))
+        db.commit()
+    session_class = legacy.SessionLocal.class_
+    original_execute = session_class.execute
+
+    def fail_revocation(self, statement, *args, **kwargs):
+        if isinstance(statement, Update) and statement.table.name == "guardian_ai_consents":
+            self.flush()  # Ensure pending link deletions have reached the transaction.
+            raise RuntimeError("simulated consent storage failure")
+        return original_execute(self, statement, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        if failure_mode == "write_failure":
+            patch.setattr(session_class, "execute", fail_revocation)
+            with pytest.raises(RuntimeError, match="simulated consent storage failure"):
+                client.post(route, headers=teacher["headers"], json={"parent_id": None})
+        else:
+            from types import SimpleNamespace
+
+            patch.setattr(gc, "CONSENT_METADATA", SimpleNamespace(tables={}))
+            patch.setattr(legacy.Base, "metadata", SimpleNamespace(tables={
+                key: value for key, value in legacy.Base.metadata.tables.items() if key != "guardian_ai_consents"
+            }))
+            response = client.post(route, headers=teacher["headers"], json={"parent_id": None})
+            assert response.status_code == 503
+            assert "未解除关联" in response.json()["detail"]
+    with legacy.SessionLocal() as db:
+        links = db.scalars(select(legacy.ParentStudent).where(legacy.ParentStudent.student_id == student["id"])).all()
+        assert {link.parent_id for link in links} == {parent["id"] for parent in parents}
+        consent_rows = db.execute(select(table).where(table.c.student_id == student["id"])).all()
+        assert {row.guardian_user_id for row in consent_rows} == {parent["id"] for parent in parents}
+        assert all(row.status == "active" and row.revoked_at is None for row in consent_rows)
+        assert gc.has_student_ai_consent(db, legacy, school_id=org["school_id"], student_id=student["id"])
+        assert not db.scalar(select(legacy.AuditLog.id).where(
+            legacy.AuditLog.school_id == org["school_id"], legacy.AuditLog.action == "parent.unbind",
+        ))
+    for parent in parents:
+        assert client.get(f"/parent/children/{student['id']}/assignments", headers=parent["headers"]).status_code == 200
 
 
 def test_r1_sync_and_r3_10_client_sync_markers(client: TestClient):
