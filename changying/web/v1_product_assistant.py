@@ -1984,7 +1984,19 @@ _ASSISTANT_SNIPPET = r'''
     const dropdown=document.getElementById('cy-pa-feedback-dropdown');if(dropdown)dropdown.hidden=true;
     document.dispatchEvent(new CustomEvent('changying:assistant-reset'));
   });
-  const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  // Build dynamic content as nodes: text never passes through an HTML parser.
+  const paNode=(tag,className,text,attrs={})=>{
+    const node=document.createElement(tag);
+    if(className)node.className=className;
+    if(text!=null)node.textContent=String(text);
+    Object.entries(attrs).forEach(([name,value])=>node.setAttribute(name,String(value)));
+    return node;
+  };
+  const paLocalHref=value=>{
+    try{const url=new URL(String(value||'/v1'),location.origin);if(url.origin===location.origin)return url.pathname+url.search+url.hash}catch(_e){}
+    return '/v1';
+  };
+  const paNote=text=>paNode('div','cy-pa-note',text);
   const cleanReplyText=text=>String(text||'')
     .replace(/[\u200B\uFEFF\uFFFD]/g,'')
     .replace(/\`\`\`[A-Za-z0-9_-]*\s*/g,'')
@@ -2019,23 +2031,31 @@ _ASSISTANT_SNIPPET = r'''
   const addLearningVisual=spec=>{
     if(!spec)return;
     const el=document.createElement('div');el.className='cy-pa-learning-visual';
-    let visual='',caption='';
+    let visual=null,caption='';
     if(spec.type==='fraction'){
-      visual='<div class="cy-pa-fraction-grid">'+Array.from({length:spec.denominator},(_,i)=>'<span class="cy-pa-fraction-cell '+(i<spec.numerator?'is-given':'')+'"></span>').join('')+'</div>';
+      visual=paNode('div','cy-pa-fraction-grid');
+      for(let i=0;i<spec.denominator;i++)visual.appendChild(paNode('span','cy-pa-fraction-cell '+(i<spec.numerator?'is-given':'')));
       caption=spec.label+'：把一个整体平均分成 '+spec.denominator+' 份，先看题目说的是其中哪 '+spec.numerator+' 份。';
     }else if(spec.type==='bar'){
-      const labels=spec.numbers.map(x=>escapeHtml(x)).join('、');
-      visual='<div class="cy-pa-bar-model"><div class="cy-pa-bar-track"><span class="cy-pa-bar-known">已知部分</span><span class="cy-pa-bar-unknown">待求 ?</span></div></div>';
+      const labels=spec.numbers.join('、');
+      visual=paNode('div','cy-pa-bar-model');
+      const track=paNode('div','cy-pa-bar-track');
+      track.append(paNode('span','cy-pa-bar-known','已知部分'),paNode('span','cy-pa-bar-unknown','待求 ?'));
+      visual.appendChild(track);
       caption='先把数量关系看成“整体—已知部分—待求部分”。题目里出现的数有：'+labels+'。先别急着计算，先判断每个数属于哪一部分。';
     }else if(spec.type==='shape'){
-      visual='<div class="cy-pa-shape-box"><span class="cy-pa-shape '+spec.shape+'">'+(spec.shape==='triangle'?'':escapeHtml(spec.label)+' · ?')+'</span></div>';
+      visual=paNode('div','cy-pa-shape-box');
+      visual.appendChild(paNode('span','cy-pa-shape '+spec.shape,spec.shape==='triangle'?'':spec.label+' · ?'));
       caption='先把'+spec.label+'画出来，再把题目给出的长度、角度或位置标在对应边上；问号只放在题目真正要求的量上。';
     }else if(spec.type==='numberline'){
       const values=spec.numbers.map(Number).filter(Number.isFinite),min=Math.min(...values),max=Math.max(...values),span=Math.max(1,max-min);
-      visual='<div class="cy-pa-numberline"><div class="cy-pa-numberline-line"></div>'+values.map(v=>'<span class="cy-pa-numberline-tick" style="left:'+((v-min)/span*88+6)+'%">'+escapeHtml(v)+'</span>').join('')+'</div>';
+      visual=paNode('div','cy-pa-numberline');visual.appendChild(paNode('div','cy-pa-numberline-line'));
+      values.forEach(v=>{const tick=paNode('span','cy-pa-numberline-tick',v);tick.style.left=((v-min)/span*88+6)+'%';visual.appendChild(tick)});
       caption='把题目给出的数先放到数轴上，再判断是向前、向后，还是比较两点之间的距离。';
     }
-    el.innerHTML='<b>理解小图</b>'+visual+'<small>'+caption+'</small>';
+    el.appendChild(paNode('b','','理解小图'));
+    if(visual)el.appendChild(visual);
+    el.appendChild(paNode('small','',caption));
     chat.appendChild(el);chat.scrollTop=chat.scrollHeight;
   };
   const maybeAddLearningVisual=(questionText,ctx)=>{
@@ -2149,15 +2169,26 @@ _ASSISTANT_SNIPPET = r'''
     return picked.length?picked:pool.slice(0,3);
   };
   const normalizeGuides=input=>Array.isArray(input)?input.map(g=>({id:g.key||'guide',title:g.title||'功能入口',href:g.path||'/v1',icon:'↗',hint:g.description||'点击进入对应功能'})):guideCandidates(input);
-  const guideCardsHtml=guides=>guides.map(g=>'<a class="cy-pa-guide-card" href="'+escapeHtml(g.href)+'" data-pa-guide="'+escapeHtml(g.id)+'"><span class="cy-pa-guide-visual" role="img" aria-label="'+escapeHtml(g.title)+'页面示意图"><span class="cy-pa-guide-bar"></span><span class="cy-pa-guide-page"><span class="cy-pa-guide-icon">'+escapeHtml(g.icon)+'</span><span class="cy-pa-guide-lines"><i></i><i></i></span></span></span><span class="cy-pa-guide-copy"><b>'+escapeHtml(g.title)+'</b><small>'+escapeHtml(g.hint)+'</small></span></a>').join('');
+  const guideCardNodes=guides=>guides.map(g=>{
+    const card=paNode('a','cy-pa-guide-card',null,{href:paLocalHref(g.href),'data-pa-guide':g.id});
+    const visual=paNode('span','cy-pa-guide-visual',null,{role:'img','aria-label':g.title+'页面示意图'});
+    const page=paNode('span','cy-pa-guide-page'),lines=paNode('span','cy-pa-guide-lines');
+    lines.append(paNode('i'),paNode('i'));
+    page.append(paNode('span','cy-pa-guide-icon',g.icon),lines);
+    visual.append(paNode('span','cy-pa-guide-bar'),page);
+    const copy=paNode('span','cy-pa-guide-copy');
+    copy.append(paNode('b','',g.title),paNode('small','',g.hint));
+    card.append(visual,copy);return card;
+  });
   const renderGuideGrid=input=>{
     const grid=document.getElementById('cy-pa-guide-grid');if(!grid)return;
-    grid.innerHTML=guideCardsHtml(normalizeGuides(input));
+    grid.replaceChildren(...guideCardNodes(normalizeGuides(input)));
   };
   const addInlineGuideCards=input=>{
     const guides=normalizeGuides(input);if(!guides.length)return;
     const box=document.createElement('div');box.className='cy-pa-guide cy-pa-inline-guide';
-    box.innerHTML='<div class="cy-pa-guide-title">对应功能 · 点卡片直达</div><div class="cy-pa-guide-grid">'+guideCardsHtml(guides)+'</div>';
+    const grid=paNode('div','cy-pa-guide-grid');grid.append(...guideCardNodes(guides));
+    box.append(paNode('div','cy-pa-guide-title','对应功能 · 点卡片直达'),grid);
     chat.appendChild(box);
     box.scrollIntoView({block:'nearest'});
   };
@@ -2245,7 +2276,13 @@ _ASSISTANT_SNIPPET = r'''
     let failTo=returnTo;
     try{const u=new URL(returnTo,location.origin);u.searchParams.set('followup',String(reviewId));failTo=u.pathname+u.search+u.hash}catch{}
     bar.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid #bfd2f4;border-radius:14px;background:#fff;box-shadow:0 10px 30px rgba(16,24,40,.18)';
-    bar.innerHTML='<span style="font-size:12px;font-weight:800;color:#a8101c;flex:1 1 100%">请在当前页面验收反馈 #'+escapeHtml(reviewId)+'</span><a href="'+escapeHtml(failTo)+'" style="flex:1 1 0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#fff;color:#a33;border:1px solid #e2b8b8;border-radius:10px;padding:8px 11px;font-size:12px;font-weight:800">未通过 · 追加反馈</a><a href="'+escapeHtml(returnTo)+'" style="flex:1 1 0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#a8101c;color:#fff;border-radius:10px;padding:8px 11px;font-size:12px;font-weight:800">验收完成 · 返回</a>';
+    const title=paNode('span','','请在当前页面验收反馈 #'+reviewId);
+    title.style.cssText='font-size:12px;font-weight:800;color:#a8101c;flex:1 1 100%';
+    const failLink=paNode('a','','未通过 · 追加反馈',{href:paLocalHref(failTo)});
+    failLink.style.cssText='flex:1 1 0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#fff;color:#a33;border:1px solid #e2b8b8;border-radius:10px;padding:8px 11px;font-size:12px;font-weight:800';
+    const returnLink=paNode('a','','验收完成 · 返回',{href:paLocalHref(returnTo)});
+    returnLink.style.cssText='flex:1 1 0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#a8101c;color:#fff;border-radius:10px;padding:8px 11px;font-size:12px;font-weight:800';
+    bar.append(title,failLink,returnLink);
     document.body.appendChild(bar);
     // Feedback #348: on phones the page's own fixed bottom navigation covered
     // this bar, hiding both actions (teachers could not return to their
@@ -2291,30 +2328,46 @@ _ASSISTANT_SNIPPET = r'''
   async function loadFeedbackHistory(){
     const box=document.getElementById('cy-pa-history');if(!box)return;
     const ticket=lifecycle.capture();
-    box.innerHTML='<div class="cy-pa-note">正在读取你的反馈记录…</div>';
+    box.replaceChildren(paNote('正在读取你的反馈记录…'));
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
       const data=await r.json();if(!lifecycle.current(ticket)||readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
       checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
-      const head='<div class="cy-pa-history-item"><b>反馈奖励</b><small>已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 待处理 '+Number(summary.pendingFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</small></div>';
-      box.innerHTML=head+(items.length?items.map(x=>{
+      const head=paNode('div','cy-pa-history-item');
+      head.append(paNode('b','','反馈奖励'),paNode('small','','已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 待处理 '+Number(summary.pendingFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分'));
+      const records=items.map(x=>{
         const id=Number(x.id),canFollow=x.canFollowUp===true,canConfirm=x.canConfirm===true,accepted=x.terminalAccepted===true,confirmed=x.userDecision?.status==='confirmed';
         const reviewedId=new URLSearchParams(location.search).get('reviewed');
         const reviewed=String(reviewedId||'')===String(id);
-        const reviewHref=canConfirm?feedbackReviewHref(x):'';
-        const receipt=x.receipt?'<small><b>处理回执：</b>'+escapeHtml(x.receipt)+'</small>':'';
-        const terminal=accepted?'<small>该反馈已验收。如有新的问题或需求，请提交一条新反馈。</small>':'';
-        const actions=accepted?'':('<div class="cy-pa-history-actions">'+
-          (canConfirm?'<a class="btn cy-pa-review-link" href="'+escapeHtml(reviewHref)+'">'+(reviewed?'重新去验收':'已处理 · 点击去验收')+'</a>':'')+
-          ((reviewed||canConfirm)&&canFollow?'<button type="button" data-pa-followup-toggle="'+id+'">追加反馈</button>':'')+
-          (canConfirm?'<button class="btn primary" type="button" data-pa-confirm-feedback="'+id+'">确认已达预期</button>':'')+
-          (confirmed?'<span class="cy-pa-note">你已确认达到预期，等待最终验收。</span>':'')+
-          '</div>');
-        const followForm=canFollow?'<div data-pa-followup-form="'+id+'" hidden><textarea maxlength="1200" data-pa-followup-text="'+id+'" placeholder="补充新的现象、截图说明或后续建议"></textarea><label class="cy-pa-attachment">📷 添加照片 <input type="file" accept="image/jpeg,image/png,image/webp" data-pa-followup-photo="'+id+'"></label><button class="btn primary" type="button" data-pa-followup-submit="'+id+'">提交追加反馈</button></div>':'';
-        return '<div class="cy-pa-history-item" data-pa-history-id="'+id+'"><b>'+escapeHtml(x.category||'产品反馈')+' · '+escapeHtml(x.statusLabel||'已收到')+'</b><small>'+escapeHtml(x.message||'')+'</small>'+receipt+'<small>'+escapeHtml(x.createdAt||'')+(x.rewardPoints?' · 奖励 '+Number(x.rewardPoints)+' 分':'')+'</small>'+terminal+actions+followForm+'</div>';
-      }).join(''):'<div class="cy-pa-note">还没有提交过反馈。</div>');
+        const item=paNode('div','cy-pa-history-item',null,{'data-pa-history-id':id});
+        item.append(paNode('b','',(x.category||'产品反馈')+' · '+(x.statusLabel||'已收到')),paNode('small','',x.message||''));
+        if(x.receipt){
+          const receipt=paNode('small');receipt.appendChild(paNode('b','','处理回执：'));
+          receipt.append(String(x.receipt));item.appendChild(receipt);
+        }
+        item.appendChild(paNode('small','',(x.createdAt||'')+(x.rewardPoints?' · 奖励 '+Number(x.rewardPoints)+' 分':'')));
+        if(accepted)item.appendChild(paNode('small','','该反馈已验收。如有新的问题或需求，请提交一条新反馈。'));
+        else{
+          const actions=paNode('div','cy-pa-history-actions');
+          if(canConfirm)actions.appendChild(paNode('a','btn cy-pa-review-link',reviewed?'重新去验收':'已处理 · 点击去验收',{href:paLocalHref(feedbackReviewHref(x))}));
+          if((reviewed||canConfirm)&&canFollow)actions.appendChild(paNode('button','','追加反馈',{type:'button','data-pa-followup-toggle':id}));
+          if(canConfirm)actions.appendChild(paNode('button','btn primary','确认已达预期',{type:'button','data-pa-confirm-feedback':id}));
+          if(confirmed)actions.appendChild(paNode('span','cy-pa-note','你已确认达到预期，等待最终验收。'));
+          item.appendChild(actions);
+        }
+        if(canFollow){
+          const form=paNode('div','',null,{'data-pa-followup-form':id});form.hidden=true;
+          form.appendChild(paNode('textarea','',null,{maxlength:'1200','data-pa-followup-text':id,placeholder:'补充新的现象、截图说明或后续建议'}));
+          const label=paNode('label','cy-pa-attachment','📷 添加照片 ');
+          label.appendChild(paNode('input','',null,{type:'file',accept:'image/jpeg,image/png,image/webp','data-pa-followup-photo':id}));
+          form.append(label,paNode('button','btn primary','提交追加反馈',{type:'button','data-pa-followup-submit':id}));
+          item.appendChild(form);
+        }
+        return item;
+      });
+      box.replaceChildren(head,...(records.length?records:[paNote('还没有提交过反馈。')]));
       const params=new URLSearchParams(location.search),focusId=params.get('focus'),followupId=params.get('followup');
       if(focusId){
         const target=box.querySelector('[data-pa-history-id="'+CSS.escape(String(focusId))+'"]');
@@ -2330,33 +2383,35 @@ _ASSISTANT_SNIPPET = r'''
         const input=box.querySelector('[data-pa-followup-text="'+CSS.escape(String(followupId))+'"]');
         if(form){form.hidden=false;setTimeout(()=>input?.focus(),80)}
       }
-    }catch(err){if(!lifecycle.current(ticket))return;box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
+    }catch(err){if(!lifecycle.current(ticket))return;box.replaceChildren(paNote('反馈记录读取失败：'+(err.message||'请稍后重试')))}
   }
   async function loadFeedbackDropdownRecords(){
     const box=document.getElementById('cy-pa-feedback-dropdown-records');if(!box)return;
     const ticket=lifecycle.capture();
-    box.innerHTML='<div class="cy-pa-note">正在读取反馈记录…</div>';
+    box.replaceChildren(paNote('正在读取反馈记录…'));
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
       const data=await r.json();if(!lifecycle.current(ticket)||readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
       checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
-      const summaryHtml='<div class="cy-pa-note"><b>反馈记录</b> · 已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</div>';
-      const recordsHtml=items.length?items.map(x=>{
+      const summaryNode=paNote('');
+      summaryNode.append(paNode('b','','反馈记录'),' · 已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分');
+      const records=items.map(x=>{
         const id=Number(x.id),follow=x.canFollowUp===true&&x.terminalAccepted!==true,canConfirm=x.canConfirm===true;
-        const processedCta=canConfirm?'<a class="primary" data-pa-dropdown-review="'+id+'" href="'+escapeHtml(feedbackReviewHref(x))+'">已处理 · 点击去验收</a>':'';
-        return '<div class="cy-pa-feedback-dropdown-record" data-pa-dropdown-record="'+id+'">'+
-          '<b>'+escapeHtml(x.category||'产品反馈')+' · '+escapeHtml(x.statusLabel||'已收到')+'</b>'+
-          '<small>'+escapeHtml(x.message||'')+'</small>'+
-          '<small><b>取用状态：</b>'+escapeHtml(x.statusLabel||'已收到')+' · <b>奖励分：</b>'+Number(x.rewardPoints||0)+'</small>'+
-          '<small><b>回执：</b>'+escapeHtml(x.receipt||'已收到，等待处理回执')+'</small>'+
-          '<div class="cy-pa-feedback-dropdown-actions">'+processedCta+'<button type="button" data-pa-dropdown-open="'+id+'">查看记录</button>'+
-          (follow?'<button type="button" data-pa-dropdown-followup="'+id+'">追加反馈（可传照片）</button>':'')+
-          '</div></div>';
-      }).join(''):'<div class="cy-pa-note">还没有提交过反馈。</div>';
-      box.innerHTML=summaryHtml+recordsHtml;
-    }catch(err){if(!lifecycle.current(ticket))return;box.innerHTML='<div class="cy-pa-note">反馈记录读取失败：'+escapeHtml(err.message||'请稍后重试')+'</div>'}
+        const item=paNode('div','cy-pa-feedback-dropdown-record',null,{'data-pa-dropdown-record':id});
+        item.append(paNode('b','',(x.category||'产品反馈')+' · '+(x.statusLabel||'已收到')),paNode('small','',x.message||''));
+        const status=paNode('small');
+        status.append(paNode('b','','取用状态：'),String(x.statusLabel||'已收到')+' · ',paNode('b','','奖励分：'),String(Number(x.rewardPoints||0)));
+        const receipt=paNode('small');receipt.append(paNode('b','','回执：'),String(x.receipt||'已收到，等待处理回执'));
+        const actions=paNode('div','cy-pa-feedback-dropdown-actions');
+        if(canConfirm)actions.appendChild(paNode('a','primary','已处理 · 点击去验收',{'data-pa-dropdown-review':id,href:paLocalHref(feedbackReviewHref(x))}));
+        actions.appendChild(paNode('button','','查看记录',{type:'button','data-pa-dropdown-open':id}));
+        if(follow)actions.appendChild(paNode('button','','追加反馈（可传照片）',{type:'button','data-pa-dropdown-followup':id}));
+        item.append(status,receipt,actions);return item;
+      });
+      box.replaceChildren(summaryNode,...(records.length?records:[paNote('还没有提交过反馈。')]));
+    }catch(err){if(!lifecycle.current(ticket))return;box.replaceChildren(paNote('反馈记录读取失败：'+(err.message||'请稍后重试')))}
   }
   document.getElementById('cy-pa-feedback-dropdown-records')?.addEventListener('click',event=>{
     const follow=event.target.closest('[data-pa-dropdown-followup]');

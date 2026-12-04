@@ -186,9 +186,7 @@ def test_pages_run_the_guide_and_open_the_point_on_the_map():
     for text in ("这一步不会", "再想想：", "最后：自己写出这道题的答案", "还是不会，看答案", "写好了，对答案", "/progress",
                  "这道题在你的知识地图上", "你已经会：", "你以前做对过一道相关的题", "/v1/my-knowledge-map#node=", "去做同类题", "看下一步"):
         assert text in html, text
-    # Homework business rendering remains DOM-only. The shared assistant has
-    # its own renderer and separate application/browser coverage.
-    from changying.web.homework_assistant_pages import PAGE_JS
-    assert "innerHTML" not in PAGE_JS
+    # Include shared assistant and feedback scripts in the page safety boundary.
+    assert "innerHTML" not in html
     assert 'changying-assistant-lifecycle' in html
     assert "[#&]node=" in student_map_page_html()

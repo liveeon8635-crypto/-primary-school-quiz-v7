@@ -299,8 +299,7 @@ import changying.web.v1 as v1_module
 with TestClient(app) as client:
     page = client.get("/v1/homework")
     assert page.status_code == 200 and "晚托作业助手" in page.text
-    from changying.web.homework_assistant_pages import PAGE_JS
-    assert "innerHTML" not in PAGE_JS and "eval(" not in page.text
+    assert "innerHTML" not in page.text and "eval(" not in page.text
     assert 'changying-assistant-lifecycle' in page.text
     assert "no-cache" in page.headers["cache-control"]
     html = v1_module.v1_html()

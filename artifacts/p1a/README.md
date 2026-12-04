@@ -9,6 +9,8 @@
 | after-mobile.png | 新助手实际点击发送并展示 fixture 回复，缩小视口检查输入区；不是 iPad 软键盘实测 |
 | capture_before.py | 原基线截图复现脚本；只读 git，临时 SQLite，不连接生产 |
 | check_baseline_failures.py | main 原始生产 Python 源码加载器，独立复现两项既有对战测试失败；不改源码或 checkout |
+| ci-regression-repair.md | 独立复核后十项新增 CI 回归的修复范围，以及精确 main 23 项失败逐项分类 |
+| ci-failure-comparison.json | 精确 main 与修复前 PR 两次远端全仓 CI 的完整失败名单差集 |
 | preview-evidence.json | Browser pane 中正常免费注册、登录后真实教师导航问答的观察结果；内部截图未导出 |
 
 前后截图的业务数据不完全相同，不能用作严格同状态像素对比；它们用于核对面板形态和唯一入口。页面源代码仍沿用各自伙伴形象、题目专业提示与反馈业务。

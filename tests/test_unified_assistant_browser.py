@@ -4,6 +4,7 @@ Network fixtures deliberately delay responses and ignore abort to exercise owner
 not merely AbortController. Server authorization is covered separately.
 """
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -275,3 +276,87 @@ def test_late_feedback_read_is_discarded_on_scope_reset(browser_page, kind):
     expect(page.locator('#cy-pa-history')).not_to_contain_text('旧范围反馈内容')
     expect(page.locator('#cy-pa-feedback-dropdown-records')).not_to_contain_text('旧范围反馈内容')
     expect(page.locator('#cy-pa-processed-notice')).to_be_hidden()
+
+
+@pytest.mark.parametrize('surface', ['menu', 'records', 'center'])
+def test_feedback_content_is_text_and_actions_remain_wired(browser_page, surface):
+    page, pending, calls, errors = browser_page
+    unsafe = '<img src=x onerror="window.feedbackInjected=true">'
+    record = {'id': 81, 'canConfirm': True, 'canFollowUp': True,
+              'message': unsafe, 'category': unsafe, 'receipt': unsafe,
+              'submittedBy': unsafe, 'createdAt': unsafe,
+              'followUps': [{'message': unsafe, 'at': unsafe}]}
+    writes = []
+    page.route('**/v1/product-feedback/mine', lambda route: route.fulfill(
+        json={'ok': True, 'records': [record], 'rewardSummary': {}}))
+
+    def record_write(route):
+        writes.append((route.request.url, route.request.post_data_json))
+        route.fulfill(json={'ok': True})
+
+    page.route('**/v1/product-feedback/mine/81/follow-up', record_write)
+    if surface == 'center':
+        page.evaluate('window.ChangyingFeedbackCenter.open()')
+        host = page.locator('#cy-fc-body')
+    else:
+        page.evaluate('window.ChangyingAssistant.open()')
+        page.locator('#cy-pa-feedback-menu-button').click()
+        if surface == 'records':
+            page.locator('[data-pa-tab="records"]').click()
+        host = page.locator('#cy-pa-history' if surface == 'records'
+                            else '#cy-pa-feedback-dropdown-records')
+    expect(host).to_contain_text(unsafe)
+    assert host.locator('img, script').count() == 0
+    assert page.evaluate('Boolean(window.feedbackInjected)') is False
+    if surface == 'center':
+        expect(host.locator('[data-cy-fc-ack="81"]')).to_be_visible()
+        expect(host.locator('a.cy-fc-review')).to_have_attribute('href', re.compile(r'^/v1\?'))
+        host.locator('[data-cy-fc-followup-toggle="81"]').click()
+        host.locator('[data-cy-fc-followup-input="81"]').fill('隔离环境追加内容')
+        host.locator('[data-cy-fc-followup-submit="81"]').click()
+        expect(host.locator('[data-cy-fc-record="81"]')).to_be_visible()
+        page.wait_for_timeout(100)
+        assert len(writes) == 1
+        assert writes[0][1] == {'message': '隔离环境追加内容'}
+    assert not errors
+
+
+@pytest.mark.parametrize('question,visual', [
+    ('如何理解 2/3？', '.cy-pa-fraction-grid'),
+    ('共有 8 个，用去 3 个', '.cy-pa-bar-track'),
+    ('长方形的边有什么关系', '.cy-pa-shape.rectangle'),
+    ('正方形的边有什么关系', '.cy-pa-shape.square'),
+    ('三角形的边有什么关系', '.cy-pa-shape.triangle'),
+    ('圆形应该怎么观察', '.cy-pa-shape.circle'),
+    ('数轴上 2 和 8 的距离', '.cy-pa-numberline'),
+])
+def test_learning_visuals_and_navigation_cards_use_safe_live_nodes(browser_page, question, visual):
+    page, pending, calls, errors = browser_page
+    page.evaluate("""question=>{const card=document.createElement('div');card.className='ma-q-card';
+      card.appendChild(maBuildStemRow({text:question,options:['测试选项']},{}));
+      card.appendChild(el('button',{class:'ma-opt',text:'测试选项'}));
+      (document.getElementById('page')||document.body).appendChild(card);
+      window.ChangyingAssistant.invalidate()}""", question)
+    page.evaluate('window.ChangyingAssistant.open()')
+    page.locator('#cy-pa-input').fill('请提示第一步')
+    page.locator('#cy-pa-send').click()
+    page.wait_for_function("document.getElementById('cy-pa-send').disabled")
+    route, payload = pending.pop()
+    assert payload['active_assessment'] is True
+    assert payload['active_question_text'] == question
+    unsafe = '<img src=x onerror="window.guideInjected=true">'
+    route.fulfill(json={'ok': True, 'reply': '先观察图示。', 'cards': [
+        {'key': 'unsafe', 'title': unsafe, 'description': unsafe, 'path': 'javascript:alert(1)'},
+        {'key': 'valid', 'title': '继续学习', 'description': '回到学习页', 'path': '/v1/student'},
+    ]})
+    host = page.locator('#cy-pa-chat')
+    expect(host.locator(visual)).to_be_visible()
+    if 'fraction' in visual:
+        assert host.locator('.cy-pa-fraction-cell').count() == 3
+        assert host.locator('.cy-pa-fraction-cell.is-given').count() == 2
+    expect(host.locator('[data-pa-guide="unsafe"]')).to_contain_text(unsafe)
+    expect(host.locator('[data-pa-guide="unsafe"]')).to_have_attribute('href', '/v1')
+    expect(host.locator('[data-pa-guide="valid"]')).to_have_attribute('href', '/v1/student')
+    assert host.locator('img, script').count() == 0
+    assert page.evaluate('Boolean(window.guideInjected)') is False
+    assert not errors

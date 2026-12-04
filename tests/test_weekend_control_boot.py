@@ -15,11 +15,16 @@ const assert=require('node:assert/strict');
 class Element {
  constructor(tag){this.tag=tag;this.children=[];this.style={};this._text='';this.disabled=false}
  remove(){this.removed=true}appendChild(n){this.children.push(n);return n}setAttribute(k,v){if(k==='style')this.style.cssText=v;else this[k]=v}
- addEventListener(k,fn){this['on'+k]=fn}querySelectorAll(){return []}
+ addEventListener(k,fn){this['on'+k]=fn}
+ append(...items){items.forEach(n=>this.appendChild(typeof n==='string'?{textContent:n}:n))}
+ replaceChildren(...items){this.children=[];this._text='';this.append(...items)}
+ querySelector(selector){return this.querySelectorAll(selector)[0]||null}
+ querySelectorAll(selector){return nodes(this).slice(1).filter(n=>selector[0]==='#'?n.id===selector.slice(1):n.tag===selector)}
  set textContent(t){this._text=t;this.children=[]}get textContent(){return this._text+this.children.map(n=>n.textContent||'').join(' ')}
 }
 const rootNode=new Element('div'),back=new Element('a'),calls=[],intervals=[];
-global.document={body:new Element('body'),getElementById:()=>rootNode,querySelector:()=>back,createElement:t=>new Element(t),createTextNode:t=>({textContent:t}),addEventListener:()=>{}};
+// Routed pages also inject the shared feedback center, which mounts in head/body.
+global.document={head:new Element('head'),body:new Element('body'),getElementById:()=>rootNode,querySelector:()=>back,createElement:t=>new Element(t),createDocumentFragment:()=>new Element('fragment'),createTextNode:t=>({textContent:t}),addEventListener:()=>{}};
 global.window={addEventListener:()=>{}};global.location={search:'?s=42'};
 global.localStorage=global.sessionStorage={getItem:k=>k==='v717Token'?'test-token':null};
 global.requestAnimationFrame=()=>{};global.setInterval=fn=>{intervals.push(fn);return intervals.length};global.clearInterval=()=>{};

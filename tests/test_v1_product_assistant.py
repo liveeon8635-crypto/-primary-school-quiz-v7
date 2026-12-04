@@ -153,8 +153,8 @@ def test_product_assistant_visual_guides_follow_reply_context():
     assert "addInlineGuideCards(guideInput)" in html
     assert "Array.isArray(data.cards)&&data.cards.length?data.cards:text+' '+reply" in html  # exact-head-ci
     assert "renderGuideGrid()" in html
-    assert 'data-pa-guide="' in html
-    assert 'role="img"' in html
+    assert "'data-pa-guide':g.id" in html
+    assert "role:'img'" in html
     assert "页面示意图" in html
     assert "/v1/workspace" in html
     assert "/v1/student" in html
@@ -169,8 +169,10 @@ def test_product_assistant_visual_guides_are_not_empty_placeholder_markup():
     assert ".cy-pa-guide-card" in html
     assert ".cy-pa-guide-visual" in html
     assert "guideCandidates(input)" in html
-    assert "grid.innerHTML=guideCardsHtml(normalizeGuides(input))" in html
-    assert "box.innerHTML='<div class=\"cy-pa-guide-title\">对应功能 · 点卡片直达</div><div class=\"cy-pa-guide-grid\">'+guideCardsHtml(guides)+'</div>'" in html
+    assert "grid.replaceChildren(...guideCardNodes(normalizeGuides(input)))" in html
+    assert "box.append(paNode('div','cy-pa-guide-title','对应功能 · 点卡片直达'),grid)" in html
+    from changying.web.v1_product_assistant import _ASSISTANT_SNIPPET
+    assert "innerHTML" not in _ASSISTANT_SNIPPET
     assert "当前班级、课程、学生与待办" in html
     assert "连续学情、作业、错题与时间线" in html
     assert "孩子作业" in html
@@ -644,7 +646,7 @@ def test_feedback_314_precise_navigation_cards_are_returned_and_clickable(monkey
         }]
         html = rendered_v1()
         assert "Array.isArray(data.cards)&&data.cards.length?data.cards" in html
-        assert "href=\"'+escapeHtml(g.href)+'\"" in html
+        assert "href:paLocalHref(g.href),'data-pa-guide':g.id" in html
     finally:
         app.dependency_overrides.pop(implementation.current_user, None)
         app.dependency_overrides.pop(implementation.get_db, None)

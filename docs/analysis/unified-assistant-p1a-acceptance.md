@@ -1,6 +1,8 @@
 # P1-A 统一长缨助手：施工与验收记录
 
-状态：Draft PR 待独立复核；未合并、未部署。真实 iPad：`REAL_DEVICE_UNVERIFIED`。
+状态：Draft PR，独立复核发现 CI 新增回归，正在修复；尚未验收通过，未合并、未部署。真实 iPad：`REAL_DEVICE_UNVERIFIED`。
+
+2026-12-04 复核补充：精确 main 全仓 CI 为 1952 passed / 23 failed / 25 skipped，修复前 PR 为 2040 passed / 33 failed / 26 skipped。两次失败名单逐项比较，新增五项页面安全检查和五项周末课堂 DOM 模拟失败；先前 287 项本地定向通过不能替代全仓验收。修复范围、基线 23 项逐项分类及最新验证入口见 [`CI 回归修复记录`](../../artifacts/p1a/ci-regression-repair.md)。
 
 ## 范围和运行接线
 

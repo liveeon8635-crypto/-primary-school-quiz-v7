@@ -23,7 +23,7 @@ def test_feedback_center_is_mounted_only_through_assistant_dropdown_with_actions
     assert ">提反馈 ▾</button>" in html
     assert 'data-pa-tab="feedback"' in html
     assert 'data-pa-tab="records"' in html
-    assert 'id="cy-feedback-center-modal"' in html
+    assert "id:'cy-feedback-center-modal'" in html
     assert "/v1/product-feedback/mine" in html
     assert "取用状态：" in html
     assert "处理回执" in html
@@ -169,12 +169,13 @@ def test_feedback_center_preserves_reward_and_followup_detail_in_merged_view():
     assert "rewardPoints" in script
     assert "rewardStatus" in script
     assert "rewardSummary" in script
-    assert 'data-cy-fc-reward="' in script
+    assert "'data-cy-fc-reward':id" in script
     assert "followUps" in script
-    assert 'data-cy-fc-followups="' in script
+    assert "'data-cy-fc-followups':id" in script
     assert "追加反馈（" in script
-    assert 'data-cy-fc-followup-toggle="' in script
-    assert 'data-cy-fc-followup-submit="' in script
+    assert "'data-cy-fc-followup-toggle':id" in script
+    assert "'data-cy-fc-followup-submit':id" in script
+    assert "innerHTML" not in script
     assert "/follow-up" in script
 
 
@@ -188,7 +189,7 @@ def test_admin_feedback_records_are_school_scoped_but_actions_remain_owner_only(
     assert '"canFollowUp"' in backend
     assert "record.canFollowUp!==false" in frontend
     assert "提交人：" in frontend
-    assert 'data-cy-fc-reward="' in frontend
+    assert "'data-cy-fc-reward':id" in frontend
     assert "追加反馈（" in frontend
 
 
@@ -225,12 +226,12 @@ def test_feedback_confirmation_is_offered_whenever_awaiting_user_confirmation():
     assert "reviewed='+encodeURIComponent" in backend
     assert "验收完成 · 返回" in backend
     assert "已处理 · 点击去验收" in backend
-    assert "(canConfirm?'<button class=\"btn primary\" type=\"button\" data-pa-confirm-feedback=" in backend
+    assert "if(canConfirm)actions.appendChild(paNode('button','btn primary','确认已达预期',{type:'button','data-pa-confirm-feedback':id}))" in backend
     assert "reviewed&&canConfirm" not in backend
     assert "(reviewed||canConfirm)&&canFollow" in backend
     assert "reviewed='+encodeURIComponent" in center
     assert "已处理 · 点击去验收" in center
-    assert "(canConfirm&&own?'<button class=\"green\" data-cy-fc-ack=" in center
+    assert "else if(canConfirm&&own)actions.appendChild(node('button','green','确认已达预期',{'data-cy-fc-ack':id}))" in center
     assert "reviewed&&canConfirm" not in center
 
 
