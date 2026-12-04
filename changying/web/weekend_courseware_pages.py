@@ -989,7 +989,7 @@ function cwRenderOneSlide(p,cur,idx,total,big,view,teacher){
         headerBar.appendChild(sceneBadge);
         if(audioScenes.length>1)headerBar.appendChild(sceneHint);
         figCol.appendChild(headerBar);
-        var sceneImg=el('img',{src:audioScenes[0].data_url,alt:audioScenes[0].alt||audioScenes[0].caption||cur.heading||'课文插图',style:'display:block;width:100%;max-height:'+(big?'48vh':'320px')+';object-fit:contain;background:#fdfaf3;border-radius:8px'});
+        var sceneImg=el('img',{src:audioScenes[0].data_url,alt:audioScenes[0].alt||audioScenes[0].caption||cur.heading||'课文插图',style:'display:block;width:100%;max-height:'+(big?'36vh':'320px')+';object-fit:contain;background:#fdfaf3;border-radius:8px'});
         figCol.appendChild(sceneImg);
         var sceneCap=el('div',{style:'margin-top:6px;font-size:12px;color:#6b4f3a;text-align:center;line-height:1.5',text:audioScenes[0].caption||''});
         figCol.appendChild(sceneCap);
@@ -1000,12 +1000,12 @@ function cwRenderOneSlide(p,cur,idx,total,big,view,teacher){
           return m+':'+(s<10?'0':'')+s;
         }
         if(audioScenes.length>1){
-          var strip=el('div',{style:'display:grid;grid-template-columns:repeat('+Math.min(audioScenes.length,3)+',minmax(0,1fr));gap:6px;margin-top:8px'});
+          var strip=el('div',{style:'display:grid;grid-template-columns:repeat('+Math.min(audioScenes.length,4)+',minmax(0,1fr));gap:6px;margin-top:8px'});
           audioScenes.forEach(function(sc,si){
             var btn=el('button',{type:'button','aria-pressed':si===0?'true':'false',style:'display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:8px;border:1px solid #eadcc4;background:#fff;color:#4b5563;cursor:pointer;text-align:center;min-width:0',onclick:function(){
               applyScene(si,true);
             }});
-            btn.appendChild(el('img',{src:sc.data_url,alt:sc.alt||sc.label||sc.caption||('画面'+(si+1)),style:'display:block;width:100%;height:'+(big?'64px':'48px')+';object-fit:cover;border-radius:5px'}));
+            btn.appendChild(el('img',{src:sc.data_url,alt:sc.alt||sc.label||sc.caption||('画面'+(si+1)),style:'display:block;width:100%;height:'+(big?'56px':'48px')+';object-fit:cover;border-radius:5px'}));
             btn.appendChild(el('span',{style:'font-size:11px;font-weight:700;line-height:1.3;word-break:break-word',text:(sc.label||('第'+(si+1)+'幕'))+' '+fmtAt(sc.at)}));
             sceneBtns.push(btn);
             strip.appendChild(btn);
@@ -1240,7 +1240,7 @@ function cwSlide(box,p,view,big,teacher){
   if(teacher&&slides.length>1){
     var nav=el('div',{class:'row',style:'margin-top:6px;justify-content:center;align-items:center'});
     nav.appendChild(el('button',{type:'button',text:'‹ 上一页',disabled:idx<=0,onclick:function(){view.slideIndex=Math.max(0,idx-1);box.textContent='';cwSlide(box,p,view,big,teacher)}}));
-    nav.appendChild(el('span',{class:'muted',text:'第 '+(idx+1)+' / '+slides.length+' 页'}));
+    nav.appendChild(el('span',{class:'muted',style:'white-space:nowrap',text:'第 '+(idx+1)+' / '+slides.length+' 页'}));
     nav.appendChild(el('button',{type:'button',text:'下一页 ›',disabled:idx>=slides.length-1,onclick:function(){view.slideIndex=Math.min(slides.length-1,idx+1);box.textContent='';cwSlide(box,p,view,big,teacher)}}));
     box.appendChild(nav);
   }

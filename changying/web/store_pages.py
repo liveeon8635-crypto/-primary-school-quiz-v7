@@ -120,13 +120,16 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 STORE_CLIENT_JS = r"""(function(){
   function el(id){ return document.getElementById(id); }
   function getToken(){
-    try { return localStorage.getItem("cy_token") || localStorage.getItem("token") || ""; } catch (_e) { return ""; }
+    try {
+      return sessionStorage.getItem("cy_token") || sessionStorage.getItem("token") ||
+             localStorage.getItem("cy_token") || localStorage.getItem("token") || "";
+    } catch (_e) { return ""; }
   }
   function api(url, method, body){
     var tok = getToken();
     var headers = { "Content-Type": "application/json" };
     if (tok) { headers["Authorization"] = "Bearer " + tok; }
-    var opts = { method: method || "GET", headers: headers };
+    var opts = { method: method || "GET", headers: headers, credentials: "same-origin" };
     if (body !== undefined) { opts.body = JSON.stringify(body); }
     return fetch(url, opts).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(j){
