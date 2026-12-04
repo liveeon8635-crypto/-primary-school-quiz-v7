@@ -179,6 +179,7 @@ PRIMARY_EXTRA_CHINESE_SPRINTS: dict[int, list[dict[str, Any]]] = {
         "slug": f"g{g}-chinese-error-reading-sprint",
         "subject": "语文",
         "grade": g,
+        "section": "comprehensive",
         "title": f"{g}年级·易错积累与阅读提分专项",
         "subtitle": "高频易错字词、语病修辞与阅读理解冲刺",
         "icon": "🔥",

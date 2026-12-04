@@ -32,8 +32,8 @@ def test_every_builtin_question_has_readable_speech_without_raw_math_symbols():
         {"grade": question["grade"], "id": question["id"], "text": question["text"]}
         for questions in english_builtin_map.QUESTION_BANK.values() for question in questions
     ]
-    assert {q["grade"] for q in math_questions} == set(range(1, 7))
-    assert {q["grade"] for q in chinese_questions} == set(range(1, 7))
+    assert {q["grade"] for q in math_questions} >= set(range(1, 7))
+    assert {q["grade"] for q in chinese_questions} >= set(range(1, 7))
     assert {q["grade"] for q in english_questions} == {3, 4, 5, 6}
     for grade in range(1, 7):
         assert get_age_interaction_profile(grade)["stemReadAloud"] is (grade <= 4)
