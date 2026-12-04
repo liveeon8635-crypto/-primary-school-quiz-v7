@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,18 +13,24 @@ from sqlalchemy import select
 
 from changying.services.marketplace_billing import ensure_marketplace_tables
 
-PACKS_ROOT = Path(__file__).resolve().parents[1] / "courseware_packs"
+DEFAULT_PACKS_ROOT = Path(__file__).resolve().parents[1] / "courseware_packs"
+PACKS_ROOT = DEFAULT_PACKS_ROOT
+
+
+def packs_root() -> Path:
+    custom = (os.getenv("COURSEWARE_PACKS_DIR") or "").strip()
+    return Path(custom) if custom else DEFAULT_PACKS_ROOT
 
 
 def _safe_pack_dir(pack_code: str) -> Path:
     code = (pack_code or "").strip()
     if not code or "/" in code or "\\" in code or ".." in code:
         raise HTTPException(400, "非法的课件包编号")
-    return PACKS_ROOT / code
+    return packs_root() / code
 
 
-def load_pack_manifest(pack_code: str) -> dict[str, Any] | None:
-    """Load manifest.json for a pack from changying/courseware_packs/<pack_code>/."""
+def _load_manifest_header(pack_code: str) -> tuple[Path, dict[str, Any]] | None:
+    """Load manifest.json metadata without eagerly parsing all referenced lesson files."""
     pack_dir = _safe_pack_dir(pack_code)
     manifest_path = pack_dir / "manifest.json"
     if not manifest_path.is_file():
@@ -34,29 +41,42 @@ def load_pack_manifest(pack_code: str) -> dict[str, Any] | None:
         raise HTTPException(500, f"课件包清单解析失败：{type(exc).__name__}")
     if not isinstance(data, dict):
         return None
+    return pack_dir, data
 
-    lessons: list[dict[str, Any]] = []
+
+def _iter_manifest_lessons(pack_dir: Path, data: dict[str, Any]):
+    """Stream lesson dicts one by one so large 16-lesson packs never spike memory."""
+    pack_root_resolved = str(pack_dir.resolve())
     for entry in data.get("lessons") or []:
         if isinstance(entry, str):
             sub_path = (pack_dir / entry).resolve()
-            if not str(sub_path).startswith(str(pack_dir.resolve())) or not sub_path.is_file():
+            if not str(sub_path).startswith(pack_root_resolved) or not sub_path.is_file():
                 continue
             item = json.loads(sub_path.read_text(encoding="utf-8"))
             if isinstance(item, dict):
-                lessons.append(item)
+                yield item
         elif isinstance(entry, dict):
-            lessons.append(entry)
+            yield entry
+
+
+def load_pack_manifest(pack_code: str) -> dict[str, Any] | None:
+    """Load manifest.json for a pack from changying/courseware_packs/<pack_code>/."""
+    loaded = _load_manifest_header(pack_code)
+    if loaded is None:
+        return None
+    pack_dir, data = loaded
     out = dict(data)
-    out["lessons"] = lessons
+    out["lessons"] = list(_iter_manifest_lessons(pack_dir, data))
     return out
 
 
 def list_disk_packs() -> dict[str, dict[str, Any]]:
     """Return metadata for all courseware packs available on disk."""
     result: dict[str, dict[str, Any]] = {}
-    if not PACKS_ROOT.is_dir():
+    root = packs_root()
+    if not root.is_dir():
         return result
-    for child in sorted(PACKS_ROOT.iterdir()):
+    for child in sorted(root.iterdir()):
         if not child.is_dir():
             continue
         mf = child / "manifest.json"
@@ -83,8 +103,45 @@ def list_disk_packs() -> dict[str, dict[str, Any]]:
     return result
 
 
-def _ensure_weekend_program(implementation: Any, db: Any, school_id: int) -> Any:
+def _ensure_weekend_program(
+    implementation: Any,
+    db: Any,
+    school_id: int,
+    *,
+    grade: int = 0,
+    semester: str = "",
+) -> Any:
     Program = implementation.TeachingProgram
+    target_grade = int(grade or 0)
+    target_semester = str(semester or "").strip()
+
+    if target_grade > 0:
+        sem_lower = target_semester.lower()
+        target_term = "春季" if ("春" in target_semester or "spring" in sem_lower) else "秋季"
+        q = select(Program).where(
+            Program.school_id == school_id,
+            Program.grade == target_grade,
+        )
+        if hasattr(Program, "term"):
+            q = q.where(Program.term == target_term)
+        matched = db.scalar(q.order_by(Program.id.asc()))
+        if matched is not None:
+            return matched
+        sem_label = target_semester or "2026-2027"
+        kwargs: dict[str, Any] = dict(
+            school_id=school_id,
+            title=f"{target_grade}年级{target_semester}周末互动培优课" if target_semester else f"{target_grade}年级周末互动培优课",
+            grade=target_grade,
+            semester=sem_label,
+            active=True,
+        )
+        if hasattr(Program, "term"):
+            kwargs["term"] = target_term
+        row = Program(**kwargs)
+        db.add(row)
+        db.flush()
+        return row
+
     row = db.scalar(
         select(Program)
         .where(Program.school_id == school_id, Program.active == True)
@@ -122,9 +179,10 @@ def install_pack_for_school(
     if on_conflict not in {"skip", "overwrite"}:
         raise HTTPException(400, "on_conflict 仅支持 skip 或 overwrite")
 
-    manifest = load_pack_manifest(pack_code)
-    if manifest is None:
+    loaded = _load_manifest_header(pack_code)
+    if loaded is None:
         raise HTTPException(404, f"课件包 {pack_code} 尚未上传内容资产，请先将标准课件包放入服务器目录")
+    pack_dir, manifest = loaded
 
     school_id = int(user.school_id)
     is_free_demo = bool(manifest.get("freeDemo", False))
@@ -141,8 +199,8 @@ def install_pack_for_school(
         if ent.expires_at is not None and ent.expires_at <= datetime.utcnow():
             raise HTTPException(403, "该课件包授权已到期，请续期后使用")
 
-    lessons_data = manifest.get("lessons") or []
-    if not lessons_data:
+    raw_lessons_entries = manifest.get("lessons") or []
+    if not raw_lessons_entries:
         raise HTTPException(400, "该课件包内暂无可安装的课时数据")
 
     from sqlalchemy import insert, update
@@ -151,7 +209,13 @@ def install_pack_for_school(
 
     cw_table = register_courseware_table(implementation)
     cw_table.create(bind=db.get_bind(), checkfirst=True)
-    prog = _ensure_weekend_program(implementation, db, school_id)
+    prog = _ensure_weekend_program(
+        implementation,
+        db,
+        school_id,
+        grade=int(manifest.get("grade") or 0),
+        semester=str(manifest.get("semester") or ""),
+    )
     Lesson = implementation.TeachingLesson
 
     installed_count = 0
@@ -159,7 +223,63 @@ def install_pack_for_school(
     overwritten_count = 0
     summary_lessons: list[dict[str, Any]] = []
 
-    for item in lessons_data:
+    for item in _iter_manifest_lessons(pack_dir, manifest):
+        # Native schemaVersion: 1 Changying bundle -> delegate lossless to structured importer!
+        if isinstance(item, dict) and item.get("schemaVersion") == 1 and isinstance(item.get("items"), list):
+            importer = getattr(implementation, "_import_weekend_structured_bundle", None)
+            if importer is None:
+                raise HTTPException(500, "原生整包导入引擎未就绪")
+            payload = dict(item)
+            payload["dryRun"] = False
+            payload["onConflict"] = on_conflict
+            if on_conflict == "overwrite":
+                subj_str = str(payload.get("subject") or "").strip()
+                md_tables = implementation.Base.metadata.tables
+                for sub_raw in payload.get("items") or []:
+                    lno = int((sub_raw or {}).get("lessonNo") or 0)
+                    if not subj_str or lno <= 0:
+                        continue
+                    existing_lessons = (
+                        db.query(implementation.TeachingLesson)
+                        .filter_by(
+                            school_id=int(user.school_id),
+                            subject=subj_str,
+                            lesson_no=lno,
+                        )
+                        .all()
+                    )
+                    for existing_lesson in existing_lessons:
+                        for q_tbl_name in ("teaching_questions", "weekend_written_questions"):
+                            q_tbl = md_tables.get(q_tbl_name)
+                            if q_tbl is not None and "lesson_id" in q_tbl.c:
+                                db.execute(q_tbl.delete().where(q_tbl.c.lesson_id == existing_lesson.id))
+                    if existing_lessons:
+                        db.flush()
+            res = importer(payload, user, db)
+            imp_cnt = int(res.get("imported") or 0)
+            blk_cnt = int(res.get("blocked") or 0)
+            fail_cnt = int(res.get("failed") or 0)
+            if fail_cnt > 0:
+                raise HTTPException(400, f"原生整包导入失败：{res.get('message') or '请检查整包字段'}")
+            if on_conflict == "overwrite" and imp_cnt > 0:
+                overwritten_count += imp_cnt
+            else:
+                installed_count += imp_cnt
+            skipped_count += blk_cnt
+            for sub_it in res.get("items") or []:
+                summary_lessons.append(
+                    {
+                        "lessonId": int(sub_it.get("lessonId") or 0),
+                        "subject": str(payload.get("subject") or ""),
+                        "lessonNo": int(sub_it.get("lessonNo") or 0),
+                        "title": str(sub_it.get("title") or ""),
+                        "action": "installed" if imp_cnt > 0 else "skipped",
+                        "coursewarePages": len((payload.get("courseware") or {}).get("pages") or []),
+                        "nativeSchema": 1,
+                    }
+                )
+            continue
+
         subject = str(item.get("subject") or "数学").strip()
         lesson_no = int(item.get("lessonNo") or item.get("lesson_no") or 1)
         title = str(item.get("title") or f"{subject}第 {lesson_no} 课").strip()[:160]

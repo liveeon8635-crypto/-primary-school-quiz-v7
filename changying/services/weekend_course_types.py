@@ -17,7 +17,7 @@ class WorkflowRevisionConflict(Exception):
 
 def practice_stage(course_type: str | None) -> int:
     """Stage where the existing written/choice task API accepts submissions."""
-    if course_type in COURSE_TYPES:
+    if course_type in COURSE_TYPES or course_type == "english":
         return 5
     return 4
 LESSON_CONTENT_FIELDS = (
@@ -136,6 +136,8 @@ def workflow_for(db: Any, implementation: Any, lesson: Any) -> Any | None:
 def course_type_for(db: Any, implementation: Any, lesson: Any) -> str | None:
     if str(lesson.subject) == "数学":
         return "math"
+    if str(lesson.subject) == "英语":
+        return "english"
     row = workflow_for(db, implementation, lesson)
     value = str(row.course_type) if row is not None else ""
     return value if value in COURSE_TYPES else None

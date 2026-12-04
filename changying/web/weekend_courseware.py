@@ -154,8 +154,8 @@ def _whole_stage_pages(raw: Any) -> list[str]:
 
 def stage_pages(lesson: Any, stage_no: int, course_type: str | None = "math") -> list[str]:
     """The pages the big screen pages through in this stage (slides or worked examples); empty when it has none."""
-    if course_type == "reading":
-        # Keep each Chinese stage as one cohesive block rather than splitting a reading passage into 20+ fragments.
+    if course_type in ("reading", "english"):
+        # Keep each Chinese/English stage as one cohesive block rather than splitting a reading passage into 20+ fragments.
         raw = {2: lesson.reading_plan, 5: lesson.closure_training}.get(stage_no, "")
         return _whole_stage_pages(raw)
     if course_type == "writing":
@@ -268,7 +268,7 @@ def _build_prepared_courseware(
                 else stage_pages(lesson, stage, course_type_for(db, implementation, lesson))
             )
         pages = page_cache[stage]
-        is_chinese = lesson.subject == "语文" or course_type_for(db, implementation, lesson) in ("reading", "writing")
+        is_chinese = lesson.subject in {"语文", "英语"} or course_type_for(db, implementation, lesson) in ("reading", "writing")
         raw_page = incoming.get("page")
         page: int | None = None if raw_page is None else int(raw_page)
         expected_text = str(incoming["expectedPageText"])
@@ -298,7 +298,7 @@ def _build_prepared_courseware(
         if pages and page is not None:
             if page >= len(pages) or not _same_page_text(pages[page], expected_text):
                 raise HTTPException(409, "教案页码或内容已变化，请重新匹配后再导入")
-        elif not is_chinese:
+        elif lesson.subject not in {"语文", "英语"}:
             raise HTTPException(409, "教案页码或内容已变化，请重新匹配后再导入")
         try:
             params = cw.clean(incoming["kind"], incoming["params"], lesson.reading_plan or "")
@@ -1521,7 +1521,7 @@ def courseware_for_session(implementation: Any, db: Any, row: Any, page_index: i
     approved = [i for i in all_items if i.get("approved") is not None and int(i["stage"]) == stage]
     if not approved:
         return None, ""
-    is_chinese_stage_slide = course_type in ("reading", "writing") and all(
+    is_chinese_stage_slide = course_type in ("reading", "writing", "english") and all(
         item.get("page") is None and item.get("kind") == "slide" for item in approved
     )
     if stage == practice_no and not is_chinese_stage_slide:
@@ -1739,6 +1739,8 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         if not pages:
             if stage_no == practice_no:
                 raise HTTPException(409, '请先审核通过随堂练习')
+            return None
+        if page is None and lesson.subject in {"语文", "英语"}:
             return None
         if page is None or not 0 <= page < len(pages):
             raise HTTPException(400, "这个环节有分页，请选择课件对应的页（例题）")

@@ -20,7 +20,11 @@ import json
 import re
 from typing import Any
 
-TEMPLATES = {"数学": ("rotation", "clock", "steps"), "语文": ("slide", "reading", "steps")}
+TEMPLATES = {
+    "数学": ("rotation", "clock", "steps"),
+    "语文": ("slide", "reading", "steps"),
+    "英语": ("slide", "reading", "steps"),
+}
 KIND_LABEL = {"rotation": "数学·图形旋转", "reading": "语文·阅读与文本依据", "clock": "数学·钟面指针旋转", "steps": "分步讲解", "slide": "图文幻灯片"}
 ANGLES = (90, 180, 270)
 LETTERS = "ABCDEF"
