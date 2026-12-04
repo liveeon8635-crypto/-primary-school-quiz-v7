@@ -33,6 +33,7 @@ ROLE_MENU_PAGE_IDS: dict[str, list[str]] = {
 
 ROLE_FLOW: dict[str, list[dict[str, str]]] = {
     "teacher": [
+        {"id": "unified_assistant", "page": "/v1/workspace", "title": "统一长缨助手：入口、上下文与反馈边界"},
         {"id": "teacher_dashboard", "page": "/v1/tool?page=teacher", "title": "教师工作台与产品主线"},
         {"id": "personal_workspace", "page": "/start", "title": "个人免费版：四色教学方块、管理窄条与更多功能"},
         {"id": "create_class", "page": "/v1/tool?page=classes", "title": "建立班级"},
@@ -69,6 +70,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "hub", "page": "/v1/tool", "title": "全部功能与关系"},
     ],
     "student": [
+        {"id": "unified_assistant", "page": "/v1/workspace", "title": "统一长缨助手：当前题提示与账号隔离"},
         {"id": "student_home", "page": "/v1/tool?page=student", "title": "学习首页"},
         {"id": "classroom", "page": "/v1/tool?page=syncLearning", "title": "同步课堂"},
         {"id": "assignments", "page": "/v1/tool?page=assignments", "title": "我的作业"},
@@ -87,6 +89,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "account", "page": "/v1/tool?page=account", "title": "我的账号与更多"},
     ],
     "parent": [
+        {"id": "unified_assistant", "page": "/v1/workspace", "title": "统一长缨助手：选择孩子后看学情"},
         {"id": "parent_home", "page": "/v1/tool?page=parent", "title": "家长首页"},
         {"id": "learning", "page": "/v1/tool?page=childLearning", "title": "孩子课程"},
         {"id": "assignments", "page": "/v1/tool?page=childAssignments", "title": "孩子作业"},
@@ -115,6 +118,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
 }
 
 STEP_RELATIONSHIPS: dict[str, dict[str, str]] = {
+    "unified_assistant": {"who": "当前登录的教师、学生或家长", "creates": "本次上下文中的助手建议；不自动修改教学记录", "visible_to": "当前账号；切换账号、孩子、课程或题目后清理对话", "other_role_sees": "其他账号看不到本次对话；学生答案和家长数据继续按原权限保护", "communication_tip": "一个助手按页面和任务调度导航、答题提示、游戏操作、教师流程和家长学情；主动进入反馈后才查询回执，登录自动通知待 P2 治理。", "next": "回到当前业务页面；需要反馈时主动打开反馈记录"},
     # 周末课、知识地图、应试专项：沙盒不模拟，只做导览（谁操作、产生什么、谁能看到、下一步去哪）。
     "teacher_weekend_plan": {"who": "教师", "creates": "每次课的教案、习题草稿、互动课件草稿", "visible_to": "教师；习题审核通过、课件审核通过后才进入课堂", "other_role_sees": "学生和家长此时什么都看不到", "communication_tip": "重新导入会保存原教案、习题和课件，可在“审改”恢复。导入后又编辑过或已有课堂记录时，系统保留当前内容。导入或 AI 写教案后，习题要在“习题审核”里逐题通过；至少通过 1 道才能开课，灰色按钮旁会写还差什么，第 4 环节实际可用随堂练习为 0 道时阻止开课并提示原因；互动课件未审核通过时开课前会弹窗确认。混合资料支持“导入混合资料并分组（例题讲解／随堂练习）”，不确定内容标为待定，不会默默塞入练习。题干提及图示但缺少配图时需显式勾选确认才能通过。开课后新通过的练习不会自动推入正在上课的课堂，需在控制页点“同步新增练习（+X 题）”手动补进，已有课堂记录与学生作答保持不变；习题审核顶部先显示例题几道（其中待审几道）和可用练习几道（其中待审几道），开课前就知道第 4 环节有没有题；例题要逐题点“核对通过”，例题内容一改会自动变回“已修改，待重新审核”，上线前的旧课显示“历史·已通过”；例题审核和互动课件审核分开记录，一项通过不代表另一项通过。练习也能“单独导入随堂练习（不动教案和例题）”，识别结果只进待审核候选，不动教案和例题。开课后新通过的练习需在控制页手动点“同步新增练习（+X 题）”补进当前课堂；已经通过的旧重复题可以“撤回通过（课堂记录保留）”，撤回后题目还在备课里，课堂记录不动。删题只影响课堂和打印，不改教案文字；仅调试、未实际上课时，可在备课页“撤销调试课堂”：核对名单后清除空课堂，保留教案；有学生作答、提示、积分或反馈时禁止撤销。之后可另行删除教案。互动课件预览从第 0 步开始，点一次“下一步”只展开一步；例题和随堂练习不能是同一道题，只改题号、标点或选项顺序会被拦下并标红“与例X重复”；需要配图却没有配到图的题，审核时会被拦下并提示“缺少配图”。", "next": "开课"},
     "teacher_weekend_class": {"who": "教师", "creates": "一节课堂记录、学生作答、待核验预批建议、老师正式批改、提示使用、强带弱讲题、积分", "visible_to": "教师控制页和大屏；预批仅本课老师可见，学生只在自己平板上看到当前环节允许的内容", "other_role_sees": "学生在“课堂练习”作答；预批不向学生、家长显示，正式批改仍按原公布规则展示", "communication_tip": "照片提交后先预批，点生成或重试后在本份答案旁显示排队与识别进度，完成后自动更新，未保存评语保留；老师逐项核验识别内容和参考答案，可修正识别后重新核对；采用建议并保存后才算正式批改。传错题、识别不清时人工核验，学生重交后旧建议失效", "next": "老师核验批改后生成课后总结与学情反馈"},

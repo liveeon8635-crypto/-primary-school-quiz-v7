@@ -349,6 +349,9 @@ class ProductAssistantBody(BaseModel):
     identity: str = Field(default="", max_length=160)
     tutorial_step: str = Field(default="", max_length=200)
     child_id: int | None = None
+    business_stage: str = Field(default="", max_length=80)
+    class_id: str = Field(default="", max_length=80)
+    course_id: str = Field(default="", max_length=80)
     active_assessment: bool = False
     active_question_text: str = Field(default="", max_length=1600)
     active_question_options: list[str] = Field(default_factory=list, max_length=8)
@@ -1411,10 +1414,20 @@ if(cyFeedbackWorkspace){
         user=Depends(implementation.current_user),
         db=Depends(implementation.get_db),
     ):
+        from changying.services.assistant_context import resolve_assistant_context
+
+        assistant_context = resolve_assistant_context(body, user)
         question = body.question.strip()
         role = str(getattr(user, "role", "") or "")
         navigation_cards = _guidance_cards(question, body.page, role=role)
         image = _decode_assistant_image(body)
+        if assistant_context["local_preferred"] and not image:
+            reply = _local_answer(question, "", body.page, body.tutorial_step, role=role)
+            if assistant_context["capability"] == "game":
+                reply = "知识对战请在游戏页选择可玩的科目并开始匹配，按本局显示的题目与倒计时作答；作答后按页面提示进行下一步。助手只解释操作，不代答、不选塔、不改积分。具体规则以当前游戏页显示为准。"
+                navigation_cards = [{"key": "game", "title": "知识对战", "path": "/v1/knowledge-battle", "description": "查看当前对局、玩法与操作提示"}]
+            return {"ok": True, "reply": reply, "source": "local", "degraded": False,
+                    "cards": navigation_cards, "context": assistant_context}
         learning_context = _role_learning_context(
             implementation,
             db,
@@ -1433,6 +1446,7 @@ if(cyFeedbackWorkspace){
             body.active_assessment,
         ):
             return {
+                "context": assistant_context,
                 "ok": True,
                 "reply": _clean_assistant_reply(
                     ("我已经关联到你当前正在做的这题。 " if body.active_question_text.strip() else "")
@@ -1500,6 +1514,7 @@ if(cyFeedbackWorkspace){
             # Unreviewed teacher/admin free text must not be sent to external AI as an
             # unauthenticated pure-teaching bypass; serve safe local navigation/help instead.
             return {
+                "context": assistant_context,
                 "ok": True,
                 "reply": _clean_assistant_reply(
                     _local_answer(
@@ -1527,6 +1542,7 @@ if(cyFeedbackWorkspace){
                 student_ids=target_student_ids,
             )
             return {
+                "context": assistant_context,
                 "ok": True,
                 "reply": _clean_assistant_reply(reply)[:5000],
                 "source": "ai",
@@ -1538,9 +1554,10 @@ if(cyFeedbackWorkspace){
                 reason = _image_failure_reason(exc)
                 print(json.dumps({"event": "PRODUCT_ASSISTANT_IMAGE_UNAVAILABLE", "reason": reason,
                                   "status": exc.status_code}, ensure_ascii=False), flush=True)
-                return {"ok": False, "reply": "图片暂时无法识别，请稍后重试或联系管理员检查图片模型配置。",
+                return {"context": assistant_context, "ok": False, "reply": "图片暂时无法识别，请稍后重试或联系管理员检查图片模型配置。",
                         "source": "image_unavailable", "reason": reason, "degraded": True}
             return {
+                "context": assistant_context,
                 "ok": True,
                 "reply": _clean_assistant_reply(
                     _local_answer(
@@ -1561,9 +1578,10 @@ if(cyFeedbackWorkspace){
                 reason = _image_failure_reason(exc)
                 print(json.dumps({"event": "PRODUCT_ASSISTANT_IMAGE_UNAVAILABLE", "reason": reason,
                                   "status": None}, ensure_ascii=False), flush=True)
-                return {"ok": False, "reply": "图片暂时无法识别，请稍后重试。",
+                return {"context": assistant_context, "ok": False, "reply": "图片暂时无法识别，请稍后重试。",
                         "source": "image_unavailable", "reason": reason, "degraded": True}
             return {
+                "context": assistant_context,
                 "ok": True,
                 "reply": _clean_assistant_reply(
                     _local_answer(
@@ -1845,7 +1863,7 @@ _ASSISTANT_SNIPPET = r'''
   #cy-pa-processed-notice[hidden]{display:none!important}#cy-pa-processed-notice{position:fixed;right:70px;bottom:max(calc(88px + env(safe-area-inset-bottom)),calc(var(--cy-feedback-review-lift,0px) + 4px));z-index:127;display:block;max-width:min(285px,calc(100vw - 94px));padding:9px 12px;border:1px solid #c8d8f2;border-radius:14px;background:#fff;color:#a8101c;box-shadow:0 8px 24px rgba(17,34,64,.2);font-size:12px;font-weight:800;line-height:1.35}#cy-product-assistant-fab[hidden]~#cy-pa-processed-notice:not([hidden]){display:none!important}.cy-pa-processed-record{display:flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap;color:inherit}.cy-pa-processed-record:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#3682ed;box-shadow:0 0 0 0 rgba(54,130,237,.5);animation:cy-pa-notice-pulse 1.6s ease-out infinite}@keyframes cy-pa-notice-pulse{70%{box-shadow:0 0 0 7px rgba(54,130,237,0)}100%{box-shadow:0 0 0 0 rgba(54,130,237,0)}}@media(prefers-reduced-motion:reduce){.cy-pa-processed-record:before{animation:none}}
   .cy-pa-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid #e2e8f1}.cy-pa-head b{display:block}.cy-pa-head small{display:block;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);line-height:1.35}.cy-pa-head-actions{display:flex;gap:6px}.cy-pa-head-actions .btn{min-height:36px;padding:7px 10px}
   .cy-pa-tabs{display:grid;grid-template-columns:1fr auto;padding:9px;gap:7px;background:#f7f9fc}.cy-pa-tab,.cy-pa-feedback-menu>button{border:1px solid #dbe4f1;background:#fff;border-radius:11px;padding:9px;font-weight:750}.cy-pa-tab.active,.cy-pa-feedback-menu>button.active{background:#eaf1ff;border-color:#bfd2f4;color:#a8101c}.cy-pa-feedback-menu{position:relative}.cy-pa-feedback-dropdown{position:absolute;right:0;top:calc(100% + 5px);z-index:4;min-width:150px;background:#fff;border:1px solid #dbe4f1;border-radius:11px;box-shadow:0 12px 30px rgba(17,34,64,.18);padding:5px;display:grid;gap:4px}.cy-pa-feedback-dropdown[hidden]{display:none}.cy-pa-feedback-dropdown button{border:0;background:#fff;text-align:left;border-radius:8px;padding:9px 10px;font-weight:700}.cy-pa-feedback-dropdown button:hover{background:#f1f5fb}.cy-pa-feedback-dropdown{width:min(350px,calc(100vw - 48px));max-height:min(460px,60dvh);overflow:auto}.cy-pa-feedback-dropdown-records{display:grid;gap:6px;border-top:1px solid #e6ebf2;margin-top:2px;padding-top:6px}.cy-pa-feedback-dropdown-record{border:1px solid #dbe4f1;border-radius:9px;padding:8px;background:#f8fbff;display:grid;gap:4px}.cy-pa-feedback-dropdown-record b{font-size:11px}.cy-pa-feedback-dropdown-record small{font-size:10px;color:#667085;line-height:1.4;overflow-wrap:anywhere}.cy-pa-feedback-dropdown-actions{display:flex;gap:5px;flex-wrap:wrap}.cy-pa-feedback-dropdown-actions button,.cy-pa-feedback-dropdown-actions a{border:1px solid #dbe4f1;background:#fff;padding:6px 8px;font-size:10px;border-radius:8px;text-decoration:none;color:#a8101c;font-weight:750}.cy-pa-feedback-dropdown-actions button.primary,.cy-pa-feedback-dropdown-actions a.primary{background:#a8101c;color:#fff;border-color:#a8101c}
-  .cy-pa-body{padding:10px 11px;overflow:auto}.cy-pa-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.cy-pa-quick button{border:1px solid #dbe4f1;background:#fff;border-radius:999px;padding:6px 8px;font-size:11px}
+  .cy-pa-body{padding:10px 11px;overflow:auto;min-height:0;flex:1}#cy-product-assistant-panel .cy-pa-head,#cy-product-assistant-panel .cy-pa-tabs{flex-shrink:0}html.cy-assistant-typing #cy-product-assistant-panel{bottom:var(--cy-assistant-keyboard,8px);max-height:calc(var(--cy-assistant-viewport,100vh) - 20px)}.cy-pa-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.cy-pa-quick button{border:1px solid #dbe4f1;background:#fff;border-radius:999px;padding:6px 8px;font-size:11px}
   .cy-pa-chat{display:grid;gap:9px;margin-bottom:10px}.cy-pa-msg{max-width:92%;padding:10px 11px;border-radius:13px;line-height:1.55;font-size:13px;white-space:pre-wrap}.cy-pa-msg.user{justify-self:end;background:#a8101c;color:#fff}.cy-pa-msg.assistant{justify-self:start;background:#f1f5fb;color:#1c2940}.cy-pa-sent-image{display:block;max-width:180px;max-height:180px;margin-top:7px;border-radius:9px;object-fit:contain;background:#fff}
   .cy-pa-learning-visual{justify-self:start;width:min(92%,330px);border:1px solid #dbe5f3;background:#fff;border-radius:14px;padding:10px;display:grid;gap:8px}.cy-pa-learning-visual b{font-size:12px;color:#a8101c}.cy-pa-learning-visual small{font-size:10px;color:var(--muted);line-height:1.45}.cy-pa-fraction-grid{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;height:42px}.cy-pa-fraction-cell{border:1px solid #9fb6da;border-radius:5px;background:#f5f8fd}.cy-pa-fraction-cell.is-given{background:#dbe8ff}.cy-pa-bar-model{display:grid;gap:5px}.cy-pa-bar-track{display:grid;grid-template-columns:1.15fr .85fr;height:42px;border:1px solid #9fb6da;border-radius:8px;overflow:hidden}.cy-pa-bar-known,.cy-pa-bar-unknown{display:grid;place-items:center;font-size:10px}.cy-pa-bar-known{background:#dbe8ff}.cy-pa-bar-unknown{background:#f7f9fc;border-left:1px dashed #9fb6da}.cy-pa-shape-box{height:86px;display:grid;place-items:center}.cy-pa-shape{border:2px solid #6c88b4;display:grid;place-items:center;color:#52647f;font-size:11px}.cy-pa-shape.rectangle{width:150px;height:68px}.cy-pa-shape.square{width:74px;height:74px}.cy-pa-shape.circle{width:74px;height:74px;border-radius:50%}.cy-pa-shape.triangle{width:0;height:0;border-left:48px solid transparent;border-right:48px solid transparent;border-bottom:78px solid #dbe8ff;border-top:0;position:relative}.cy-pa-numberline{position:relative;height:54px;margin:2px 8px}.cy-pa-numberline-line{position:absolute;left:0;right:0;top:24px;border-top:2px solid #6c88b4}.cy-pa-numberline-tick{position:absolute;top:17px;transform:translateX(-50%);font-size:9px;color:#52647f}.cy-pa-numberline-tick:before{content:'';display:block;width:1px;height:15px;background:#6c88b4;margin:0 auto 2px}
   .cy-pa-compose{display:grid;grid-template-columns:1fr auto;gap:7px}.cy-pa-compose textarea{min-height:58px;resize:none}.cy-pa-compose .btn{align-self:end}.cy-pa-image-picker{display:flex;align-items:center;gap:7px;font-size:11px;margin-top:7px}.cy-pa-image-picker input{max-width:205px}.cy-pa-image-status{color:#52647f;overflow-wrap:anywhere}
@@ -1897,16 +1915,16 @@ _ASSISTANT_SNIPPET = r'''
   const isVisibleQuestionNode=el=>Boolean(el&&(el.offsetParent!==null||el.getClientRects().length));
   const currentQuestionContext=()=>{
     const page=document.getElementById('page')||document.body;
-    const selectors=['.question','[data-question-text]','.question-text','.question-stem','.stem'];
+    const selectors=['.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem'];
     let question=null;
     for(const selector of selectors){
       question=[...page.querySelectorAll(selector)].find(isVisibleQuestionNode)||null;
       if(question)break;
     }
     if(!question)return emptyQuestionContext();
-    const root=question.closest('.card')||question.parentElement||page;
-    const options=[...root.querySelectorAll('.option,[data-option]')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,8);
-    const selected=root.querySelector('.option.selected,[data-option].selected,[aria-checked="true"]');
+    const root=question.closest('.ma-q-card,.card')||question.parentElement||page;
+    const options=[...root.querySelectorAll('.ma-opt,.option,[data-option]')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,8);
+    const selected=root.querySelector('.ma-opt.sel,.ma-opt[aria-pressed="true"],.option.selected,[data-option].selected,[aria-checked="true"]');
     const textInput=root.querySelector('#quizTextAnswer,input[type="text"],input[inputmode],textarea');
     const response=selected?String(selected.textContent||'').trim():(textInput?String(textInput.value||'').trim():'');
     const badges=[...root.querySelectorAll('.badge')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,4);
@@ -1927,7 +1945,41 @@ _ASSISTANT_SNIPPET = r'''
       active_question_response:response.slice(0,600)
     };
   };
-  const context=()=>{const chip=getIdentityChip();return {page:location.pathname+location.search,identity:String(chip?.textContent||'').trim(),tutorial_step:tutorialStep(),child_id:selectedChildID(),...currentQuestionContext()}};
+  const businessContext=()=>{
+    const params=new URLSearchParams(location.search);
+    const host=document.querySelector('[data-assistant-stage]');
+    const value=(key,aliases)=>{
+      if(host&&host.dataset[key])return String(host.dataset[key]);
+      try{if(typeof state!=='undefined'){for(const alias of aliases){if(state[alias]!=null)return String(state[alias])}}}catch(_e){}
+      for(const alias of aliases){if(params.has(alias))return params.get(alias)}
+      return '';
+    };
+    return {business_stage:host?.dataset.assistantStage||tutorialStep()||'overview',
+      class_id:value('classId',['classID','class_id','classId']),
+      course_id:value('courseId',['courseID','course_id','courseId','session_id','s'])};
+  };
+  const context=()=>{const chip=getIdentityChip();return {page:location.pathname+location.search+location.hash,identity:String(chip?.textContent||'').trim(),tutorial_step:tutorialStep(),child_id:selectedChildID(),...businessContext(),...currentQuestionContext()}};
+  const lifecycle=window.ChangyingAssistantLifecycle(()=>{
+    const c=context();
+    let view='',lesson='';
+    try{if(typeof state!=='undefined')view=String(state.page||'')}catch(_e){}
+    try{if(typeof PLAN_LESSON_SELECTION!=='undefined')lesson=JSON.stringify(PLAN_LESSON_SELECTION)}catch(_e){}
+    const selections=[...document.querySelectorAll('select[id*="class"],select[id*="course"],select[id*="lesson"],[data-assistant-context-key]')].map(el=>[el.id||el.dataset.assistantContextKey,el.value||el.dataset.assistantContextValue||'']);
+    return [readToken(),readUserId(),c.identity,c.page,view,lesson,selections,c.child_id,c.class_id,c.course_id,c.business_stage,
+      c.active_assessment,c.active_question_text,c.active_question_options,c.active_question_position];
+  },()=>{
+    chat.querySelectorAll('.cy-pa-msg:not(#cy-pa-welcome),.cy-pa-inline-guide,.cy-pa-learning-visual').forEach(el=>el.remove());
+    input.value='';send.disabled=false;send.textContent='发送';
+    const image=document.getElementById('cy-pa-query-image');if(image)image.value='';
+    const status=document.getElementById('cy-pa-query-image-status');if(status)status.textContent='未选择图片';
+    panel.hidden=true;
+    panel.removeAttribute('data-capability');
+    const draft=document.getElementById('cy-pa-feedback-text');if(draft)draft.value='';
+    const file=document.getElementById('cy-pa-feedback-file');if(file)file.value='';
+    const history=document.getElementById('cy-pa-history');if(history)history.replaceChildren();
+    const dropdown=document.getElementById('cy-pa-feedback-dropdown');if(dropdown)dropdown.hidden=true;
+    document.dispatchEvent(new CustomEvent('changying:assistant-reset'));
+  });
   const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const cleanReplyText=text=>String(text||'')
     .replace(/[\u200B\uFEFF\uFFFD]/g,'')
@@ -2106,9 +2158,10 @@ _ASSISTANT_SNIPPET = r'''
     box.scrollIntoView({block:'nearest'});
   };
 
-  async function postJson(path,body){
+  async function postJson(path,body,ticket){
     const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
-    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+    if(ticket&&!lifecycle.current(ticket))throw new Error('上下文已切换');
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:ticket?.signal});
     let data={};try{data=await r.json()}catch{}
     if(!r.ok)throw new Error(data.detail||'请求失败');
     return data;
@@ -2121,6 +2174,9 @@ _ASSISTANT_SNIPPET = r'''
     queryImageStatus.textContent=file?file.name+' · '+Math.ceil(file.size/1024)+' KB':'未选择图片';
   };
   async function ask(question){
+    lifecycle.sync();
+    if(!identityReady())return;
+    const ticket=lifecycle.begin();
     const file=queryImage.files?.[0];
     const text=String(question||'').trim()||(file?'请帮我看看这张图片。':'');
     if(!text)return;
@@ -2134,14 +2190,17 @@ _ASSISTANT_SNIPPET = r'''
         image_name:attachment.attachment_name,image_type:attachment.attachment_type,
         image_size:attachment.attachment_size,image_data:attachment.attachment_data
       }:{};
-      const data=await postJson('/v1/product-assistant/query',{question:text,...askContext,...image});
+      if(!lifecycle.current(ticket))return;
+      const data=await postJson('/v1/product-assistant/query',{question:text,...askContext,...image},ticket);
+      if(!lifecycle.current(ticket))return;
       if(!data.ok)throw new Error(data.reply||'图片暂时无法识别');
+      panel.dataset.capability=data.context?.capability||'navigation';
       addMessage('user',text+(file?'\n[图片] '+file.name:''),attachment?'data:'+attachment.attachment_type+';base64,'+attachment.attachment_data:'');
       input.value='';queryImage.value='';queryImageStatus.textContent='未选择图片';
       const reply=data.reply||'暂时没有可用回答。';
       addMessage('assistant',reply);maybeAddLearningVisual(text,askContext);const guideInput=Array.isArray(data.cards)&&data.cards.length?data.cards:text+' '+reply;if(askContext.active_assessment&&typeof guideInput==='string'){/* asking about the question on screen: answer only, no feature cards */}else{renderGuideGrid(guideInput);addInlineGuideCards(guideInput)}
-    }catch(err){queryImageStatus.textContent=err.message||'图片发送失败';addMessage('assistant','产品助手暂时无法回答：'+err.message)}
-    finally{send.disabled=false;send.textContent='发送'}
+    }catch(err){if(lifecycle.current(ticket)&&err.name!=='AbortError'){queryImageStatus.textContent=err.message||'图片发送失败';addMessage('assistant','产品助手暂时无法回答：'+err.message)}}
+    finally{if(lifecycle.current(ticket)){send.disabled=false;send.textContent='发送'}}
   }
 
   const feedbackReviewHref=record=>{
@@ -2231,7 +2290,8 @@ _ASSISTANT_SNIPPET = r'''
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
-      const data=await r.json();if(!r.ok)throw new Error(data.detail||'读取失败');
+      const data=await r.json();if(readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
+      checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
       const head='<div class="cy-pa-history-item"><b>反馈奖励</b><small>已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 待处理 '+Number(summary.pendingFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</small></div>';
       box.innerHTML=head+(items.length?items.map(x=>{
@@ -2273,7 +2333,8 @@ _ASSISTANT_SNIPPET = r'''
     try{
       const token=readToken();if(!token)throw new Error('登录状态已失效，请重新登录');
       const r=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token}});
-      const data=await r.json();if(!r.ok)throw new Error(data.detail||'读取失败');
+      const data=await r.json();if(readToken()!==token)return;if(!r.ok)throw new Error(data.detail||'读取失败');
+      checkProcessedFeedbackNotice(data.records);
       const summary=data.rewardSummary||{},items=Array.isArray(data.records)?data.records:[];
       const summaryHtml='<div class="cy-pa-note"><b>反馈记录</b> · 已采纳 '+Number(summary.adoptedFeedbackCount||0)+' 条 · 已获得 '+Number(summary.earnedPoints||0)+' 分</div>';
       const recordsHtml=items.length?items.map(x=>{
@@ -2335,7 +2396,7 @@ _ASSISTANT_SNIPPET = r'''
     if(name==='records')loadFeedbackHistory();
   }
   const closePanel=()=>{panel.hidden=true;fab.hidden=!identityReady();fab.setAttribute('aria-label','打开产品助手')};
-  const openPanel=()=>{if(!identityReady())return;panel.hidden=false;fab.hidden=true;fab.setAttribute('aria-label','收起产品助手');updateContext();applyRoleCopy();renderGuideGrid()};
+  const openPanel=()=>{lifecycle.sync();if(!identityReady())return;panel.hidden=false;fab.hidden=true;fab.setAttribute('aria-label','收起产品助手');updateContext();applyRoleCopy();renderGuideGrid()};
   fab.onclick=()=>panel.hidden?openPanel():closePanel();
   document.getElementById('cy-pa-collapse').onclick=closePanel;
   const readUserId=()=>{try{const rem=authRemember(),f=rem?localStorage:sessionStorage,s=rem?sessionStorage:localStorage,raw=f.getItem('v717User')||s.getItem('v717User')||sessionStorage.getItem('v6User')||localStorage.getItem('v6User');if(raw){const u=JSON.parse(raw);if(u&&(u.id||u.userID))return String(u.id||u.userID)}if(typeof state!=='undefined'&&state?.user?.id)return String(state.user.id);if(window.__CY_ARENA_USER__?.userID)return String(window.__CY_ARENA_USER__.userID)}catch(_e){}return ''};
@@ -2422,9 +2483,9 @@ _ASSISTANT_SNIPPET = r'''
   };
 
 
-  // Login notification reads server-owned acceptance eligibility, never rewards or PR claims.
+  // Explicit feedback reads supply server-owned eligibility; assistant lifecycle never fetches records.
   const processedNotice=document.getElementById('cy-pa-processed-notice');
-  let noticeToken='',noticeCheckedAt=0,noticeRequest=0;
+  let noticeToken='';
   const shownProcessedFeedback=new Set();
   function pendingProcessedFeedback(records){
     return (Array.isArray(records)?records:[]).filter(x=>
@@ -2433,25 +2494,19 @@ _ASSISTANT_SNIPPET = r'''
     );
   }
   function resetProcessedNotice(){
-    noticeToken='';noticeCheckedAt=0;noticeRequest++;shownProcessedFeedback.clear();
+    noticeToken='';shownProcessedFeedback.clear();
     if(processedNotice){processedNotice.hidden=true;processedNotice.replaceChildren()}
   }
-  async function checkProcessedFeedbackNotice(){
+  function checkProcessedFeedbackNotice(records){
     if(!processedNotice||!identityReady())return;
     const token=readToken();
     if(token!==noticeToken){
-      noticeToken=token;noticeCheckedAt=0;noticeRequest++;shownProcessedFeedback.clear();
+      noticeToken=token;shownProcessedFeedback.clear();
       processedNotice.hidden=true;processedNotice.replaceChildren();
     }
-    if(noticeCheckedAt&&Date.now()-noticeCheckedAt<60000)return;
-    noticeCheckedAt=Date.now();
-    const request=++noticeRequest;
-    try{
-      const response=await fetch('/v1/product-feedback/mine',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-      if(!response.ok)return;
-      const data=await response.json();
-      if(request!==noticeRequest||readToken()!==token||!identityReady())return;
-      const pending=pendingProcessedFeedback(data.records);
+    // P1-A: consume explicitly requested records; never fetch during assistant lifecycle.
+    {
+      const pending=pendingProcessedFeedback(records);
       if(!pending.length){processedNotice.hidden=true;processedNotice.replaceChildren();return}
       const unseen=pending.filter(x=>!shownProcessedFeedback.has(Number(x.id)));
       if(!unseen.length)return;
@@ -2467,8 +2522,10 @@ _ASSISTANT_SNIPPET = r'''
       link.href=target.pathname+target.search;
       processedNotice.appendChild(link);
       processedNotice.hidden=false;
-    }catch{ /* A failed check must not interrupt login or claim feedback completion. */ }
+    }
   }
+  document.addEventListener('changying:feedback-records',event=>{if(event.detail?.token===readToken())checkProcessedFeedbackNotice(event.detail.records)});
+  document.addEventListener('changying:assistant-reset',resetProcessedNotice);
 
   const observedIdentityNodes=new WeakSet();
   const identityObserver=new MutationObserver(()=>queueMicrotask(sync));
@@ -2477,7 +2534,26 @@ _ASSISTANT_SNIPPET = r'''
     if(button&&!observedIdentityNodes.has(button)){identityObserver.observe(button,{attributes:true,attributeFilter:['hidden']});observedIdentityNodes.add(button)}
     if(chip&&!observedIdentityNodes.has(chip)){identityObserver.observe(chip,{childList:true,characterData:true,subtree:true});observedIdentityNodes.add(chip)}
   };
-  const sync=()=>{observeIdentityNodes();const ready=identityReady();syncRestore();if(!ready)resetProcessedNotice();if(!ready){fab.hidden=true;panel.hidden=true;return}checkProcessedFeedbackNotice();openInitialAssistantRoute();fab.hidden=!panel.hidden;updateContext();applyRoleCopy();if(!panel.hidden)renderGuideGrid()};
+  const sync=()=>{lifecycle.sync();observeIdentityNodes();const ready=identityReady();syncRestore();if(!ready)resetProcessedNotice();if(!ready){fab.hidden=true;panel.hidden=true;return}openInitialAssistantRoute();fab.hidden=!panel.hidden;updateContext();applyRoleCopy();if(!panel.hidden)renderGuideGrid()};
+  window.ChangyingAssistant={open:()=>{setTab('ask');setPaOff(false);openPanel()},close:closePanel,context:()=>({...context()}),invalidate:sync};
+  document.addEventListener('click',event=>{const button=event.target.closest('[data-cy-assistant-open]');if(!button)return;event.preventDefault();window.ChangyingAssistant.open();input.value=button.dataset.cyAssistantQuestion||''});
+  document.addEventListener('change',()=>lifecycle.sync());
+  const fitAssistantViewport=()=>{
+    const viewport=window.visualViewport;
+    const height=viewport?viewport.height:window.innerHeight;
+    document.documentElement.style.setProperty('--cy-assistant-viewport',height+'px');
+    document.documentElement.style.setProperty('--cy-assistant-keyboard',Math.max(8,window.innerHeight-height-(viewport?.offsetTop||0)+8)+'px');
+    const editing=panel.contains(document.activeElement)&&(document.documentElement.classList.contains('cy-assistant-typing')||/^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName));
+    document.documentElement.classList.toggle('cy-assistant-typing',editing);
+    if(editing)requestAnimationFrame(()=>document.activeElement.scrollIntoView({block:'nearest'}));
+  };
+  window.addEventListener('resize',fitAssistantViewport);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',fitAssistantViewport);
+  panel.addEventListener('focusin',fitAssistantViewport);
+  panel.addEventListener('focusout',()=>setTimeout(fitAssistantViewport,0));
+  window.addEventListener('storage',sync);
+  window.addEventListener('changying:assistant-context',sync);
+  let lastScope='';setInterval(()=>{const scope=lifecycle.sync();if(scope!==lastScope){lastScope=scope;sync()}},400);
   window.addEventListener('pageshow',sync);window.addEventListener('popstate',sync);window.addEventListener('focus',sync);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
   let authReadyPoll=null;
@@ -2558,7 +2634,10 @@ def patch_v1_product_assistant(html: str) -> str:
     feedback_center = Path(__file__).with_name("feedback_center.js").read_text(encoding="utf-8")
     patched = html.replace(
         "</body>",
-        _ASSISTANT_SNIPPET.replace("__NEZHA_AVATAR__", AVATAR_PNG_B64)
+        '<script id="changying-assistant-lifecycle">'
+        + Path(__file__).with_name("assistant_lifecycle.js").read_text(encoding="utf-8")
+        + '</script>'
+        + _ASSISTANT_SNIPPET.replace("__NEZHA_AVATAR__", AVATAR_PNG_B64)
         + "\n<script id=\"changying-feedback-center-script\">"
         + feedback_center
         + "</script>"

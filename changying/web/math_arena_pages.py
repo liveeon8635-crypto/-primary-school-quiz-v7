@@ -192,9 +192,14 @@ html.ma-arena-mobile-layout .ma-mobile-account,html.ma-arena-mobile-layout .ma-m
 html.ma-arena-mobile-layout .ma-mobile-account{align-items:center;gap:4px;min-width:0}
 html.ma-arena-mobile-layout .ma-sem-summary-row{display:flex;align-items:center;gap:0}
 html.ma-arena-mobile-layout .ma-sem-short,html.ma-arena-mobile-layout .ma-sum-icon{display:none}
+/* English/Chinese overview widgets still use the shared legacy selectors. */
 html.ma-arena-mobile-layout .ma-helper-float{position:relative}
 html.ma-arena-mobile-layout .ma-helper-bubble{position:relative}
 html.ma-arena-mobile-layout .ma-helper-close,html.ma-arena-mobile-layout .ma-helper-fab{display:none}
+.ma-helper-inline{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid #ead8cb;border-radius:14px;background:#fffaf6;box-shadow:var(--ma-shadow)}
+.ma-helper-inline-tip{flex:1;min-width:0}
+.ma-helper-inline .ma-helper{padding:0;border:0;background:transparent;box-shadow:none;animation:none}
+.ma-helper-shortcut{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border:1px solid #efc0bc;border-radius:12px;background:#fff;color:var(--ma-brand);font-size:12px;font-weight:800;cursor:pointer}
 html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
 
 /* 题干旁语音伴读按钮（G3/G4 友好） */
@@ -332,6 +337,8 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
   html.ma-arena-mobile-layout .ma-helper-float .ma-helper-text{font-size:12px;line-height:1.4}
   html.ma-arena-mobile-layout .ma-helper-close{display:inline-flex;position:absolute;top:3px;right:4px;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:50%;background:#f4ece4;color:var(--ma-brand);font-size:22px;line-height:1;cursor:pointer}
   html.ma-arena-mobile-layout .ma-helper-fab{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 7px;border:1px solid #efc0bc;border-radius:999px;background:#fff;color:var(--ma-brand);font-size:11px;font-weight:800;box-shadow:var(--m-sh-2);cursor:pointer}
+  html.ma-arena-mobile-layout .ma-helper-inline{gap:8px;padding:8px}
+  html.ma-arena-mobile-layout .ma-helper-inline .ma-helper-ava{width:30px;height:30px}
 }
  .ma-book-header,.ma-book-count,.ma-node-confirm,.ma-node-description{display:none}
 .ma-book-body{display:contents}
@@ -364,7 +371,7 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
   html.ma-arena-mobile-layout[data-ma-theme="english"]{--ma-brand:#6d3b7d;--ma-brand-dark:#492653;--ma-brand-soft:#f5eef9;--ma-accent:#0284c7;--ma-theme-line:#d7c8e5;--ma-theme-wash:#eff7fc;--ma-theme-shadow:#c5b6d6;--ma-button:#6d3b7d}
   html.ma-arena-mobile-layout[data-ma-theme="chinese"]{--ma-brand:#1e4e79;--ma-brand-dark:#153852;--ma-brand-soft:#edf4fb;--ma-accent:#0b8f5a;--ma-theme-line:#bed8d5;--ma-theme-wash:#f0faf4;--ma-theme-shadow:#aec9c8;--ma-button:#1e4e79}
   html.ma-arena-mobile-layout[data-ma-theme="sprints"]{--ma-brand:#d97706;--ma-brand-dark:#78350f;--ma-brand-soft:#fff5df;--ma-accent:#a8101c;--ma-theme-line:#edcf99;--ma-theme-wash:#fff4ed;--ma-theme-shadow:#d8b17a;--ma-button:#92400e}
-  html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-grade-pill,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-mobile-row-main>.ma-link-btn,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-name,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-fab,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-close,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-btn-ghost,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-read-btn,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-tts-btn{color:var(--ma-button)}
+  html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-grade-pill,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-mobile-row-main>.ma-link-btn,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-name,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-fab,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-close,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-helper-shortcut,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-btn-ghost,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-read-btn,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-tts-btn{color:var(--ma-button)}
   html.ma-arena-mobile-layout[data-ma-theme="sprints"]{--m-brand:var(--ma-button)}
   html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-mobile-subject a:not(.on),html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-eyebrow,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-pts,html.ma-arena-mobile-layout[data-ma-theme="sprints"] .ma-sprint [style*="color:var(--ma-brand)"]{color:var(--ma-button)!important}
   html[data-ma-theme] .ma-notice.warn{background:#fff1f0;color:#a8101c;border-color:#e89b96}
@@ -414,6 +421,8 @@ html.ma-arena-mobile-layout .ma-sum-stat{white-space:nowrap}
   html[data-ma-theme] .ma-helper-fab{background:var(--ma-brand-soft);border-color:var(--ma-theme-line);color:var(--ma-brand);box-shadow:0 3px 0 var(--ma-theme-shadow)}
   html[data-ma-theme] .ma-helper-close{width:44px;height:44px;top:0;right:0;background:var(--ma-brand-soft);color:var(--ma-brand)}
   html[data-ma-theme] .ma-helper-bubble{padding-top:46px}
+  html[data-ma-theme] .ma-helper-inline{background:var(--ma-theme-wash);border-color:var(--ma-theme-line);box-shadow:0 4px 0 var(--ma-theme-shadow)}
+  html[data-ma-theme] .ma-helper-shortcut{background:var(--ma-brand-soft);border-color:var(--ma-theme-line);color:var(--ma-brand);box-shadow:0 3px 0 var(--ma-theme-shadow)}
 }
 @media(max-width:640px) and (prefers-reduced-motion:reduce){
   html[data-ma-theme] .ma-btn,html[data-ma-theme] .ma-btn:active:not(:disabled),html[data-ma-theme] .ma-node,html[data-ma-theme] .ma-node.ma-confirmed,html[data-ma-theme] .ma-book-header,html[data-ma-theme] .ma-link-btn:active{transform:none!important;transition:none!important;animation:none!important}
@@ -798,28 +807,11 @@ function maHelperTip(text,tag){
       el('div',{class:'ma-helper-name',text:tag||'长缨助手'}),
       el('p',{class:'ma-helper-text',text:text})));
 }
-function maSetOverviewHelperOpen(widget,open){
-  if(!widget)return;
-  widget.setAttribute('data-open',open?'true':'false');
-  var toggle=widget.querySelector('.ma-helper-fab');
-  if(toggle){
-    toggle.setAttribute('aria-expanded',open?'true':'false');
-    toggle.setAttribute('aria-label',open?'收起长缨助手建议':'展开长缨助手建议');
-  }
-}
 function maOverviewHelper(text,tag){
   if(!MA_ARENA_MOBILE_LAYOUT)return maHelperTip(text,tag);
-  var autoOpen=!window.__CY_ARENA_HELPER_AUTO_OPENED__;
-  if(autoOpen)window.__CY_ARENA_HELPER_AUTO_OPENED__=true;
-  var wrap=el('div',{class:'ma-helper-float','data-open':autoOpen?'true':'false'});
-  var bubble=el('div',{class:'ma-helper-bubble'});
-  var close=el('button',{type:'button',class:'ma-helper-close','aria-label':'关闭学习建议',text:'×',onclick:function(){maSetOverviewHelperOpen(wrap,false)}});
-  var toggle=el('button',{type:'button',class:'ma-helper-fab','aria-expanded':autoOpen?'true':'false','aria-label':autoOpen?'收起长缨助手建议':'展开长缨助手建议',text:'建议',onclick:function(){maSetOverviewHelperOpen(wrap,wrap.getAttribute('data-open')!=='true')}});
-  bubble.appendChild(close);
-  bubble.appendChild(maHelperTip(text,tag));
-  wrap.appendChild(bubble);
-  wrap.appendChild(toggle);
-  return wrap;
+  return el('div',{class:'ma-helper-inline'},
+    el('div',{class:'ma-helper-inline-tip'},maHelperTip(text,tag)),
+    el('button',{type:'button',class:'ma-helper-shortcut','data-cy-assistant-open':'','data-cy-assistant-question':'结合当前页面，下一步建议先练什么？','aria-label':'打开统一长缨助手',text:'建议'}));
 }
 function maQuestionHint(q){
   if(!q)return '仔细读题，看清单位和小数点哦！';
@@ -1107,7 +1099,6 @@ function _mRealStartQuiz(n){
     if(!MAP_UI.begin())return;
     MAP_UI.focus(n.key);
   }
-  maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
   mSay('正在准备题目…');
   api('/student/math-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(d){
     MAP_UI.ready();MAP_UI.reset();mSay('');MMODE='quiz';
@@ -1126,7 +1117,6 @@ function _mRealStartQuiz(n){
       if(window.cyStopArenaTTS)window.cyStopArenaTTS();
       if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(_e){}}
       MAP_UI.reset();MMODE='map';MEXIT=null;MQUIZ.style.display='none';MQUIZ.textContent='';
-      maSetOverviewHelperOpen(MSUM&&MSUM.querySelector('.ma-helper-float'),false);
       MSUM.style.display='';MDETAIL.style.display='';MGRID.style.display='';mQuizBack();
     }
     MEXIT=exitQuiz;mQuizBack();
@@ -1389,7 +1379,6 @@ function spStart(slug){
   });
 }
 function _spRealStart(slug){
-  maSetOverviewHelperOpen(SPBOX&&SPBOX.querySelector('.ma-helper-float'),false);
   spSay('正在生成限时试卷…');
   api('/student/math-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(d){
     spSay('');

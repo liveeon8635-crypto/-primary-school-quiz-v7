@@ -64,14 +64,21 @@ with sync_playwright() as pw:
         failed_responses = []
         page.on('response', lambda response: failed_responses.append((urlsplit(response.url).path, response.status)) if response.status >= 400 else None)
         page.goto('https://practice.test/v1/math-star-map?grade=5')
-        helper = page.locator('.ma-helper-float')
-        expect(helper).to_have_attribute('data-open', 'true')
-        helper.locator('.ma-helper-close').click()
-        expect(helper).to_have_attribute('data-open', 'false')
-        helper.locator('.ma-helper-fab').click()
-        expect(helper).to_have_attribute('data-open', 'true')
-        helper.locator('.ma-helper-fab').click()
-        expect(helper).to_have_attribute('data-open', 'false')
+        helper = page.locator('.ma-helper-inline')
+        panel = page.locator('#cy-product-assistant-panel')
+        expect(helper).to_be_visible()
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
+        expect(panel).to_be_hidden()
+        expect(page.locator('.ma-helper-float, .ma-helper-bubble, .ma-helper-close')).to_have_count(0)
+        shortcut = helper.locator('[data-cy-assistant-open]')
+        expect(shortcut).to_have_count(1)
+        expect(helper.locator('button')).to_have_count(1)
+        shortcut.click()
+        expect(panel).to_be_visible()
+        expect(page.locator('#cy-pa-input')).to_have_value(shortcut.get_attribute('data-cy-assistant-question'))
+        page.locator('#cy-pa-collapse').click()
+        expect(panel).to_be_hidden()
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
         page.locator('.ma-node:visible').first.click()
         page.locator('.ma-node:visible').first.click()
         expect(helper).to_be_hidden()
@@ -110,7 +117,8 @@ with sync_playwright() as pw:
         assert page.locator('.ma-node').first.is_visible()
         assert '返回练习' in back.inner_text()
         expect(helper).to_be_visible()
-        expect(helper).to_have_attribute('data-open', 'false')
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
+        expect(panel).to_be_hidden()
 
         for subject, grade_count in (('math', 6), ('english', 4), ('chinese', 6)):
             for mode in ('star-map', 'sprints'):
@@ -126,8 +134,25 @@ with sync_playwright() as pw:
                     actual_grade_labels=page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > button').all_text_contents()
                     assert actual_grade_count==grade_count,(subject,mode,actual_grade_count,grade_count,actual_grade_labels)
                     expect(page.locator('.ma-intro-card').first).to_be_hidden()
-                    expect(page.locator('.ma-helper-float')).to_be_visible()
-                    assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
+                    if subject=='math':
+                        expect(helper).to_be_visible()
+                        expect(helper).to_have_css('position','static')
+                        expect(helper.locator('.ma-helper-text')).to_be_visible()
+                        expect(helper.locator('button')).to_have_count(1)
+                        expect(page.locator('[data-cy-assistant-open]')).to_have_count(1)
+                        expect(page.locator('.ma-helper-float, .ma-helper-bubble, .ma-helper-close')).to_have_count(0)
+                        expect(panel).to_be_hidden()
+                        shortcut.click()
+                        expect(panel).to_be_visible()
+                        expect(page.locator('#cy-product-assistant-panel')).to_have_count(1)
+                        expect(page.locator('#cy-pa-input')).to_have_value(shortcut.get_attribute('data-cy-assistant-question'))
+                        page.locator('#cy-pa-collapse').click()
+                        expect(panel).to_be_hidden()
+                        expect(helper.locator('.ma-helper-text')).to_be_visible()
+                    else:
+                        # Their independent overview widgets still use the legacy shared CSS.
+                        expect(page.locator('.ma-helper-float')).to_be_visible()
+                        assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
                     theme = 'sprints' if mode=='sprints' else subject
                     expect(page.locator('html')).to_have_attribute('data-ma-theme',theme)
                     brand,accent,button,dark = {
@@ -163,7 +188,7 @@ with sync_playwright() as pw:
                     expect(sem.locator('.on')).to_have_css('color','rgb(255, 255, 255)')
                     assert dark in sem.locator('.on').evaluate('(e)=>getComputedStyle(e).boxShadow')
                     assert float(page.locator('.ma-mobile-subject').evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
-                    expect(page.locator('.ma-helper-bubble')).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
+                    expect(helper if subject=='math' else page.locator('.ma-helper-bubble')).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
                     headers=page.locator('.ma-book-header')
                     expect(headers).to_have_count(page.locator('.ma-domain' if mode=='star-map' else '.ma-sprint').count())
                     assert headers.count()>0
@@ -206,7 +231,7 @@ with sync_playwright() as pw:
                     if width==390 and os.environ.get('MATH_TEST_OLD_IPAD')!='1':
                         from pathlib import Path
                         shot=Path('.claude/book-stack-screenshots');shot.mkdir(parents=True,exist_ok=True)
-                        if page.locator('.ma-helper-float').get_attribute('data-open')=='true':
+                        if subject!='math' and page.locator('.ma-helper-float').get_attribute('data-open')=='true':
                             page.locator('.ma-helper-close').click()
                         page.screenshot(path=str(shot/(subject+'-'+mode+'.png')),full_page=True)
                 for width,height in ((768,1024),(1280,800)):
@@ -279,7 +304,10 @@ with sync_playwright() as pw:
             assert len(quiz_requests)==count
             nodes.first.click()
             assert len(quiz_requests)==count
-            page.locator('.ma-helper-close').click()
+            if subject=='math':
+                expect(helper.locator('.ma-helper-text')).to_be_visible()
+            else:
+                page.locator('.ma-helper-close').click()
             if not os.environ.get('MATH_TEST_OLD_IPAD')=='1':
                 from pathlib import Path
                 shot=Path('.claude/map-screenshots');shot.mkdir(parents=True,exist_ok=True)

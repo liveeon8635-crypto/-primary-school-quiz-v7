@@ -67,7 +67,9 @@
     if(opts.body!==undefined)headers['Content-Type']='application/json';
     const response=await fetch(path,{...opts,headers});
     let data={};try{data=await response.json()}catch{}
+    if(readToken()!==token)throw new Error('账号已切换，请重新打开反馈记录');
     if(!response.ok)throw new Error(data.detail||'请求失败');
+    if(path==='/v1/product-feedback/mine')document.dispatchEvent(new CustomEvent('changying:feedback-records',{detail:{token,records:data.records}}));
     return data;
   };
 
@@ -133,6 +135,7 @@
   };
   const open=()=>{backdrop.hidden=false;load()};
   const close=()=>{backdrop.hidden=true};
+  document.addEventListener('changying:assistant-reset',()=>{close();body.replaceChildren()});
 
   backdrop.querySelector('#cy-fc-close').onclick=close;
   backdrop.addEventListener('click',event=>{if(event.target===backdrop)close()});
