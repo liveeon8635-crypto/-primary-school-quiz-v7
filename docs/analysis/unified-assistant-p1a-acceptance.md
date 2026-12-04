@@ -1,6 +1,6 @@
 # P1-A 统一长缨助手：施工与验收记录
 
-状态：Draft PR 交付准备中；未合并、未部署。真实 iPad：`REAL_DEVICE_UNVERIFIED`。
+状态：Draft PR 待独立复核；未合并、未部署。真实 iPad：`REAL_DEVICE_UNVERIFIED`。
 
 ## 范围和运行接线
 
@@ -56,7 +56,7 @@ CI 未安装 Playwright，新增 Chromium 模块在该环境明确 skip；本地
 
 另在 Browser pane 使用临时 SQLite、正常免费注册与登录，完成真实 teacher 导航问答：query 200、navigation、一个面板、反馈列表请求 0、Freeman 请求 0、控制台错误 0；375×812 视口下边界为 x=11、width=353，没有横向溢出。观察结果见 `artifacts/p1a/preview-evidence.json`。预览工具内部截图未导出。
 
-最终本地核心套件（含真实接口、浏览器、监护授权、反馈及沙盒）：**268 passed，0 failed，0 skipped**。Safari/三科完整流程与伙伴回归另列最终结果，不能将重复运行相加为覆盖数量。编译漂移检查：54 routes、78 scripts、missing=[]、extra=[]。
+最终本地核心套件（含真实接口、浏览器、监护授权、反馈及沙盒）：**268 passed，0 failed，0 skipped**。Safari/三科完整流程与伙伴回归：**19 passed，0 failed，0 skipped**。两个不重叠的最终定向套件合计 **287 passed**，不是全仓统计；不把重复运行相加。本地 Harness Guard passed，未使用 wiring-exempt。编译漂移检查：54 routes、78 scripts、missing=[]、extra=[]。
 
 扩大回归中两项对战失败保留：`test_battle_maps_tiers_and_trophy_protection` 期望 (70,-10)，实际 (80,0)；`test_battle_real_routes_and_student_flow` 期望第二次题目 grade=3，实际不符。通过只读加载 `1b819aa5…` 原始生产 Python 源码，在隔离 SQLite 独立重现同样两项失败；相关测试及规则/接口文件相对 main 未改。复现器为 `artifacts/p1a/check_baseline_failures.py`。这两项不是本轮全绿项，也没有为 P1-A 修改对战规则或放宽断言。
 
