@@ -5086,7 +5086,7 @@ a:focus,button:focus,summary:focus{outline:2px solid #1557a5;outline-offset:3px}
 <section aria-labelledby="management-title">
 <h2 id="management-title">工作室管理</h2>
 <div class="manage-grid">
-<a class="manage-link amber" href="/v1/knowledge-battle"><span>知识对战（6大场景 · 专属背景音）</span><span class="hero-chips" aria-hidden="true"><span class="hero-dot">🔥</span><span class="hero-dot">🐒</span><span class="hero-dot">🕊️</span></span></a>
+<a class="manage-link amber" href="/v1/teacher-battle"><span>对战督学与教学储备（6场景）</span><span class="hero-chips" aria-hidden="true"><span class="hero-dot">🔥</span><span class="hero-dot">🐒</span><span class="hero-dot">🕊️</span></span></a>
 <a class="manage-link slate" href="/v1/store"><span>课件商城与免费示范包</span><span class="hero-chips">小学/初中</span></a>
 <a class="manage-link slate" href="/v1/tool?page=classes"><span>我的学生名单</span><span class="hero-chips">1–9年级</span></a>
 <a class="manage-link purple" href="/parent-accounts"><span>家长账号与 AI 授权</span></a>

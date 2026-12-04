@@ -1046,4 +1046,136 @@ def battle_page_html() -> str:
     )
 
 
-__all__ = ["battle_page_html"]
+_TEACHER_BATTLE_HUB_HTML = '''<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>对战督学与教学储备台 · 长缨辅学</title>
+<style>
+:root{--ink:#242026;--muted:#65595a;--line:#e6d8ce;--bg:#faf6f1;--brand:#a8101c;--brand-soft:#fdf1f0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.top{position:sticky;top:0;z-index:20;background:#fffdfa;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top a{text-decoration:none;font-weight:700;border-radius:10px;padding:8px 12px;min-height:44px;display:inline-flex;align-items:center}
+.back{color:var(--ink);border:1px solid var(--line);background:#fff}
+.play-btn{background:var(--brand);color:#fff;box-shadow:0 3px 0 #7d0c15}
+main{max-width:760px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px;box-shadow:0 4px 10px rgba(56,28,24,.04)}
+.card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;justify-content:space-between}
+.kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:20px;color:var(--brand)}
+.kpi span{font-size:12px;color:var(--muted)}
+.loop-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.loop-nav a{display:block;text-align:center;text-decoration:none;padding:11px 8px;min-height:44px;border-radius:12px;font-weight:700;font-size:14px;border:1px solid var(--line);background:#fffdfa;color:var(--ink)}
+.err-item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fffdfa}
+.err-title{font-weight:700;margin-bottom:6px}
+.err-meta{font-size:12px;color:var(--muted);margin-bottom:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 11px;min-height:40px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.primary{background:var(--brand-soft);border-color:#d89ca2;color:var(--brand)}
+.msg{padding:10px 12px;border-radius:10px;background:var(--brand-soft);color:var(--brand);font-size:13px;margin-bottom:12px;display:none}
+</style></head><body>
+<header class="top">
+  <a class="back" href="/start">← 返回工作台</a>
+  <a class="play-btn" href="/v1/knowledge-battle">🎮 亲自试玩体验</a>
+</header>
+<main>
+  <h1>对战督学与教学储备台</h1>
+  <p class="sub">地图摸底 → 专项派发 → 知识对战验真 → 高频错题双通道沉淀（私房题库 / 周末课随堂练）</p>
+  <div id="msgBox" class="msg"></div>
+  <section class="card">
+    <h2><span>一、本班对战战况总览</span><button type="button" class="btn" id="refreshBtn">刷新</button></h2>
+    <div class="kpi-grid">
+      <div class="kpi"><b id="kMatches">--</b><span>累计对战局数</span></div>
+      <div class="kpi"><b id="kStudents">--</b><span>参战学生数</span></div>
+      <div class="kpi"><b id="kAcc">--</b><span>平均正确率</span></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2><span>二、五环教学闭环直达</span></h2>
+    <div class="loop-nav">
+      <a href="/v1/math-star-map">🗺️ 教师地图</a>
+      <a href="/v1/math-sprints">🎯 专项派发</a>
+      <a href="/v1/weekend-plan">📚 周末课备课</a>
+    </div>
+  </section>
+  <section class="card">
+    <h2><span>三、全源高频错题与双通道储备</span></h2>
+    <div id="diagList"><p class="sub">正在加载本班地图、专项与对战薄弱诊断…</p></div>
+  </section>
+</main>
+<script>
+/*__PAGE_AUTH__*/
+(function(){
+  var msgBox=document.getElementById('msgBox');
+  function tip(t){if(!msgBox){return}msgBox.textContent=t;msgBox.style.display=t?'block':'none'}
+  function getToken(){try{return localStorage.getItem('v717Token')||''}catch(_e){return ''}}
+  function api(url,method,body){
+    var h={'Accept':'application/json'};var tk=getToken();if(tk){h['Authorization']='Bearer '+tk}
+    if(body){h['Content-Type']='application/json'}
+    return fetch(url,{method:method||'GET',headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){
+      return r.json().then(function(d){if(!r.ok){throw new Error((d&&d.detail)||('HTTP '+r.status))}return d});
+    });
+  }
+  function saveToPrivateBank(item){
+    api('/teacher/arena/custom-questions','POST',{
+      subject:item.subject||'数学',
+      grade:item.grade||5,
+      nodeKey:item.nodeKey||'',
+      stem:item.stem||item.nodeName||'高频错题巩固',
+      answer:item.answer||'见解析',
+      explanation:item.explanation||'来自班级对战/地图高频错题沉淀'
+    }).then(function(){tip('已存入我的私房题库，可在地图与专项派发中直接选用！')})
+      .catch(function(e){tip('存入私房题库失败：'+e.message)});
+  }
+  function renderDiag(items){
+    var box=document.getElementById('diagList');if(!box){return}
+    if(!items||!items.length){
+      box.innerHTML='<p class="sub">当前暂无待处理高频薄弱项（学生完成地图、专项或对战后将自动汇总于此）。</p>';
+      return;
+    }
+    box.innerHTML='';
+    for(var i=0;i<items.length&&i<10;i++){
+      (function(it){
+        var d=document.createElement('div');d.className='err-item';
+        var title=document.createElement('div');title.className='err-title';
+        title.textContent=(it.subject||'综合')+' · '+(it.nodeName||it.nodeKey||'高频薄弱点');
+        var meta=document.createElement('div');meta.className='err-meta';
+        meta.textContent='薄弱学生数：'+(it.weakCount||it.wrongCount||1)+' 人 · 建议沉淀为私房题或导入周末课随堂练审核';
+        var act=document.createElement('div');act.className='actions';
+        var b1=document.createElement('button');b1.type='button';b1.className='btn primary';b1.textContent='📥 存入私房题库';
+        b1.onclick=function(){saveToPrivateBank(it)};
+        var b2=document.createElement('a');b2.className='btn';b2.href='/v1/weekend-plan';b2.textContent='📋 导入周末课随堂练';
+        act.appendChild(b1);act.appendChild(b2);
+        d.appendChild(title);d.appendChild(meta);d.appendChild(act);
+        box.appendChild(d);
+      })(items[i]);
+    }
+  }
+  function loadAll(){
+    tip('');
+    api('/teacher/battle/overview').then(function(d){
+      var m=document.getElementById('kMatches'),s=document.getElementById('kStudents'),a=document.getElementById('kAcc');
+      if(m){m.textContent=(d.totalMatches!=null?d.totalMatches:(d.matchesCount!=null?d.matchesCount:0))}
+      if(s){s.textContent=(d.activeStudents!=null?d.activeStudents:(d.studentCount!=null?d.studentCount:0))}
+      if(a){var acc=d.avgAccuracy!=null?Math.round(Number(d.avgAccuracy)*(Number(d.avgAccuracy)<=1?100:1))+'%':'--';a.textContent=acc}
+    }).catch(function(e){tip('请先登录教师账号以查看本班对战战况（'+e.message+'）')});
+    api('/teacher/arena/diagnostics').then(function(d){
+      var list=(d&&(d.weakNodes||d.items||d.diagnostics))||[];
+      renderDiag(list);
+    }).catch(function(){renderDiag([])});
+  }
+  var rb=document.getElementById('refreshBtn');if(rb){rb.onclick=loadAll}
+  loadAll();
+})();
+</script></body></html>'''
+
+
+def teacher_battle_hub_html() -> str:
+    """Return the teacher-facing battle supervision & teaching reserve loop hub."""
+    return _TEACHER_BATTLE_HUB_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS)
+
+
+__all__ = ["battle_page_html", "teacher_battle_hub_html"]
