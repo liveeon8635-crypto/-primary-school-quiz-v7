@@ -1111,11 +1111,21 @@ h1{font-size:20px;margin:0 0 4px}
 (function(){
   var msgBox=document.getElementById('msgBox');
   function tip(t){if(!msgBox){return}msgBox.textContent=t;msgBox.style.display=t?'block':'none'}
-  function getToken(){try{return localStorage.getItem('v717Token')||''}catch(_e){return ''}}
+  function getToken(){
+    try{
+      if(window.cyPageAuth&&typeof window.cyPageAuth.getToken==='function'){var t0=window.cyPageAuth.getToken();if(t0){return t0}}
+    }catch(_e){}
+    var keys=['v717Token','cy_v1_token','token'];
+    for(var i=0;i<keys.length;i++){
+      try{var s=sessionStorage.getItem(keys[i]);if(s){return s}}catch(_e){}
+      try{var l=localStorage.getItem(keys[i]);if(l){return l}}catch(_e){}
+    }
+    return '';
+  }
   function api(url,method,body){
     var h={'Accept':'application/json'};var tk=getToken();if(tk){h['Authorization']='Bearer '+tk}
     if(body){h['Content-Type']='application/json'}
-    return fetch(url,{method:method||'GET',headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){
+    return fetch(url,{method:method||'GET',headers:h,credentials:'same-origin',body:body?JSON.stringify(body):undefined}).then(function(r){
       return r.json().then(function(d){if(!r.ok){throw new Error((d&&d.detail)||('HTTP '+r.status))}return d});
     });
   }
@@ -1168,7 +1178,10 @@ h1{font-size:20px;margin:0 0 4px}
     }).catch(function(){renderDiag([])});
   }
   var rb=document.getElementById('refreshBtn');if(rb){rb.onclick=loadAll}
-  loadAll();
+  var authReady=(window.cyPageAuth&&typeof window.cyPageAuth.obtainToken==='function')
+    ? window.cyPageAuth.obtainToken()
+    : (typeof obtainToken==='function'?obtainToken():Promise.resolve());
+  Promise.resolve(authReady).then(function(){loadAll()},function(){loadAll()});
 })();
 </script></body></html>'''
 

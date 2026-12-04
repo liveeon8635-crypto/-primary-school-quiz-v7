@@ -398,7 +398,7 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/teacher-battle": [
-      "c6e8fdc233dbc79ef9af903ec2edb4e63522f787fa5fb95eab2fc50ee1b30a55"
+      "2b722d9424456c0756945acaf6e14be71df00179fa6038dcd76de4938328945d"
     ],
     "/v1/tool": [
       "5f896e3951cfe411623c19966f3197228868daae8a13047c86ae578d74f8bd4e",
@@ -560,6 +560,11 @@
       "unchanged": false,
       "sourceBytes": 4146,
       "compiledBytes": 4683
+    },
+    "2b722d9424456c0756945acaf6e14be71df00179fa6038dcd76de4938328945d": {
+      "unchanged": true,
+      "sourceBytes": 5665,
+      "compiledBytes": 5665
     },
     "2cbc960a8b4481f28b64f9272f0f9d77f7fb92263858940aa511efe15d8c0730": {
       "unchanged": true,
@@ -785,11 +790,6 @@
       "unchanged": false,
       "sourceBytes": 297770,
       "compiledBytes": 305818
-    },
-    "c6e8fdc233dbc79ef9af903ec2edb4e63522f787fa5fb95eab2fc50ee1b30a55": {
-      "unchanged": true,
-      "sourceBytes": 5026,
-      "compiledBytes": 5026
     },
     "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec": {
       "unchanged": true,
