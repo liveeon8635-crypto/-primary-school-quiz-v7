@@ -225,6 +225,7 @@ button{font:inherit;cursor:pointer}
   <span id="rankBadge" class="rank-badge">🏆 0 · 青铜·童生</span>
   <span id="powerBadge" class="power-badge">⚔️ 战力 0</span>
   <button id="rulesBtn" type="button" class="bgm-btn" aria-label="游戏规则">❓规则</button>
+  <button id="sceneBtn" type="button" class="bgm-btn" aria-label="切换对战场景">🏞️昆仑云巅</button>
   <button id="bgmBtn" type="button" class="bgm-btn" aria-label="背景音乐开关">🎵</button>
   <span id="daily" class="count">0/5</span>
   <span id="matchClock" class="count hidden"></span>
@@ -347,18 +348,39 @@ button{font:inherit;cursor:pointer}
  var DEFAULT_MAP_URL='/*__DEFAULT_MAP_URL__*/';
  var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
  var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null,matchDeadline=0,matchInOvertime=false,bgmOn=true,bgmTimer=null,bgmStep=0;
- var BGM_NOTES=[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33];
+ var BATTLE_SCENES=[
+  {id:'kunlun',name:'昆仑云巅',stage:'primary',bg:'linear-gradient(180deg,rgba(14,32,68,.52),rgba(18,52,98,.38))',tempoMs:440,wave:'triangle',bassWave:'sine',notes:[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33]},
+  {id:'donghai',name:'东海龙宫',stage:'primary',bg:'linear-gradient(180deg,rgba(6,58,84,.58),rgba(12,92,118,.38))',tempoMs:400,wave:'sine',bassWave:'triangle',notes:[587.33,659.25,783.99,880.0,783.99,659.25,587.33,523.25,659.25,783.99,659.25,587.33]},
+  {id:'penglai',name:'蓬莱书院',stage:'primary',bg:'linear-gradient(180deg,rgba(24,62,48,.54),rgba(42,88,62,.36))',tempoMs:480,wave:'triangle',bassWave:'sine',notes:[440.0,523.25,587.33,659.25,587.33,523.25,440.0,392.0,440.0,523.25,587.33,440.0]},
+  {id:'bronze',name:'墨韵青铜殿',stage:'junior',bg:'linear-gradient(180deg,rgba(28,24,38,.66),rgba(58,42,26,.46))',tempoMs:420,wave:'triangle',bassWave:'triangle',notes:[392.0,440.0,523.25,587.33,523.25,440.0,392.0,329.63,392.0,440.0,523.25,440.0]},
+  {id:'observatory',name:'星海天文台',stage:'junior',bg:'linear-gradient(180deg,rgba(12,18,46,.72),rgba(34,24,78,.48))',tempoMs:360,wave:'sine',bassWave:'sawtooth',notes:[440.0,554.37,659.25,880.0,659.25,554.37,493.88,659.25,739.99,659.25,554.37,440.0]},
+  {id:'zhongkao',name:'中考决战擂台',stage:'junior',bg:'linear-gradient(180deg,rgba(64,14,22,.68),rgba(28,18,44,.52))',tempoMs:320,wave:'sawtooth',bassWave:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880.0,783.99,659.25,523.25]}
+ ];
+ var currentSceneIdx=0;
+ try{var savedSc=localStorage.getItem('cy_battle_scene');if(savedSc){for(var si=0;si<BATTLE_SCENES.length;si++){if(BATTLE_SCENES[si].id===savedSc){currentSceneIdx=si;break}}}}catch(_e){}
+ function activeScene(){return BATTLE_SCENES[currentSceneIdx%BATTLE_SCENES.length]}
+ function applyBattleScene(idx){
+  currentSceneIdx=(idx+BATTLE_SCENES.length)%BATTLE_SCENES.length;
+  var sc=activeScene();
+  try{localStorage.setItem('cy_battle_scene',sc.id)}catch(_e){}
+  var btn=document.getElementById('sceneBtn');if(btn){btn.textContent='🏞️'+sc.name}
+  var ar=document.querySelector('.arena');if(ar){ar.style.backgroundImage=sc.bg}
+  if(bgmTimer){stopBgm();startBgm()}
+ }
  function startBgm(){
   if(!bgmOn||ttsMuted||bgmTimer){return}
   unlockAudio();
+  var sc=activeScene();
   bgmTimer=setInterval(function(){
    if(!bgmOn||ttsMuted){return}
-   var n=BGM_NOTES[bgmStep%BGM_NOTES.length];bgmStep++;
-   playTone(n,0.34,'triangle',0.028,0);
-   if(bgmStep%4===0){playTone(n/2,0.45,'sine',0.022,0)}
-  },460);
+   var cur=activeScene();
+   var n=cur.notes[bgmStep%cur.notes.length];bgmStep++;
+   playTone(n,0.32,cur.wave,0.024,0);
+   if(bgmStep%4===0){playTone(n/2,0.44,cur.bassWave,0.018,0)}
+  },sc.tempoMs);
  }
  function stopBgm(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}}
+ (function(){var sb=document.getElementById('sceneBtn');if(sb){sb.onclick=function(){unlockAudio();applyBattleScene(currentSceneIdx+1);if(typeof sfx==='function'){sfx('tap')}}}applyBattleScene(currentSceneIdx)})();
  function unlockAudio(){try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC){return}if(!audioCtx){audioCtx=new AC()}if(audioCtx.state==='suspended'){audioCtx.resume()}}catch(_e){}}
  function playTone(freq,dur,type,vol,delay){
   if(ttsMuted){return}

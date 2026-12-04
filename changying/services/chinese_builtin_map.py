@@ -16,6 +16,8 @@ from typing import Any, Iterable
 
 from changying.services import arena_grade_profiles as agp
 from changying.services import chinese_grade_curricula as cgc
+from changying.services import junior_lang_curricula as jlc
+from changying.services import primary_expansion_pack as pep
 from changying.services import chinese_low_grade_curricula as clgc
 
 SUBJECT_CHINESE = "语文"
@@ -108,6 +110,9 @@ NODES_BY_GRADE: dict[int, list[dict[str, Any]]] = {
     4: cgc.CHINESE_G4_NODES,
     5: CHINESE_G5_NODES,
     6: cgc.CHINESE_G6_NODES,
+    7: jlc.CHINESE_G7_NODES,
+    8: jlc.CHINESE_G8_NODES,
+    9: jlc.CHINESE_G9_NODES,
 }
 
 ALL_CHINESE_NODES: list[dict[str, Any]] = (
@@ -117,6 +122,9 @@ ALL_CHINESE_NODES: list[dict[str, Any]] = (
     + list(cgc.CHINESE_G4_NODES)
     + list(CHINESE_G5_NODES)
     + list(cgc.CHINESE_G6_NODES)
+    + list(jlc.CHINESE_G7_NODES)
+    + list(jlc.CHINESE_G8_NODES)
+    + list(jlc.CHINESE_G9_NODES)
 )
 
 NODE_BY_KEY: dict[str, dict[str, Any]] = {n["key"]: n for n in ALL_CHINESE_NODES}
@@ -787,6 +795,10 @@ def _build_all_question_bank() -> dict[str, list[dict[str, Any]]]:
     merged.update(cgc.CHINESE_G4_QUESTIONS)
     merged.update(_build_question_bank())
     merged.update(cgc.CHINESE_G6_QUESTIONS)
+    merged.update(jlc.CHINESE_G7_QUESTIONS)
+    merged.update(jlc.CHINESE_G8_QUESTIONS)
+    merged.update(jlc.CHINESE_G9_QUESTIONS)
+    pep.augment_primary_chinese_bank(merged, NODES_BY_GRADE)
     return merged
 
 

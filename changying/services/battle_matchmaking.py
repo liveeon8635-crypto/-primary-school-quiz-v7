@@ -15,6 +15,7 @@ import random
 from typing import Any, Protocol, runtime_checkable
 
 from changying.services import battle_power as bp
+from changying.services import arena_grade_profiles as agp
 from changying.services import battle_rules as br
 
 POWER_WINDOW = 150                 # 战力差在此范围内视为"相近"，可正常匹配
@@ -86,7 +87,16 @@ def match_student(student_snapshot: dict[str, Any], pool: list[dict[str, Any]], 
         gap = abs(int(s.get("power", 0)) - my_power)
         return (same_school, same_class, same_grade, gap, str(s.get("student_id")))
 
-    candidates = [s for s in pool if s.get("student_id") != my_id and rank(s)[3] <= power_window]
+    def _is_same_stage(s: dict[str, Any]) -> bool:
+        other_grade = s.get("grade")
+        if my_grade is None or other_grade is None:
+            return True
+        return agp.stage_for_grade(other_grade) == agp.stage_for_grade(my_grade)
+
+    candidates = [
+        s for s in pool
+        if s.get("student_id") != my_id and _is_same_stage(s) and rank(s)[3] <= power_window
+    ]
     if not candidates:
         ghost = system_ghost_opponent(student_snapshot, seed=seed)
         return {"matched": False, "source": "system", "scope": "system", "power_close": True, "opponent": public_projection(ghost)}
@@ -138,7 +148,12 @@ def ghost_script(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0
 
     script: list[dict[str, Any]] = []
     grade = snapshot.get("grade")
-    time_scale = 1.4 if (grade is not None and int(grade) <= 2) else 1.0
+    if grade is not None and int(grade) <= 2:
+        time_scale = 1.4
+    elif grade is not None and int(grade) >= 7:
+        time_scale = 1.25
+    else:
+        time_scale = 1.0
 
     for i in range(max(0, int(question_count))):
         evidence = history.get(subjects[i], {}) if subjects else {}

@@ -6,6 +6,8 @@ from typing import Any
 from changying.services import arena_grade_profiles as agp
 from changying.services import english_builtin_map as ebm
 from changying.services import english_grade_curricula as egc
+from changying.services import junior_lang_curricula as jlc
+from changying.services import primary_expansion_pack as pep
 from changying.services import exam_sprints as math_sprints
 
 GRACE_SECONDS = math_sprints.GRACE_SECONDS
@@ -89,18 +91,18 @@ ENGLISH_G4_SPRINTS = egc.ENGLISH_G4_SPRINTS
 ENGLISH_G6_SPRINTS = egc.ENGLISH_G6_SPRINTS
 
 SPRINTS_BY_GRADE: dict[int, list[dict[str, Any]]] = {
-    3: ENGLISH_G3_SPRINTS,
-    4: ENGLISH_G4_SPRINTS,
-    5: ENGLISH_G5_SPRINTS,
-    6: ENGLISH_G6_SPRINTS,
+    3: list(ENGLISH_G3_SPRINTS) + list(pep.PRIMARY_EXTRA_ENGLISH_SPRINTS[3]),
+    4: list(ENGLISH_G4_SPRINTS) + list(pep.PRIMARY_EXTRA_ENGLISH_SPRINTS[4]),
+    5: list(ENGLISH_G5_SPRINTS) + list(pep.PRIMARY_EXTRA_ENGLISH_SPRINTS[5]),
+    6: list(ENGLISH_G6_SPRINTS) + list(pep.PRIMARY_EXTRA_ENGLISH_SPRINTS[6]),
+    7: jlc.ENGLISH_G7_SPRINTS,
+    8: jlc.ENGLISH_G8_SPRINTS,
+    9: jlc.ENGLISH_G9_SPRINTS,
 }
 
-ALL_ENGLISH_SPRINTS: list[dict[str, Any]] = (
-    list(ENGLISH_G3_SPRINTS)
-    + list(ENGLISH_G4_SPRINTS)
-    + list(ENGLISH_G5_SPRINTS)
-    + list(ENGLISH_G6_SPRINTS)
-)
+ALL_ENGLISH_SPRINTS: list[dict[str, Any]] = [
+    s for _g in sorted(SPRINTS_BY_GRADE) for s in SPRINTS_BY_GRADE[_g]
+]
 
 SPRINT_BY_SLUG = {s["slug"]: s for s in ALL_ENGLISH_SPRINTS}
 

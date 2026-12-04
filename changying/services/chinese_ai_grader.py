@@ -22,21 +22,25 @@ GRADE_RUBRIC_GUIDANCE: dict[int, str] = {
     4: "四年级（进阶片段段）：重在连续动作与神态心理细节刻画、段意条理清楚（起因经过结果或总分结构）及批注感悟准确。",
     5: "五年级（高阶运用段）：重在审题立意准确、说明方法或人物细节描写具体传神、修辞表现力与情感真挚。",
     6: "六年级（小升初冲刺段）：重在审题立意深刻、点面结合或融情于景、修辞综合表现力与主旨升华。",
+    7: "七年级（初中起步段）：重在文本细读与信息概括准确、记叙文细节刻画与情感自然流露、结构完整。",
+    8: "八年级（初中进阶段）：重在说明文/议论文逻辑严密、论点论据匹配、文言实词虚词理解准确与深度赏析。",
+    9: "九年级（中考冲刺段）：重在审题立意深刻独到、谋篇布局紧凑、语言凝练有表现力，贴合中考阅读与作文评分标准。",
 }
 
 
 def build_grade_system_prompt(grades: set[int] | None = None) -> str:
-    """根据题目所属年级（1～6 年级）动态构建分学段评价标准系统提示词."""
-    active_grades = sorted(g for g in (grades or {5}) if g in (1, 2, 3, 4, 5, 6)) or [5]
+    """根据题目所属年级（1～9 年级）动态构建分学段评价标准系统提示词."""
+    active_grades = sorted(g for g in (grades or {5}) if g in GRADE_RUBRIC_GUIDANCE) or [5]
     rubric_lines = "；".join(GRADE_RUBRIC_GUIDANCE[g] for g in active_grades)
     grade_desc = "、".join(f"{g}年级" for g in active_grades)
+    stage_role = "初中语文特级教师" if all(g >= 7 for g in active_grades) else ("中小学语文特级教师" if any(g >= 7 for g in active_grades) else "小学语文特级教师")
     tone_hint = (
         "对于1、2年级低段小朋友，请使用充满童趣、温柔亲切的鼓励式口吻（如“太棒啦”“小作家”）；"
         if any(g in (1, 2) for g in active_grades)
         else ""
     )
     return (
-        f"你是小学语文特级教师（当前批改学段：{grade_desc}），正在实时批改学生的阅读简答题与微片段写作。"
+        f"你是{stage_role}（当前批改学段：{grade_desc}），正在实时批改学生的阅读简答题与微片段写作。"
         f"请结合每道题所属年级(grade)动态调整评价标准：{rubric_lines}。{tone_hint}"
         "请严格按每题的满分(maxMarks)、参考要点(reference)和学生作答(studentAnswer)给出客观公平的分数与简明鼓励式点评（每题点评 25~60 字，包含1个亮点和1条具体改进建议）。"
         "仅输出合法 JSON，格式为："
