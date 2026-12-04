@@ -34,7 +34,7 @@ ROLE_MENU_PAGE_IDS: dict[str, list[str]] = {
 ROLE_FLOW: dict[str, list[dict[str, str]]] = {
     "teacher": [
         {"id": "teacher_dashboard", "page": "/v1/tool?page=teacher", "title": "教师工作台与产品主线"},
-        {"id": "personal_workspace", "page": "/start", "title": "个人免费版：四色教学方块、管理窄条与更多功能"},
+        {"id": "personal_workspace", "page": "/start", "title": "个人免费版：教学入口、家长关联与 AI 授权"},
         {"id": "create_class", "page": "/v1/tool?page=classes", "title": "建立班级"},
         {"id": "add_student", "page": "/v1/tool?page=classes", "title": "添加学生账号"},
         {"id": "student_profile", "page": "/v1/student", "title": "学生连续档案"},
@@ -129,7 +129,7 @@ STEP_RELATIONSHIPS: dict[str, dict[str, str]] = {
     "student_knowledge_battle": {"who": "学生本人", "creates": "一场异步知识对战记录、服务端结算的学习积分与答错题目记录；不改变知识地图掌握度或专项成绩", "visible_to": "学生本人可看自己的对战历史和错题；积分写入现有积分账本并沿用该账本权限，不新增教师/家长对战明细入口", "other_role_sees": "对手使用匿名昵称，不向学生公开其他学生姓名、原始分数或答题明细", "communication_tip": "从学生菜单“更多”打开知识对战，先选一科当王塔，按双方较低年级的语数英公共题答题守塔。最先答对的一方有 5 秒选塔。每日最多 5 场。结束后查看对战积分和错题。", "next": "查看错题并回到知识地图或应试专项继续学习"},
     "parent_weekend_brief": {"who": "家长", "creates": "无新增业务写入", "visible_to": "已关联的家长", "other_role_sees": "老师写草稿并发布；学生看不到这份反馈", "communication_tip": "反馈只说孩子自己的情况和下一步怎么做，没有排名；里面的“本周作业”只给每份作业的已交/未交/待批改和正确率，不显示题目答案", "next": "三科学情与正向打气"},
     "parent_exam_report": {"who": "家长", "creates": "每日正向打气记录（防刷上限）", "visible_to": "已关联家长与孩子本人", "other_role_sees": "孩子在学生首页和三科地图顶部实时看到家长的鼓励条；其他家长看不到自己孩子的数据", "communication_tip": "在家长首页顶部即可看到老师布置的新版地图/专项待完成数；点进数学 / 英语 / 语文星图页可展开查看全部考点点亮与「需温习」明细，并一键给孩子发正向打气", "next": "关联孩子与账号"},
-    "personal_workspace": {"who": "独立老师（个人基础版）", "creates": "本步仅导览；正式操作可添加学生、家长账号和课程方案", "visible_to": "只有这位老师自己；他带的学生在自己设备上看到题目，家长只看到自己孩子的已发布反馈", "other_role_sees": "不与其他老师或机构共享；个人工作台之间互相看不到；工作台内的学生与家长各自只进学生端/家长端，不继承老师权限", "communication_tip": "个人基础版可自助注册（/signup），限 1 师 / 2 班 / 80 生。老师登录后落到我的工作室快捷页（/start），点两行两列的周末课堂、晚托作业、知识地图、素养阶段自测四色方块进入教学；下方三条窄按钮进入学生名单、家长账号和 AI 设置。右上角“更多功能”收纳老师身份、全部功能、课程方案、实操沙盒、修改密码和退出登录。在“家长账号与 AI 授权”（/parent-accounts）可跨年级绑定家长，并为学生生成监护人 AI 授权确认链接或撤回授权。AI 在“我的 AI 设置”（/teacher/ai-settings）由老师自填协议与 Key，可随时暂停或清除 Key。", "next": "导入第一课教案并开课"},
+    "personal_workspace": {"who": "独立老师（个人基础版）", "creates": "本步仅导览；正式操作可添加学生、家长账号和课程方案", "visible_to": "只有这位老师自己；他带的学生在自己设备上看到题目，家长只看到自己孩子的已发布反馈", "other_role_sees": "不与其他老师或机构共享；个人工作台之间互相看不到；工作台内的学生与家长各自只进学生端/家长端，不继承老师权限", "communication_tip": "个人基础版可自助注册（/signup），限 1 师 / 2 班 / 80 生。老师登录后落到我的工作室快捷页（/start），点两行两列的周末课堂、晚托作业、知识地图、素养阶段自测四色方块进入教学；下方三条窄按钮进入学生名单、家长账号和 AI 设置。右上角“更多功能”收纳老师身份、全部功能、课程方案、实操沙盒、修改密码和退出登录。在“家长账号与 AI 授权”（/parent-accounts）可跨年级绑定家长，并为学生生成监护人 AI 授权确认链接或撤回授权。每位学生最多关联 3 位监护人，新增不会替换原家长；明确解除全部家长关联时，同时撤销该学生生效或待核验的 AI 授权，撤销失败则不保存解绑，重新绑定须重新确认授权。AI 在“我的 AI 设置”（/teacher/ai-settings）由老师自填协议与 Key，可随时暂停或清除 Key。", "next": "导入第一课教案并开课"},
     "teacher_dashboard": {"who": "教师", "creates": "无新增业务写入", "visible_to": "教师", "other_role_sees": "学生、家长只看到与自己有关的结果，不看到教师工作台", "communication_tip": "先从工作台确认今天要处理的班级、作业和课堂，再进入具体功能", "next": "班级学生"},
     "teacher_resources": {"who": "教师", "creates": "教材/教案资料引用关系", "visible_to": "教师；标记学生可见的资料按权限给学生", "other_role_sees": "学生只看到被允许的资料，不看到教师私有备课文件", "communication_tip": "上传资料前确认版权和学生可见范围", "next": "教材题库或 AI 助手"},
     "teacher_catalog": {"who": "教师", "creates": "题目筛选/选题上下文", "visible_to": "教师", "other_role_sees": "学生只看到最终被布置的题目", "communication_tip": "题库浏览不等于布置，发布前仍需教师审核；新导入的题目按导入时填写的单元归类；题库里已有完全相同的题（带插图的题除外）会沿用原来的位置。找不到时先核对单元和学科", "next": "组卷作业"},

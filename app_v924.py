@@ -7389,18 +7389,22 @@ def bind_student_parent(sid:int,b:ParentBindBody,u:User=Depends(current_user),db
             db.delete(link)
         try:
             from changying.services import guardian_consent as _gc
-            _g_tbl = _gc.CONSENT_METADATA.tables.get("guardian_ai_consents") or Base.metadata.tables.get("guardian_ai_consents")
-            if _g_tbl is not None:
-                _now = datetime.utcnow()
-                db.execute(
-                    _g_tbl.update().where(
-                        _g_tbl.c.school_id == u.school_id,
-                        _g_tbl.c.student_id == sid,
-                        _g_tbl.c.status.in_(["active", "pending_verification"]),
-                    ).values(status="revoked", revoked_at=_now, revoked_by=u.id, revoke_reason="parent_unbound", updated_at=_now)
-                )
+            _g_tbl = _gc.CONSENT_METADATA.tables.get("guardian_ai_consents")
+            if _g_tbl is None:
+                _g_tbl = Base.metadata.tables.get("guardian_ai_consents")
+            if _g_tbl is None:
+                raise HTTPException(503,"监护人授权记录暂不可用，未解除关联，请稍后重试")
+            _now = datetime.utcnow()
+            db.execute(
+                _g_tbl.update().where(
+                    _g_tbl.c.school_id == u.school_id,
+                    _g_tbl.c.student_id == sid,
+                    _g_tbl.c.status.in_(["active", "pending_verification"]),
+                ).values(status="revoked", revoked_at=_now, revoked_by=u.id, revoke_reason="parent_unbound", updated_at=_now)
+            )
         except Exception:
-            pass
+            db.rollback()
+            raise
         audit(db,u,"parent.unbind",f"{student.id}:{student.name}:{','.join(old_parent_names) or '无'}")
         db.commit()
         return {"ok":True,"studentID":student.id,"parent":None,"parents":[]}
