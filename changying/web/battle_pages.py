@@ -258,6 +258,7 @@ button{font:inherit;cursor:pointer}
       <div id="mapRow" class="map-row"></div>
     </div>
     <div id="skillGrid" class="skill-grid"></div>
+    <label class="king-choice">幽灵难度<select id="ghostDifficulty"><option value="beginner">初级 · 胜利 +20 杯</option><option value="medium" selected>中级 · 胜利 +30 杯</option><option value="advanced">高级 · 胜利 +40 杯</option></select></label><div class="hint">平局 +5 杯；失败 −10 杯，当前段位有保护线。</div>
     <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
     <button id="start" class="primary" disabled>⚔️ 开始幽灵对战</button>
     <div class="pvp-row">
@@ -336,7 +337,7 @@ button{font:inherit;cursor:pointer}
     </div>
     <div class="rule-sec">
       <b>4. 段位解锁地图与三种模式</b>
-      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。胜 +30 杯、平 +5 杯、负 -10 杯且不掉出当前大段。幽灵对战与真人排位计杯；4 位房间码好友约战为友谊切磋，不掉杯且照常收录错题本。
+      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。幽灵对战按初/中/高级结算：胜分别 +20/+30/+40 杯，平 +5 杯，负 −10 杯（当前段位保护线生效）；真人排位保持原规则，4 位房间码好友约战为友谊切磋、不掉杯且照常收录错题本。
     </div>
     <button id="rulesClose" type="button" class="primary">我知道了，开始挑战！</button>
   </div>
@@ -793,7 +794,7 @@ button{font:inherit;cursor:pointer}
   if(summary.newlyUnlockedMap&&summary.newlyUnlockedMap.name){
    text('unlockBanner','🎉 段位晋升！解锁新战场「'+summary.newlyUnlockedMap.name+'」');show('unlockBanner',true);
   }else{show('unlockBanner',false)}
-  text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
+  text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · '+(summary.difficultyLabel||'中级')+'幽灵 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
   var items=summary.wrongItems||[],wCard=el('wrongCard'),wList=el('wrongList');
   if(wCard&&wList){
    while(wList.firstChild){wList.removeChild(wList.firstChild)}
@@ -855,7 +856,7 @@ button{font:inherit;cursor:pointer}
  function startGhostBattle(){
   unlockAudio();startBgm();sfx('tap');
   setError('');el('start').disabled=true;
-  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
+  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,difficulty:el('ghostDifficulty').value,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
    beginMatch(data);
   }).catch(function(err){setError(err.message);el('start').disabled=false});
