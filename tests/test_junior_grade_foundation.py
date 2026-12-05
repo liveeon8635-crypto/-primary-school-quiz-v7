@@ -153,6 +153,11 @@ def test_junior_sprints_battle_isolation_and_welcome_link():
     for scene_name in ("昆仑云巅", "东海龙宫", "蓬莱书院", "墨韵青铜殿", "星海天文台", "中考决战擂台"):
         assert scene_name in bp_src
     assert 'id="sceneBtn"' in bp_src
+    assert "mapId:'chentang'" in bp_src and "mapId:'jingwei'" in bp_src
+    assert "mapId:'maliang'" in bp_src and "mapId:'wukong'" in bp_src
+    assert "setGroundMap(map.imageUrl)" in bp_src
+    assert "else if(bgmOn){startBgm()}" in bp_src
+    assert "if(bgmOn){unlockAudio();startBgm()}else{stopBgm()}" in bp_src
 
 
 def test_primary_1_to_6_maps_and_sprints_expansion():
