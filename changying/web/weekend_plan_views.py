@@ -876,7 +876,12 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             raise HTTPException(400, "学科名称需要为 1～16 字")
         return s
 
-    def program(db: Any, school_id: int) -> Any:
+    def program(db: Any, school_id: int, program_id: int | None = None) -> Any:
+        if program_id is not None:
+            selected = db.scalar(select(Program).where(Program.school_id == school_id, Program.id == program_id))
+            if selected is None:
+                raise HTTPException(404, "找不到本校指定教学计划")
+            return selected
         p = db.scalar(select(Program).where(Program.school_id == school_id).order_by(Program.active.desc(), Program.id.desc()).limit(1))
         if p is None:
             raise HTTPException(400, "学校还没有教学方案，请先在“定制教学”里建立")
@@ -1053,12 +1058,21 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         db.commit()
         return {"ok": True, "subject": subj, "added": int(b.count), "totalLessons": int(cur_max) + int(b.count)}
 
+    @router.get("/teacher/weekend/programs")
+    def get_weekend_programs(u: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(u, "teacher")
+        rows = db.scalars(select(Program).where(Program.school_id == u.school_id).order_by(
+            Program.active.desc(), Program.academic_year.desc(), Program.grade, Program.id))
+        return {"programs": [{"id": p.id, "academicYear": p.academic_year, "grade": p.grade,
+                              "term": p.term, "title": p.title, "active": bool(p.active)} for p in rows]}
+
     @router.get("/teacher/weekend/schedule")
-    def get_schedule(subject: str = "数学", u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_schedule(subject: str = "数学", programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher")
         subject = check_subject(subject)
-        p = program(db, int(u.school_id))
-        rows = {int(r.lesson_no): r for r in db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject)).all()}
+        p = program(db, int(u.school_id), programId)
+        # Legacy notes have no program identity; never show them in a scoped view.
+        rows = {} if programId is not None else {int(r.lesson_no): r for r in db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject)).all()}
         lessons = {int(l.lesson_no): l for l in db.scalars(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject)).all()}
         configured = {int(w.lesson_no): w for w in db.execute(select(workflows).where(
             workflows.c.school_id == u.school_id, workflows.c.program_id == p.id,
@@ -1084,13 +1098,13 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 "taught": False, "practiceReady": 0, "coursewareStatus": "", "coursewareApproved": False,
             })
             wf = configured.get(n)
-            item["courseType"] = "math" if subject != "语文" else (str(wf.course_type) if wf else None)
+            item["courseType"] = "english" if subject == "英语" else ("math" if subject != "语文" else (str(wf.course_type) if wf else None))
             item["workflowRevision"] = int(wf.revision) if wf else 0
             default_label = "数学七环节" if subject == "数学" else "通用七环节"
-            item["workflowLabel"] = {"math": default_label, "reading": "阅读课", "writing": "作文课"}.get(item["courseType"], "待选择课型")
+            item["workflowLabel"] = {"math": default_label, "reading": "阅读课", "writing": "作文课", "english": "英语六环节"}.get(item["courseType"], "待选择课型")
             item["pendingMaterials"] = pending_materials.get(int(l.id), 0) if l else 0
             out.append(item)
-        return {"subject": subject, "items": out}
+        return {"subject": subject, "programId": p.id, "items": out}
 
     @router.put("/teacher/weekend/schedule/{subject}/{lesson_no}/course-type")
     def save_course_type(subject: str, lesson_no: int, b: CourseTypeBody,
@@ -1423,13 +1437,14 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                            courseware_pages: list[Any] | None = None,
                            courseware_replace_existing: bool = False,
                            source_materials: list[dict[str, Any]] | None = None,
-                           source_file: str = "") -> dict[str, Any]:
+                           source_file: str = "", program_id: int | None = None,
+                           skip_existing: bool = False) -> dict[str, Any]:
         """Write one structured lesson plan plus its draft questions, then commit.
 
         Shared by the AI import, the structured JSON import and the Markdown import, so all
         three keep exactly the same validation and write behaviour.
         """
-        p = program(db, int(u.school_id))
+        p = program(db, int(u.school_id), program_id)
         wf = db.execute(select(workflows).where(
             workflows.c.school_id == u.school_id, workflows.c.program_id == p.id,
             workflows.c.subject == subject, workflows.c.lesson_no == lessonNo,
@@ -1450,9 +1465,11 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             if declared_type and declared_type != str(wf.course_type):
                 raise HTTPException(409, "整包声明的课型与工作栏已保存的课型不一致，请先核对后再导入。")
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo).with_for_update().execution_options(populate_existing=True))
+        if lesson is not None and skip_existing:
+            raise HTTPException(409, "目标计划已有本课；保留原课，请重新预检")
         slides = slides_hint or _content_lines(data.get("ppt"))
         original_examples = literal_numbered_questions(source_text) if use_literal else []
-        row = db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject, sched.c.lesson_no == lessonNo)).first()
+        row = None if program_id is not None else db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject, sched.c.lesson_no == lessonNo)).first()
         now = datetime.utcnow()
         fields = dict(title=(str(data.get("title") or "").strip() or f"{subject}第{lessonNo}课")[:180], core_target=str(data.get("coreTarget") or "")[:1000],
                       teacher_plan=str(data.get("teacherPlan") or ""),
@@ -2105,9 +2122,10 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             if db.scalar(select(model.id).where(model.lesson_id == lesson.id).limit(1)) is not None:
                 raise HTTPException(409, "这节课已经有学生学习记录，不能覆盖教案。请改用其它课次。")
 
-    def _import_plans(db: Any, u: Any, subject: str, jobs: list[dict[str, Any]], *, dry_run: bool, on_conflict: str) -> dict[str, Any]:
+    def _import_plans(db: Any, u: Any, subject: str, jobs: list[dict[str, Any]], *, dry_run: bool, on_conflict: str,
+                      program_id: int | None = None) -> dict[str, Any]:
         """Import already-structured plans one by one; one bad item never stops the rest."""
-        p = program(db, int(u.school_id))
+        p = program(db, int(u.school_id), program_id)
         results: list[dict[str, Any]] = []
         imported = 0
         for job in jobs:
@@ -2120,7 +2138,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 fingerprint = _plan_fingerprint(plan)
                 lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id,
                                                         Lesson.subject == subject, Lesson.lesson_no == int(job["lessonNo"])))
-                if lesson is not None and has_real_plan(lesson):
+                if lesson is not None and (program_id is not None or has_real_plan(lesson)):
                     if on_conflict == "skip":
                         results.append({**base, "ok": False, "status": "skipped", "contentHash": fingerprint, "error": "这节课已有教案，已跳过"})
                         continue
@@ -2139,6 +2157,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                     overwrite=on_conflict == "overwrite",
                     courseware_pages=job.get("coursewarePages") or [],
                     courseware_replace_existing=True,
+                    program_id=program_id,
+                    skip_existing=program_id is not None and on_conflict == "skip",
                 )
                 implementation.audit(db, u, "weekend.lessons.import_structured",
                                      f"lesson={job['lessonNo']}:hash={fingerprint[:16]}:chars={len(source_text)}")
@@ -2170,7 +2190,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         return {"items": results, "imported": imported, "ready": ready, "blocked": blocked,
                 "failed": invalid, "dryRun": dry_run, "message": message}
 
-    def _import_structured_body(b: StructuredImportBody, u: Any, db: Any) -> dict[str, Any]:
+    def _import_structured_body(b: StructuredImportBody, u: Any, db: Any, *, program_id: int | None = None) -> dict[str, Any]:
         """Validate one structured envelope, including its optional courseware bundle."""
         check_subject(b.subject)
         if b.schemaVersion != 1:
@@ -2189,7 +2209,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 })
             except HTTPException as exc:
                 jobs.append({"lessonNo": item.lessonNo, "plan": None, "error": str(exc.detail)})
-        return _import_plans(db, u, b.subject, jobs, dry_run=b.dryRun, on_conflict=b.onConflict)
+        return _import_plans(db, u, b.subject, jobs, dry_run=b.dryRun, on_conflict=b.onConflict, program_id=program_id)
 
     @router.post("/teacher/weekend/lessons/import/structured")
     def import_structured(b: StructuredImportBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -2198,7 +2218,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         return _import_structured_body(b, u, db)
 
     implementation._import_weekend_structured_bundle = (
-        lambda raw_dict, u, db: _import_structured_body(StructuredImportBody.model_validate(raw_dict), u, db)
+        lambda raw_dict, u, db, *, program_id=None: _import_structured_body(
+            StructuredImportBody.model_validate(raw_dict), u, db, program_id=program_id)
     )
 
     @router.post("/teacher/weekend/lessons/import/markdown")

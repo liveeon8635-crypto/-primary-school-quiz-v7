@@ -432,11 +432,12 @@ def install_weekend_views(implementation: Any) -> APIRouter:
     @router.post("/teacher/weekend/sessions")
     def create(b: CreateBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher")
-        from changying.services.weekend_roster import class_members, bind_class
-        if b.classId is not None:
-            class_members(implementation, db, u, b.classId)
+        from changying.services.weekend_roster import class_members, bind_class, validate_class_grade
         lesson = lesson_dict(db, int(u.school_id), b.lessonId)
         lesson_row = db.get(Lesson, b.lessonId)
+        if b.classId is not None:
+            cls, _ = class_members(implementation, db, u, b.classId)
+            validate_class_grade(implementation, db, lesson_row, cls)
         workflow = workflow_for(db, implementation, lesson_row)
         course_type = course_type_for(db, implementation, lesson_row) or ""
         if lesson_row.subject == "语文" and course_type not in ("reading", "writing"):
@@ -594,6 +595,13 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         row = mine(db, u, sid)
         if row.status != "planned":
             raise HTTPException(409, "这节课已经开始过了")
+        from changying.services.weekend_roster import session_class, validate_class_grade
+        binding = session_class(implementation, db, row)
+        if binding is not None:
+            cls = db.get(implementation.SchoolClass, binding.class_id)
+            if cls is None or cls.school_id != row.school_id or cls.teacher_id != u.id:
+                raise HTTPException(409, "原班级已不可用，请重新选择本人的班级")
+            validate_class_grade(implementation, db, db.get(Lesson, row.lesson_id), cls)
         if session_course(db, row)["courseType"] in ("reading", "writing") and not session_course(db, row)["lesson"].get("writingPackage"):
             from changying.services.chinese_lesson_readiness import chinese_lesson_readiness
             lesson = db.get(Lesson, row.lesson_id)
