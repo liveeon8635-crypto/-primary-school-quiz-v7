@@ -370,7 +370,7 @@ print("OK")
 
 
 def test_battle_real_routes_and_student_flow(tmp_path):
-    helpers.run_isolated(tmp_path, helpers.COMMON + FLOW)
+    helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"BATTLE_GHOST_G5_STUDY": "0"})
 
 
 GHOST_DIFFICULTY_FLOW = r'''
@@ -479,3 +479,81 @@ print("GHOST_FORFEIT_OVERTIME_OK")
 def test_ghost_forfeit_resumes_overtime_and_settles_once(tmp_path):
     out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_FORFEIT_OVERTIME)
     assert "GHOST_FORFEIT_OVERTIME_OK" in out
+
+
+GHOST_STUDY_FLOW = r"""
+from collections import Counter
+from datetime import datetime, timedelta
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from changying.services import ghost_study
+from changying.web.battle_views import register_battle_tables
+with TestClient(app) as client:
+    _, sh, sid, _=setup(client)
+    with legacy.SessionLocal() as db:
+        db.get(legacy.User, sid).grade = 5
+        db.commit()
+    matches, rounds=register_battle_tables(legacy)
+    start=client.post("/student/battle/start",headers=sh,json={"idempotency_key":"ghost-study-five-approved","study_mix":False})
+    assert start.status_code==200,start.text
+    state=start.json()
+    mid=state["matchID"]
+    with legacy.SessionLocal() as db:
+        deck=db.execute(select(rounds).where(rounds.c.match_id==mid).order_by(rounds.c.round_index)).all()
+    question_data=[json.loads(x.question_json) for x in deck]
+    assert len(deck)==35 and len({x["id"] for x in question_data})==len(deck), (state["grade"], len(deck))
+    assert {x["subject"] for x in question_data}=={"语文","数学","英语"}
+    for i in range(0,len(deck),5):
+        assert Counter(x["questionType"] for x in question_data[i:i+5])=={"fill_blank":3,"single_choice":1,"true_false":1}
+    for r,q in zip(deck,question_data):
+        assert json.loads(r.ghost_answer_json)["elapsed"]>=ghost_study.MIN_SECONDS[q["questionType"]]
+    assert {"answer","accepted","correctIndex"}.isdisjoint(state["question"])
+    path=f"/student/battle/{mid}/answer"
+    for i,q in enumerate(question_data[:5]):
+        kind=q["questionType"]
+        candidate={"round_index":i,"idempotency_key":f"study-new-round-{i}"}
+        if kind=="fill_blank":
+            candidate["answer_text"]=q["answer"]
+        else:
+            candidate["selected_index"]=q["correctIndex"]
+        with legacy.SessionLocal() as db:
+            db.execute(update(rounds).where(rounds.c.id==deck[i].id).values(issued_at=datetime.utcnow(),
+              ghost_answer_json=json.dumps({"correct":False,"elapsed":10})))
+            db.commit()
+        early=client.post(path,headers=sh,json=candidate)
+        assert early.status_code==200 and early.json()["tooEarly"] and early.json()["retryAfterMs"]>0,early.text
+        status=client.get("/student/battle/status",headers=sh).json()["activeMatch"]
+        assert status["roundIndex"]==i,status
+        with legacy.SessionLocal() as db:
+            db.execute(update(rounds).where(rounds.c.id==deck[i].id).values(
+                issued_at=datetime.utcnow()-timedelta(seconds=ghost_study.MIN_SECONDS[kind]+1)))
+            db.commit()
+        if i==0 and kind=="fill_blank":
+            mismatch=client.post(path,headers=sh,json={**candidate,"selected_index":0})
+            assert mismatch.status_code==422,mismatch.text
+        result=client.post(path,headers=sh,json=candidate)
+        assert result.status_code==200 and result.json()["correct"] and result.json()["needsTarget"],result.text
+        resolved=client.post(path,headers=sh,json={"round_index":i,"target":"king","idempotency_key":candidate["idempotency_key"]})
+        assert resolved.status_code==200,resolved.text
+    finish=client.post(f"/student/battle/{mid}/finish",headers=sh,json={"forfeit":True})
+    assert finish.status_code==200 and finish.json()["pointsAwarded"]==0,finish.text
+print("GHOST_STUDY_FLOW_OK")
+"""
+
+
+def test_ghost_study_mixes_three_types_and_enforces_minimum_server_time(tmp_path):
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_STUDY_FLOW, {"BATTLE_GHOST_G5_STUDY": "1"})
+    assert "GHOST_STUDY_FLOW_OK" in out
+
+
+def test_ghost_study_short_answer_equivalence_without_guess_options():
+    from changying.services.ghost_study import correct_short, short_specs
+    from changying.services.builtin_question_bank import built_in_question_specs
+    q={"subject":"数学","text":"把这个数写成等值分数：0.5","answer":"0.5"}
+    assert correct_short(q,"1/2")
+    assert correct_short(q,"50%")
+    assert not correct_short(q,"0.6")
+    assert not correct_short(q,"0.5kg")
+    for subject in ("数学","语文","英语"):
+        items=short_specs(subject,built_in_question_specs(5,subject))
+        assert items and all(not x["options"] and "备选答案" not in x["text"] for x in items)
