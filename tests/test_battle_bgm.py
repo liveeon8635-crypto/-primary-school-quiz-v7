@@ -15,6 +15,7 @@ def test_battle_music_routes_serve_distinct_versioned_mp3s_and_credits():
     with TestClient(app) as client:
         page = client.get("/v1/knowledge-battle")
         assert page.status_code == 200
+        assert re.search(r'<button[^>]*id="bgmBtn"[^>]*aria-pressed="true"', page.text)
         urls = re.findall(r'"/v1/battle-bgm/([a-z]+)\.mp3\?v=([0-9a-f]{12})"', page.text)
         assert tuple(scene for scene, _ in urls) == SCENES
         assert len({version for _, version in urls}) == 6
@@ -103,6 +104,7 @@ def test_ghost_battle_scene_music_changes_pauses_and_ducks_for_reading(web_audio
         scene = page.locator("#sceneBtn")
         expect(page.locator("#start")).to_be_enabled()
         assert page.evaluate("bgmInstances.length") == 0
+        expect(music).to_have_attribute("aria-pressed", "true")
         for _ in SCENES:
             scene.click()
         assert page.evaluate("bgmPlays.map(x=>x.split('/').pop().split('.')[0])") == list(SCENES[1:] + SCENES[:1])
@@ -114,9 +116,11 @@ def test_ghost_battle_scene_music_changes_pauses_and_ducks_for_reading(web_audio
         assert page.evaluate("bgmInstances[0].paused")
         scene.click()
         assert page.evaluate("bgmPlays.length") == 6
+        assert page.evaluate("bgmInstances[0].paused && bgmInstances[0].src.includes('kunlun.mp3')")
         music.click()
         expect(music).to_have_attribute("aria-pressed", "true")
         assert page.evaluate("bgmPlays.at(-1)").startswith("/v1/battle-bgm/donghai.mp3")
+        assert page.evaluate("bgmInstances.length === 1 && !bgmInstances[0].paused")
         page.locator(".map-card").filter(has_text="maliang").click()
         assert page.evaluate("bgmPlays.at(-1)").startswith("/v1/battle-bgm/penglai.mp3")
 

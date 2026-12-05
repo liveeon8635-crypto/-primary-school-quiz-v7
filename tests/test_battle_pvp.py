@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from tests import test_homework_solve as helpers
+from tests._battle_test_clock import DAYTIME
 
 PVP_FLOW = r'''
 with TestClient(app) as client:
@@ -146,5 +147,5 @@ print("PVP_OK")
 
 
 def test_battle_pvp_room_lifecycle(tmp_path):
-    out = helpers.run_isolated(tmp_path, helpers.COMMON + PVP_FLOW)
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + PVP_FLOW)
     assert "PVP_OK" in out

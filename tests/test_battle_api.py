@@ -4,6 +4,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from tests._battle_test_clock import DAYTIME
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("battle_api_helpers", ROOT / "tests" / "test_homework_solve.py")
 helpers = importlib.util.module_from_spec(spec)
@@ -375,7 +377,7 @@ print("OK")
 
 
 def test_battle_real_routes_and_student_flow(tmp_path):
-    helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"BATTLE_GHOST_G5_STUDY": "0"})
+    helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + FLOW, {"BATTLE_GHOST_G5_STUDY": "0"})
 
 
 GHOST_DIFFICULTY_FLOW = r'''
@@ -442,7 +444,7 @@ print("GHOST_DIFFICULTY_OK")
 
 
 def test_battle_ghost_difficulty_route_and_trophy_rewards(tmp_path):
-    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_DIFFICULTY_FLOW)
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + GHOST_DIFFICULTY_FLOW)
     assert "GHOST_DIFFICULTY_OK" in out
 
 
@@ -482,7 +484,7 @@ print("GHOST_FORFEIT_OVERTIME_OK")
 
 
 def test_ghost_forfeit_resumes_overtime_and_settles_once(tmp_path):
-    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_FORFEIT_OVERTIME)
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + GHOST_FORFEIT_OVERTIME)
     assert "GHOST_FORFEIT_OVERTIME_OK" in out
 
 
@@ -547,7 +549,7 @@ print("GHOST_STUDY_FLOW_OK")
 
 
 def test_ghost_study_mixes_three_types_and_enforces_minimum_server_time(tmp_path):
-    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_STUDY_FLOW, {"BATTLE_GHOST_G5_STUDY": "1"})
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + GHOST_STUDY_FLOW, {"BATTLE_GHOST_G5_STUDY": "1"})
     assert "GHOST_STUDY_FLOW_OK" in out
 
 
@@ -614,7 +616,7 @@ print("GHOST_CHEST_PROGRESS_OK")
 
 
 def test_ghost_forfeit_cannot_unlock_daily_chest(tmp_path):
-    out=helpers.run_isolated(tmp_path, helpers.COMMON+GHOST_CHEST_PROGRESS, {"BATTLE_DAILY_LIMIT":"10"})
+    out=helpers.run_isolated(tmp_path, helpers.COMMON + DAYTIME + GHOST_CHEST_PROGRESS, {"BATTLE_DAILY_LIMIT":"10"})
     assert "GHOST_CHEST_PROGRESS_OK" in out
 
 GHOST_OVERTIME_DEADLINE = r"""
@@ -689,5 +691,22 @@ print("GHOST_OVERTIME_DEADLINE_OK")
 
 
 def test_ghost_overtime_keeps_playing_after_regular_clock_and_deck_end(tmp_path):
-    out=helpers.run_isolated(tmp_path,helpers.COMMON+GHOST_OVERTIME_DEADLINE,{"BATTLE_GHOST_G5_STUDY":"1"})
+    out=helpers.run_isolated(tmp_path,helpers.COMMON + DAYTIME + GHOST_OVERTIME_DEADLINE,{"BATTLE_GHOST_G5_STUDY":"1"})
     assert "GHOST_OVERTIME_DEADLINE_OK" in out
+
+
+def test_battle_start_respects_night_curfew(tmp_path):
+    helpers.run_isolated(tmp_path, helpers.COMMON + r'''
+from tests._battle_test_clock import pin_curfew_clock
+pin_curfew_clock(22)
+
+with TestClient(app) as client:
+    headers = {"Authorization": "Bearer " + login_and_change(client, "student1", "123456", "Student1234")}
+    status = client.get("/student/battle/status", headers=headers)
+    assert status.status_code == 200, status.text
+    assert status.json()["curfew"]["active"] is True
+    response = client.post("/student/battle/start", headers=headers, json={"idempotency_key": "night-curfew-test"})
+    assert response.status_code == 403, response.text
+    assert status.json()["curfew"]["window"] in response.json()["detail"]
+print("NIGHT_CURFEW_OK")
+''')
