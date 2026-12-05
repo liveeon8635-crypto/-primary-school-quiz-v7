@@ -39,6 +39,8 @@ GRADES = tuple(range(1, 7))
 DAILY_MATCH_LIMIT = max(1, int(os.getenv("BATTLE_DAILY_LIMIT", "10")))
 LEGACY_ROUNDS = 9
 MAX_ROUNDS = 36
+# Keep the request bound separate from the size of the opening deck.
+MAX_GHOST_ROUND_INDEX = 255
 MIN_PER_SUBJECT = 3
 POINTS_CONFIG = SubjectPointsConfig("知识对战", "battle", "battle", "知识对战", "知识对战", daily_cap=30)
 
@@ -126,7 +128,7 @@ class StartBody(BaseModel):
 class AnswerBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    round_index: int = Field(ge=0, le=MAX_ROUNDS - 1)
+    round_index: int = Field(ge=0, le=MAX_GHOST_ROUND_INDEX)
     selected_index: int | None = Field(default=None, ge=0, le=20)
     answer_text: str | None = Field(default=None, max_length=80)
     target: str | None = Field(default=None, max_length=16)
@@ -461,7 +463,7 @@ def _summary(row: Any) -> dict[str, Any]:
         "difficulty": difficulty, "difficultyLabel": matchmaking.ghost_difficulty(difficulty)["label"],
         "opponent": {"nickname": opponent.get("nickname", "系统幽灵"), "power": int(opponent.get("power", 0))},
         "result": row.result, "reason": row.result_reason, "pointsAwarded": int(row.points_awarded or 0),
-        "roundCount": int(snapshot.get("round_count", LEGACY_ROUNDS)),
+        "roundCount": int(ext.get("overtimeRoundCount") or snapshot.get("round_count", LEGACY_ROUNDS)),
         "currentRound": int(row.current_round), "startedAt": row.started_at.isoformat() + "Z",
         "finishedAt": row.finished_at.isoformat() + "Z" if row.finished_at else None,
         "crowns": crowns,
@@ -859,12 +861,38 @@ def install_battle_views(implementation: Any) -> Any:
         now = datetime.utcnow()
         match_elapsed = max(0.0, (now - match.started_at).total_seconds())
         config = _config_for_match(match.grade)
-        if match_elapsed >= config.match_duration:
-            boards = {
-                "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
-                "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
-            }
-            judgment = rules.judge_winner(boards, match_elapsed)
+        match_ext = _load_json(match.ext_json, {})
+        judgment = None
+        boards = {
+            "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
+            "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
+        }
+        overtime_start = match_ext.get("overtimeStartedAt") if match_ext.get("inOvertime") else None
+        if overtime_start:
+            overtime_elapsed = (now - datetime.fromisoformat(overtime_start)).total_seconds()
+            if overtime_elapsed >= rules.OVERTIME_SECONDS:
+                judgment = rules.judge_overtime_sudden_death(
+                    boards, match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}, overtime_elapsed)
+        elif match_elapsed >= config.match_duration:
+            if rules.should_enter_overtime(boards, match_elapsed, config=config):
+                match_ext.update(inOvertime=True, overtimeStartedAt=now.isoformat(),
+                                 overtimeStartCrowns={"p1": rules.count_crowns(boards["p2"]),
+                                                      "p2": rules.count_crowns(boards["p1"])})
+                db.execute(update(matches).where(matches.c.id == match.id).values(
+                    ext_json=json.dumps(match_ext, ensure_ascii=False)))
+                # A late regulation submission must not deal damage in overtime.
+                db.execute(update(rounds).where(rounds.c.id == r.id).values(
+                    issued_at=now, target_started_at=None, answer_idempotency_key=None,
+                    selected_index=None, correct=None, elapsed_seconds=None))
+                fresh = _row(db, matches, match_id, user)
+                next_question = _round_payload(_round(db, rounds, match_id, body.round_index), now, config)
+                next_question.update(inOvertime=True, overtimeSeconds=rules.OVERTIME_SECONDS)
+                db.commit()
+                return {"roundIndex": int(body.round_index), "timedOut": True,
+                        "inOvertime": True, "nextQuestion": next_question, "match": _summary(fresh)}
+            else:
+                judgment = rules.judge_winner(boards, match_elapsed)
+        if judgment is not None:
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             summary = _finish(implementation, db, matches, profiles, match, user, result, judgment["reason"], now)
             crowns = {"p1": rules.count_crowns(boards["p2"]), "p2": rules.count_crowns(boards["p1"])}
@@ -879,7 +907,8 @@ def install_battle_views(implementation: Any) -> Any:
         ghost = _load_json(r.ghost_answer_json, {})
         snapshot = _load_json(match.player_snapshot_json, {})
         opponent = _load_json(match.opponent_json, {})
-        round_count = snapshot.get("round_count", LEGACY_ROUNDS)
+        opening_round_count = int(snapshot.get("round_count", LEGACY_ROUNDS))
+        round_count = int(match_ext.get("overtimeRoundCount") or opening_round_count)
         target_options = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
         target_choices = set(target_options)
         pending_target = bool(r.correct == 1 and r.target_started_at is not None and r.answered_at is None)
@@ -939,7 +968,6 @@ def install_battle_views(implementation: Any) -> Any:
             boards["p2"], max_boards["p2"], ghost, int(match.id), int(body.round_index), str(snapshot.get("seed") or "")
         )
         p1_action = body.action if body.action in ("attack", "defend", "skill") else "attack"
-        match_ext = _load_json(match.ext_json, {})
         used_skills = list(match_ext.get("usedSkills") or [])
         p1_skills = snapshot.get("hero_skills") or {}
         p1_relics_map = {k: bool((v or {}).get("unlocked")) for k, v in (snapshot.get("hero_relics") or {}).items()}
@@ -1010,8 +1038,9 @@ def install_battle_views(implementation: Any) -> Any:
             ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
             judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, ot_elapsed)
             if judgment["result"] == "ongoing" and next_index >= round_count:
-                if ot_elapsed < rules.OVERTIME_SECONDS and round_count > 0 and not snapshot.get("study_mix"):
-                    src_round = _round(db, rounds, match_id, next_index % round_count)
+                if opening_round_count > 0 and next_index <= MAX_GHOST_ROUND_INDEX:
+                    # Only after the initial deck is exhausted, reuse in original order.
+                    src_round = _round(db, rounds, match_id, next_index % opening_round_count)
                     db.execute(insert(rounds).values(
                         match_id=match_id, round_index=next_index,
                         question_json=src_round.question_json,
@@ -1019,6 +1048,9 @@ def install_battle_views(implementation: Any) -> Any:
                         issued_at=now,
                     ))
                     round_count = next_index + 1
+                    match_ext["overtimeRoundCount"] = round_count
+                    db.execute(update(matches).where(matches.c.id == match.id).values(
+                        ext_json=json.dumps(match_ext, ensure_ascii=False)))
                 else:
                     judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, rules.OVERTIME_SECONDS)
         else:
@@ -1091,8 +1123,8 @@ def install_battle_views(implementation: Any) -> Any:
         elif in_overtime:
             ot_start_raw = match_ext.get("overtimeStartedAt")
             ot_elapsed = (now - datetime.fromisoformat(ot_start_raw)).total_seconds() if ot_start_raw else 0.0
-            if ot_elapsed + 2.0 < rules.OVERTIME_SECONDS and int(match.current_round or 0) < total_rounds:
-                rem_ot = max(1, int(rules.OVERTIME_SECONDS - ot_elapsed))
+            if ot_elapsed < rules.OVERTIME_SECONDS and int(match.current_round or 0) < total_rounds:
+                rem_ot = ceil(rules.OVERTIME_SECONDS - ot_elapsed)
                 return {"status": "active", "inOvertime": True, "overtimeSeconds": rem_ot}
             ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
             judgment = rules.judge_overtime_sudden_death(boards, ot_crowns, max(ot_elapsed, rules.OVERTIME_SECONDS))
