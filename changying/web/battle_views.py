@@ -6,6 +6,7 @@ import json
 import os
 import random
 import secrets
+from dataclasses import replace
 from datetime import datetime
 from functools import lru_cache
 from math import ceil
@@ -22,6 +23,7 @@ from changying.services import arena_review_and_custom as arc
 from changying.services import battle_analytics as analytics
 from changying.services import battle_matchmaking as matchmaking
 from changying.services import battle_power as power
+from changying.services import ghost_study
 from changying.services import battle_rules as rules
 from changying.services.builtin_question_bank import built_in_question_specs
 from changying.services import chinese_builtin_map, english_builtin_map, math_builtin_map
@@ -126,6 +128,7 @@ class AnswerBody(BaseModel):
 
     round_index: int = Field(ge=0, le=MAX_ROUNDS - 1)
     selected_index: int | None = Field(default=None, ge=0, le=20)
+    answer_text: str | None = Field(default=None, max_length=80)
     target: str | None = Field(default=None, max_length=16)
     action: Literal["attack", "defend", "skill"] = "attack"
     skill_subject: str | None = Field(default=None, max_length=12)
@@ -204,11 +207,23 @@ def _question(spec: dict[str, Any], index: int) -> dict[str, Any]:
             "knowledge": str(spec.get("knowledge") or "")[:120], "text": str(spec.get("text") or ""),
             "options": options, "questionType": spec["question_type"],
             "correctIndex": correct_index, "answer": answer,
+            "accepted": list(answer_json.get("accepted") or []), "studyMix": bool(spec.get("studyMix")),
             "explanation": str(spec.get("explanation") or "")}
 
 
 def _public_question(q: dict[str, Any]) -> dict[str, Any]:
     return {key: q[key] for key in ("id", "index", "grade", "subject", "knowledge", "text", "options", "questionType") if key in q}
+
+
+def _study_pool(grade: int, subjects):
+    return {(kind, subject): (
+        ghost_study.short_specs(subject, built_in_question_specs(grade, subject))
+        if kind == ghost_study.SHORT else [q for q in _specs(grade, subject) if q["question_type"] == kind]
+    ) for subject in subjects for kind in ghost_study.MIN_SECONDS}
+
+
+def _question_seconds(question, config):
+    return ghost_study.SHORT_TIME_LIMIT if question.get("studyMix") and question["questionType"] == ghost_study.SHORT else config.question_time_limit
 
 
 def _counts() -> list[dict[str, Any]]:
@@ -505,8 +520,14 @@ def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: dateti
 def _round_payload(r: Any, now: datetime, config: rules.BattleConfig | None = None) -> dict[str, Any]:
     config = config or rules.DEFAULT_CONFIG
     q = _load_json(r.question_json, {})
-    remaining = max(0, config.question_time_limit - int(max(0, (now - r.issued_at).total_seconds())))
-    return {"roundIndex": int(r.round_index), "secondsRemaining": remaining, "question": _public_question(q)}
+    elapsed = max(0, (now - r.issued_at).total_seconds())
+    limit = _question_seconds(q, config)
+    remaining = max(0, ceil(limit - elapsed)) if q.get("studyMix") else max(0, limit - int(elapsed))
+    payload = {"roundIndex": int(r.round_index), "secondsRemaining": remaining, "question": _public_question(q)}
+    if q.get("studyMix"):
+        payload["minimumWaitMs"] = max(0, ceil((ghost_study.MIN_SECONDS[q["questionType"]] - elapsed) * 1000))
+        payload["answerWindowMs"] = max(0, ceil((limit - elapsed) * 1000))
+    return payload
 
 
 def _finish(
@@ -758,10 +779,19 @@ def install_battle_views(implementation: Any) -> Any:
         question_grade = grade
         counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
-        sampled = [item for subject, want in counts.items() if want > 0
-                   for item in rng.sample(_specs(question_grade, subject), want)]
-        rng.shuffle(sampled)
-        selected = _pick_questions(sampled, counts, caps)
+        # The server owns the pilot policy; client fields cannot disable the wait.
+        study_mix = grade == 5 and os.getenv("BATTLE_GHOST_G5_STUDY", "1") == "1"
+        if study_mix:
+            selected = ghost_study.mixed_rounds(rng, _study_pool(grade, counts), sum(counts.values()))
+            if len(selected) < 5:
+                raise HTTPException(409, "本年级短答题库不足，暂未开启混合题型")
+            selected = [{**q, "studyMix": True} for q in selected]
+        else:
+            sampled = [item for subject, want in counts.items() if want > 0
+                       for item in rng.sample(_specs(question_grade, subject), want)]
+            rng.shuffle(sampled)
+            selected = _pick_questions(sampled, counts, caps)
+        snapshot["study_mix"] = study_mix
         snapshot["round_count"] = len(selected)
         snapshot["explicit_forfeit_no_points"] = True
         snapshot["config"] = {"question_time_limit": config.question_time_limit,
@@ -771,6 +801,13 @@ def install_battle_views(implementation: Any) -> Any:
             opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected],
             difficulty=body.difficulty, config=config,
         )
+        if study_mix:
+            for q, ghost in zip(selected, script):
+                kind = q["question_type"]
+                # Replay times come from objective questions; allow extra typing time.
+                factor = 1.4 if kind == ghost_study.SHORT else 1.0
+                limit = ghost_study.SHORT_TIME_LIMIT if kind == ghost_study.SHORT else config.question_time_limit
+                ghost["elapsed"] = min(limit, max(ghost_study.MIN_SECONDS[kind] + 0.5, ghost["elapsed"] * factor))
         player_board = _normalize_board_shields(snapshot["towers"])
         ghost_board = _normalize_board_shields(opponent["towers"])
         ext_payload = {"mapId": chosen_map_id}
@@ -860,12 +897,25 @@ def install_battle_views(implementation: Any) -> Any:
             elapsed = answer_elapsed
             timed_out = False
             correct = True
-            selected_index = int(r.selected_index)
+            selected_index = int(r.selected_index) if r.selected_index is not None else None
             target = body.target if target_elapsed <= config.tower_pick_timeout and body.target in target_choices else None
         else:
             elapsed = max(0.0, (now - r.issued_at).total_seconds())
-            timed_out = elapsed > config.question_time_limit
-            correct = bool(not timed_out and body.selected_index is not None and int(body.selected_index) == int(question["correctIndex"]))
+            study_mix = bool(snapshot.get("study_mix") and question.get("studyMix"))
+            if body.answer_text is not None and (not study_mix or question["questionType"] != ghost_study.SHORT):
+                raise HTTPException(422, "此题不接受文本作答")
+            if study_mix:
+                min_seconds = ghost_study.MIN_SECONDS[question["questionType"]]
+                if elapsed < min_seconds:
+                    return {"roundIndex": int(body.round_index), "tooEarly": True,
+                            "retryAfterMs": ceil((min_seconds - elapsed) * 1000)}
+            timed_out = elapsed > _question_seconds(question, config)
+            if study_mix and question["questionType"] == ghost_study.SHORT:
+                if body.selected_index is not None:
+                    raise HTTPException(422, "请填写答案，不提交选项编号")
+                correct = bool(not timed_out and body.answer_text and ghost_study.correct_short(question, body.answer_text))
+            else:
+                correct = bool(not timed_out and body.selected_index is not None and int(body.selected_index) == int(question["correctIndex"]))
             selected_index = body.selected_index
             target = None
             wins_race = not ghost.get("correct") or elapsed <= float(ghost.get("elapsed", 10))
@@ -911,7 +961,7 @@ def install_battle_views(implementation: Any) -> Any:
         in_ot_now = bool(match_ext.get("inOvertime"))
         dmg_mult = rules.DOUBLE_DAMAGE_MULTIPLIER if rules.is_double_damage_phase(elapsed_now, in_overtime=in_ot_now, config=config) else 1.0
         event = rules.resolve_round({
-            "p1": {"correct": correct, "elapsed": min(elapsed, config.question_time_limit) if timed_out else elapsed,
+            "p1": {"correct": correct, "elapsed": min(elapsed, _question_seconds(question, config)) if timed_out else elapsed,
                    "target": target, "action": p1_action, "skill_subject": skill_subj, "awakened": skill_awakened,
                    "sprint_completion": p1_sprint, "map_completion": p1_map_comp,
                    "relics": p1_relics_map, "crit": p1_crit, "damage_multiplier": dmg_mult},
@@ -920,7 +970,7 @@ def install_battle_views(implementation: Any) -> Any:
                    "sprint_completion": opponent.get("sprint_by_subject", {}).get(q_subj, 0),
                    "map_completion": opponent.get("completion_by_subject", {}).get(q_subj, 0),
                    "damage_multiplier": dmg_mult},
-        }, boards, max_boards=max_boards)
+        }, boards, max_boards=max_boards, config=replace(config, question_time_limit=_question_seconds(question, config)) if question.get("studyMix") else rules.DEFAULT_CONFIG)
         if event.get("attacker") == "p1" and event.get("action") == "skill" and skill_subj not in used_skills:
             used_skills.append(skill_subj)
             match_ext["usedSkills"] = used_skills
@@ -944,7 +994,7 @@ def install_battle_views(implementation: Any) -> Any:
                 subject=question["subject"], source_kind="map", details=[{
                     "id": question["id"], "correct": False, "nodeKey": q_node_key,
                     "nodeName": q_node_name, "questionType": question.get("questionType", "single_choice"),
-                    "typeLabel": "判断题" if question.get("questionType") == "true_false" else "选择题",
+                    "typeLabel": {"true_false": "判断题", "fill_blank": "简答填空"}.get(question.get("questionType"), "选择题"),
                     "text": question.get("text", ""), "answer": question.get("answer", ""), "explanation": question.get("explanation", "")}],
                 default_node_key=q_node_key, default_node_name=q_node_name)
             if q_node_key:
@@ -960,7 +1010,7 @@ def install_battle_views(implementation: Any) -> Any:
             ot_crowns = match_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
             judgment = rules.judge_overtime_sudden_death(event["boards"], ot_crowns, ot_elapsed)
             if judgment["result"] == "ongoing" and next_index >= round_count:
-                if ot_elapsed < rules.OVERTIME_SECONDS and round_count > 0:
+                if ot_elapsed < rules.OVERTIME_SECONDS and round_count > 0 and not snapshot.get("study_mix"):
                     src_round = _round(db, rounds, match_id, next_index % round_count)
                     db.execute(insert(rounds).values(
                         match_id=match_id, round_index=next_index,

@@ -698,6 +698,16 @@ button{font:inherit;cursor:pointer}
   renderQuestion(data);tick();
   if(data.needsTarget){targetPhase(data.targetSeconds)}
  }
+ var ghostTextInput=null, ghostReadyAt=0, ghostAnswerDeadline=0, ghostRoundAccepted=false;
+ function ghostAnswerGiven(){
+  return ghostTextInput?!!ghostTextInput.value.trim():selected!==null;
+ }
+ function refreshGhostSubmit(){
+  if(!current||current.minimumWaitMs==null){return}
+  var wait=Math.max(0,ghostReadyAt-Date.now());
+  el('submit').disabled=busy||ghostRoundAccepted||wait>0||!ghostAnswerGiven();
+  el('submit').textContent=wait>0?'还需 '+Math.ceil(wait/1000)+' 秒可提交':'提交答案';
+ }
  function renderQuestion(payload){
   if(payload.forfeitLossCap==null&&current){payload.forfeitLossCap=current.forfeitLossCap}
   current=payload;
@@ -719,6 +729,19 @@ button{font:inherit;cursor:pointer}
   text('question',payload.question.text);
   if(payload.autoSpeak){speakQuestion(payload.question)}
   var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
+  ghostTextInput=null;ghostRoundAccepted=false;
+  ghostReadyAt=Date.now()+Number(payload.minimumWaitMs||0);
+  ghostAnswerDeadline=Date.now()+Number(payload.answerWindowMs||0);
+  if(payload.minimumWaitMs!=null&&payload.question.questionType==='fill_blank'){
+   ghostTextInput=document.createElement('input');ghostTextInput.type='text';
+   ghostTextInput.className='pvp-input';ghostTextInput.id='ghostAnswerText';
+   ghostTextInput.style.cssText='width:100%;min-height:44px;font-size:18px';
+   ghostTextInput.setAttribute('aria-label','简答填空');ghostTextInput.maxLength=80;
+   ghostTextInput.autocomplete='off';ghostTextInput.setAttribute('autocorrect','off');
+   ghostTextInput.setAttribute('spellcheck','false');
+   ghostTextInput.placeholder='填写简短答案';
+   ghostTextInput.oninput=refreshGhostSubmit;box.appendChild(ghostTextInput);
+  }
   (payload.question.options||[]).forEach(function(value,index){
    var b=document.createElement('button');b.type='button';b.className='option';
    b.textContent=String.fromCharCode(65+index)+'  '+value;
@@ -727,7 +750,7 @@ button{font:inherit;cursor:pointer}
     selected=index;
     var all=box.querySelectorAll('.option');
     for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
-    el('submit').disabled=false;
+    if(payload.minimumWaitMs!=null){refreshGhostSubmit()}else{el('submit').disabled=false}
    };
    box.appendChild(b);
   });
@@ -736,7 +759,17 @@ button{font:inherit;cursor:pointer}
   remaining=Math.max(0,payload.secondsRemaining==null?questionSeconds:payload.secondsRemaining);
   text('timer',remaining);
   if(timerHandle){clearInterval(timerHandle)}
-  timerHandle=setInterval(function(){remaining--;text('timer',Math.max(0,remaining));if(remaining<=0){clearInterval(timerHandle);timerHandle=null;submitAnswer(true)}},1000);
+  if(payload.minimumWaitMs!=null){
+   refreshGhostSubmit();
+   timerHandle=setInterval(function(){
+    if(current!==payload){return}
+    remaining=Math.max(0,Math.ceil((ghostAnswerDeadline-Date.now())/1000));
+    text('timer',remaining);refreshGhostSubmit();
+    if(remaining===0&&!busy){submitAnswer(true)}
+   },150);
+  }else{
+   timerHandle=setInterval(function(){remaining--;text('timer',Math.max(0,remaining));if(remaining<=0){clearInterval(timerHandle);timerHandle=null;submitAnswer(true)}},1000);
+  }
   if(isLowGrade()){speakQuestion(payload.question)}
  }
  function targetPhase(seconds){
@@ -764,18 +797,29 @@ button{font:inherit;cursor:pointer}
  }
  function submitAnswer(timeout){
   if(!current||(!matchId&&!pvpRoomId)||busy){return}
-  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
-  if(!timeout&&selected===null){return}
+  var study=current.minimumWaitMs!=null&&!pvpRoomId;
+  if(study&&ghostRoundAccepted){return}
+  if(!timeout&&(!ghostAnswerGiven()||(study&&Date.now()<ghostReadyAt))){return}
+  if(!study&&timerHandle){clearInterval(timerHandle);timerHandle=null}
   el('submit').disabled=true;busy=true;
   if(pvpRoomId){
    request(API+'/pvp/'+pvpRoomId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,action:'attack',target:null}).then(function(st){busy=false;applyPvpState(st)}).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
    return;
   }
-  request(API+'/'+matchId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,target:null,action:'attack',idempotency_key:answerKey}).then(function(data){
-   busy=false;
-   if(data.needsTarget){targetPhase(data.targetSeconds);return}
-   handleOutcome(data);
-  }).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
+  var submittedRound={round_index:roundIndex,selected_index:timeout?null:selected,target:null,action:'attack',idempotency_key:answerKey};
+  if(study&&ghostTextInput&&!timeout){submittedRound.answer_text=ghostTextInput.value.trim()}
+  request(API+'/'+matchId+'/answer','POST',submittedRound).then(function(data){
+    busy=false;
+    if(study&&data.tooEarly){ghostReadyAt=Date.now()+Number(data.retryAfterMs||0);refreshGhostSubmit();return}
+    if(study){ghostRoundAccepted=true;if(ghostTextInput){ghostTextInput.disabled=true}}
+    if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+    if(data.needsTarget){targetPhase(data.targetSeconds);return}
+    handleOutcome(data);
+  }).catch(function(err){
+   busy=false;setError(err.message);
+   if(study&&timeout){ghostAnswerDeadline=Date.now()+1200}
+   if(study){refreshGhostSubmit()}else{el('submit').disabled=selected===null}
+  });
  }
  function finishTarget(target){
   if(busy){return}
@@ -895,7 +939,7 @@ button{font:inherit;cursor:pointer}
  function startGhostBattle(){
   unlockAudio();startBgm();sfx('tap');
   setError('');el('start').disabled=true;
-  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,difficulty:el('ghostDifficulty').value,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
+  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,difficulty:el('ghostDifficulty').value,study_mix:Number(userGrade)===5,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
    beginMatch(data);
   }).catch(function(err){setError(err.message);el('start').disabled=false});
