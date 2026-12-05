@@ -2027,6 +2027,7 @@ AUDIT_ACTION_NAMES={
     "student.archive":"学生毕业归档",
     "student.create":"创建学生",
     "student.grade.repair":"修复学生年级",
+    "student.grade.update":"更新学生年级",
     "reinforcement.feedback.backfill":"回填 AI 针对性练习反馈",
     "student.export":"导出学生成绩单",
     "student.restore":"恢复学生入班",
@@ -2041,6 +2042,8 @@ AUDIT_ACTION_NAMES={
     "user.active":"更新账号状态",
     "user.create":"创建账号",
     "user.reset_password":"重置密码",
+    "wrong_question.export_docx":"导出错题 Word 文档",
+    "wrong_question.export_xlsx":"导出错题表格",
     "wrong_question.status":"更新错题状态",
 }
 
