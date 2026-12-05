@@ -479,3 +479,58 @@ print("GHOST_FORFEIT_OVERTIME_OK")
 def test_ghost_forfeit_resumes_overtime_and_settles_once(tmp_path):
     out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_FORFEIT_OVERTIME)
     assert "GHOST_FORFEIT_OVERTIME_OK" in out
+
+GHOST_CHEST_PROGRESS = r"""
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from changying.web.battle_views import register_battle_tables
+with TestClient(app) as client:
+    _, sh, _, _=setup(client)
+    matches,_=register_battle_tables(legacy)
+    def start(key):
+        r=client.post("/student/battle/start",headers=sh,json={"idempotency_key":key})
+        assert r.status_code==200,r.text
+        return r.json()["matchID"]
+    def status():
+        return client.get("/student/battle/status",headers=sh).json()
+    def finish(mid,forfeit):
+        r=client.post(f"/student/battle/{mid}/finish",headers=sh,json={"forfeit":forfeit})
+        assert r.status_code==200,r.text
+        return r.json()
+    for i in range(3):
+        mid=start(f"chest-surrender-{i}")
+        assert status()["chestProgress"]==0
+        assert finish(mid,True)["pointsAwarded"]==0
+    assert status()["usedToday"]==3 and status()["chestProgress"]==0
+    assert client.post("/student/battle/claim-chest",headers=sh).status_code==400
+    old=start("chest-legacy-eligible")
+    with legacy.SessionLocal() as db:
+        row=db.execute(select(matches).where(matches.c.id==old)).first()
+        snapshot=json.loads(row.player_snapshot_json)
+        snapshot.pop("explicit_forfeit_no_points")
+        db.execute(update(matches).where(matches.c.id==old).values(player_snapshot_json=json.dumps(snapshot)))
+        db.commit()
+    assert status()["chestProgress"]==1
+    assert finish(old,True)["pointsAwarded"]==3  # Legacy match keeps its original reward.
+    for i in range(2):
+        mid=start(f"chest-normal-win-{i}")
+        assert status()["chestProgress"]==i+1
+        with legacy.SessionLocal() as db:
+            row=db.execute(select(matches).where(matches.c.id==mid)).first()
+            board=json.loads(row.opponent_board_json)
+            board["king_hp"]=0
+            db.execute(update(matches).where(matches.c.id==mid).values(opponent_board_json=json.dumps(board)))
+            db.commit()
+        assert finish(mid,False)["result"]=="win"
+    assert status()["chestProgress"]==3
+    one=client.post("/student/battle/claim-chest",headers=sh)
+    two=client.post("/student/battle/claim-chest",headers=sh)
+    # One legacy loss (3) and two wins (20) leave 7 points of the existing 30-point cap.
+    assert one.status_code==two.status_code==200 and one.json()["pointsAwarded"]==7 and two.json()["pointsAwarded"]==0,(one.text,two.text)
+print("GHOST_CHEST_PROGRESS_OK")
+"""
+
+
+def test_ghost_forfeit_cannot_unlock_daily_chest(tmp_path):
+    out=helpers.run_isolated(tmp_path, helpers.COMMON+GHOST_CHEST_PROGRESS, {"BATTLE_DAILY_LIMIT":"10"})
+    assert "GHOST_CHEST_PROGRESS_OK" in out
