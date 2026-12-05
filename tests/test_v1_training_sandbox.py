@@ -464,6 +464,8 @@ def test_evidence_tour_distinguishes_sandbox_results_from_map_mastery():
     assert '不模拟周末课或地图掌握度' in STEP_RELATIONSHIPS['evidence']['communication_tip']
     assert '不直接改变地图掌握度' in STEP_RELATIONSHIPS['teacher_knowledge_class']['communication_tip']
     assert '不会直接改变地图颜色' in STEP_RELATIONSHIPS['student_knowledge_map']['communication_tip']
+    battle_tip = STEP_RELATIONSHIPS['student_knowledge_battle']['communication_tip']
+    assert '幽灵难度' in battle_tip and '失败扣 10 杯' in battle_tip
 
 
 TOUR_ROUTES = r'''
@@ -475,7 +477,7 @@ with TestClient(app) as client:
     bad = {p: client.get(p).status_code for p in sorted(pages)}
     assert all(code == 200 for code in bad.values()), bad
     html = client.get("/v1/training").text
-    for t in ("const TOURS=", "function tourPage(", "这是导览：沙盒不模拟这个模块", "teacher_knowledge_map:", "parent_exam_report:"):
+    for t in ("const TOURS=", "function tourPage(", "这是导览：沙盒不模拟这个模块", "teacher_knowledge_map:", "parent_exam_report:", "幽灵难度", "初级幽灵答题正确率较低"):
         assert t in html, t
 print("OK")
 '''

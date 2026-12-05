@@ -21,6 +21,28 @@ from changying.services import battle_rules as br
 POWER_WINDOW = 150                 # 战力差在此范围内视为"相近"，可正常匹配
 DEFAULT_GHOST_ACCURACY = 0.72      # 无历史数据时的兜底正确率
 DEFAULT_GHOST_TIME = 7.5           # 无历史数据时的兜底平均用时（秒）
+GHOST_DIFFICULTIES: dict[str, dict[str, float | int | str]] = {
+    "beginner": {"label": "初级", "accuracy_delta": -0.15, "time_multiplier": 1.25, "win_trophies": 20},
+    "medium": {"label": "中级", "accuracy_delta": 0.0, "time_multiplier": 1.0, "win_trophies": 30},
+    "advanced": {"label": "高级", "accuracy_delta": 0.10, "time_multiplier": 0.8, "win_trophies": 40},
+}
+
+
+def ghost_difficulty(difficulty: str | None) -> dict[str, float | int | str]:
+    """Return a validated ghost difficulty preset; old matches default to today's medium behavior."""
+    return GHOST_DIFFICULTIES.get(str(difficulty or "medium"), GHOST_DIFFICULTIES["medium"])
+
+
+def ghost_trophy_delta(result: str, difficulty: str | None) -> int:
+    """Return ghost-match trophy changes; callers enforce the zero-balance floor."""
+    outcome = str(result or "").strip().lower()
+    if outcome == "win":
+        return int(ghost_difficulty(difficulty)["win_trophies"])
+    if outcome == "draw":
+        return 5
+    if outcome == "loss":
+        return -10
+    return 0
 
 
 # -------------------------------------------------------------------------------- 对外脱敏投影
@@ -134,7 +156,7 @@ def _resolve_avg_time(snapshot: dict[str, Any], override: float | None, config: 
 
 def ghost_script(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0,
                  accuracy: float | None = None, avg_time: float | None = None,
-                 subjects: list[str] | None = None,
+                 subjects: list[str] | None = None, difficulty: str = "medium",
                  config: br.BattleConfig = br.DEFAULT_CONFIG) -> list[dict[str, Any]]:
     """Generate a deterministic, per-question replay for the opponent from their history + a seed.
 
@@ -155,10 +177,13 @@ def ghost_script(snapshot: dict[str, Any], question_count: int, *, seed: Any = 0
     else:
         time_scale = 1.0
 
+    preset = ghost_difficulty(difficulty)
     for i in range(max(0, int(question_count))):
         evidence = history.get(subjects[i], {}) if subjects else {}
-        acc = _resolve_accuracy(snapshot, accuracy if accuracy is not None else evidence.get("accuracy"))
+        base_accuracy = _resolve_accuracy(snapshot, accuracy if accuracy is not None else evidence.get("accuracy"))
+        acc = max(0.35, min(0.95, base_accuracy + float(preset["accuracy_delta"])))
         base = _resolve_avg_time(snapshot, avg_time if avg_time is not None else evidence.get("avg_time"), config)
+        base = max(1.0, min(limit, base * float(preset["time_multiplier"])))
         correct = rng.random() < acc
         if correct:
             elapsed = rng.uniform(max(1.0, base * 0.6), min(limit, base * 1.4))

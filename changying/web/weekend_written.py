@@ -5,6 +5,7 @@ from __future__ import annotations
 from changying.services.weekend_answers import answers_published, practice_question_availability, practice_release, question_is_open
 from changying.services.lesson_written import numbered_student_stem
 from changying.services.weekend_submissions import submission_attempts, record_submission, require_unsettled
+from changying.services.weekend_photo import read_weekend_answer_photo
 
 import base64
 import json
@@ -291,41 +292,6 @@ def install_weekend_written(implementation: Any) -> APIRouter:
         # Reference answers are never included in student payloads.
         return {"level": level, "text": levels[level - 1]}
 
-    async def _read_image(file_obj: UploadFile) -> tuple[bytes, str]:
-        import io
-        max_upload = 8 * 1024 * 1024
-        max_stored = 3 * 1024 * 1024
-        raw = await file_obj.read(max_upload + 1)
-        if len(raw) > max_upload:
-            raise HTTPException(413, "照片不能超过8MB，请裁剪后重试")
-        # Accept JPEG/PNG even when mobile cameras/browsers append trailing padding after EOI/IEND
-        if raw.startswith(b"\xff\xd8\xff") and b"\xff\xd9" in raw[-128:]:
-            trimmed = raw[: raw.rfind(b"\xff\xd9") + 2]
-            if len(trimmed) <= max_stored:
-                return trimmed, "image/jpeg"
-        elif raw.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND\xaeB`\x82" in raw[-128:]:
-            trimmed = raw[: raw.rfind(b"IEND\xaeB`\x82") + 8]
-            if len(trimmed) <= max_stored:
-                return trimmed, "image/png"
-        # Normalize oversized JPEG/PNG or WEBP photos into a <= 3MB JPEG
-        try:
-            from PIL import Image, ImageOps
-            with Image.open(io.BytesIO(raw)) as im:
-                im = ImageOps.exif_transpose(im).convert("RGB")
-                for max_side, quality in ((1600, 85), (1400, 75), (1200, 65), (960, 55)):
-                    copy_im = im.copy()
-                    copy_im.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-                    buf = io.BytesIO()
-                    copy_im.save(buf, format="JPEG", quality=quality, optimize=True)
-                    encoded = buf.getvalue()
-                    if len(encoded) <= max_stored:
-                        return encoded, "image/jpeg"
-        except Exception:
-            pass
-        if len(raw) > max_stored:
-            raise HTTPException(413, "照片不能超过3MB，请裁剪后重试")
-        raise HTTPException(400, "请上传有效的JPEG或PNG照片")
-
     @router.post("/student/weekend/sessions/{sid}/written/{qid}")
     async def submit(sid: int, qid: int, tasks: BackgroundTasks, text: str = Form(""), revision: int = Form(0),
                      photo: UploadFile | None = File(None), photos: list[UploadFile] = File(default_factory=list),
@@ -353,7 +319,7 @@ def install_weekend_written(implementation: Any) -> APIRouter:
         uploads = ([photo] if photo is not None else []) + [p for p in photos if p is not None]
         data, mime = None, ""
         for idx, up in enumerate(uploads[:6]):
-            raw_bytes, img_mime = await _read_image(up)
+            raw_bytes, img_mime = await read_weekend_answer_photo(up)
             if idx == 0:
                 data, mime = raw_bytes, img_mime
             extra_photos.append({

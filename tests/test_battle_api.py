@@ -28,6 +28,8 @@ from changying.web.battle_views import register_battle_tables
 with TestClient(app) as client:
     page = client.get("/v1/knowledge-battle")
     assert page.status_code == 200 and "svg" in page.text and "obtainToken" in page.text
+    assert 'id="ghostDifficulty"' in page.text
+    assert "difficulty:el('ghostDifficulty').value" in page.text
     training = client.get("/v1/training")
     assert training.status_code == 200 and "changying_open_window_handoff_v1" in training.text
     assert client.get("/student/battle/status").status_code == 401
@@ -67,10 +69,14 @@ with TestClient(app) as client:
             slug=sprint['slug'], status='submitted', items_json='[]', time_limit_sec=60, tier_code='L4',
             started_at=datetime.utcnow()) for sprint in active_sprints])
         db.commit()
+    invalid_difficulty = client.post("/student/battle/start", headers=sh,
+        json={"idempotency_key":"battle-test-invalid-difficulty", "difficulty":"expert"})
+    assert invalid_difficulty.status_code == 422
     first = client.post("/student/battle/start", headers=sh,
-                        json={"idempotency_key":"battle-test-start-0001", "king_subject":"英语"})
+                        json={"idempotency_key":"battle-test-start-0001", "king_subject":"英语", "difficulty":"beginner"})
     assert first.status_code == 200, first.text
     first_data = first.json()
+    assert first_data["difficulty"] == "beginner" and first_data["difficultyLabel"] == "初级"
     assert first_data["boards"]["p1"] and first_data["boards"]["p2"]
     assert first_data["towerSubjects"]["p1"] == {"king": "英语", "guards": ["语文", "数学"]}
     # 15 题 × 20 秒级单题代价会撞上 180 秒硬墙，实际题量必须装得进整局。
@@ -86,6 +92,9 @@ with TestClient(app) as client:
     matches, rounds = register_battle_tables(legacy)
     wrongbook = register_arena_wrongbook_table(legacy)
     with legacy.SessionLocal() as db:
+        match_row = db.execute(select(matches).where(matches.c.id == first_data["matchID"])).first()
+        assert json.loads(match_row.player_snapshot_json)["difficulty"] == "beginner"
+        assert len(json.loads(match_row.ghost_script_json)) == first_data["roundCount"]
         qrow = db.execute(select(rounds).where(rounds.c.match_id == first_data["matchID"], rounds.c.round_index == 0)).first()
         prepared = [json.loads(row.question_json) for row in db.execute(select(rounds)
                     .where(rounds.c.match_id == first_data['matchID']))]
@@ -148,14 +157,31 @@ with TestClient(app) as client:
     assert second.status_code == 200, second.text
     second_data = second.json()
     assert second_data['question']['grade'] == 5
+    assert second_data['difficulty'] == 'medium' and second_data['difficultyLabel'] == '中级'
     assert second_data['towerSubjects']['p2']['king'] == '语文'
     assert second_data['opponent']['nickname'] == '测试幽灵' and 'student_id' not in second_data['opponent']
     with legacy.SessionLocal() as db:
-        stored_rounds = db.execute(select(rounds).where(rounds.c.match_id == second_data['matchID'])).all()
+        import random
+        second_match = db.execute(select(matches).where(matches.c.id == second_data['matchID'])).first()
+        opponent = json.loads(second_match.opponent_json)
+        saved = json.loads(second_match.player_snapshot_json)
+        evidence = opponent['history_by_subject']
+        assert {subj: evidence[subj]['accuracy'] for subj in ('语文', '数学', '英语')} == {
+            '语文': 0.0, '数学': 0.0, '英语': 1.0,
+        }
+        rng = random.Random(f"{saved['seed']}|{opponent['student_id']}")
+        stored_rounds = db.execute(select(rounds).where(
+            rounds.c.match_id == second_data['matchID']
+        ).order_by(rounds.c.round_index)).all()
+        assert len(stored_rounds) == second_data['roundCount']
         for row in stored_rounds:
             q = json.loads(row.question_json)
-            assert q['grade'] == 5
-            assert json.loads(row.ghost_answer_json)['correct'] == (q['subject'] == '英语')
+            ghost = json.loads(row.ghost_answer_json)
+            assert q['grade'] == 5 and ghost['index'] == row.round_index
+            expected_accuracy = 0.95 if q['subject'] == '英语' else 0.35
+            assert ghost['correct'] == (rng.random() < expected_accuracy)
+            rng.random()  # the elapsed-time draw shares this seed
+            assert 1 <= ghost['elapsed'] <= saved['config']['question_time_limit']
     with legacy.SessionLocal() as db:
         qrow = db.execute(select(rounds).where(rounds.c.match_id == second.json()["matchID"], rounds.c.round_index == 0)).first()
         wrong_question = json.loads(qrow.question_json)
@@ -266,7 +292,7 @@ with TestClient(app) as client:
     assert resolved.json()["event"]["lane"] == "center"
     assert "blockedByShield" in resolved.json()["event"]
     assert "healed" in resolved.json()["event"]
-    assert finish.json()["trophyDelta"] == 0  # 认输不扣杯
+    assert finish.json()["trophyDelta"] == 0  # 幽灵局认输，但 0 杯受段位保底
     assert finish.json()["newTrophies"] == 0
     assert finish.json()["tier"]["tier"] == "bronze"
     assert finish.json()["crowns"] == {"p1": 0, "p2": 0}
@@ -288,7 +314,7 @@ with TestClient(app) as client:
     assert invalid_start.status_code == 400, invalid_start.text
     # 2) 正常开局并测试 defend 行动
     v4_start = client.post("/student/battle/start", headers=sh2,
-        json={"idempotency_key": "v4-defend-test-001", "map_id": "maliang"})
+        json={"idempotency_key": "v4-defend-test-001", "map_id": "maliang", "difficulty": "advanced"})
     assert v4_start.status_code == 200, v4_start.text
     assert v4_start.json()["map"]["id"] == "maliang"
     v4_mid = v4_start.json()["matchID"]
@@ -302,7 +328,7 @@ with TestClient(app) as client:
         q0 = json.loads(r0.question_json)
         db.execute(update(rounds).where(rounds.c.id == r0.id).values(
             ghost_answer_json=json.dumps({"correct": False, "elapsed": 5})))
-        # 预设 80 杯，测试赢局后升到 110 杯并到达白银段位
+        # 预设 80 杯，高级幽灵胜利 +40 后以 120 杯升到白银段位
         db.execute(update(profiles).where(profiles.c.student_id == stu2_id).values(trophies=80))
         db.commit()
     p1_ans = client.post(f"/student/battle/{v4_mid}/answer", headers=sh2,
@@ -317,7 +343,7 @@ with TestClient(app) as client:
     assert def_data["event"]["lane"] == "left"
     assert def_data["event"]["healed"] == 80
     assert def_data["boards"]["p1"]["guards_shield"][0] is True
-    # 3) 让对方王塔归零并 finish，验证 3 冠胜、+30 杯升至 110 并到达白银段位
+    # 3) 让对方王塔归零并 finish，验证高级胜利 +40 杯，以 120 杯升到白银段位
     with legacy.SessionLocal() as db:
         m_row = db.execute(select(matches).where(matches.c.id == v4_mid)).first()
         p2b = json.loads(m_row.opponent_board_json)
@@ -329,8 +355,9 @@ with TestClient(app) as client:
     fin_data = v4_fin.json()
     assert fin_data["result"] == "win"
     assert fin_data["crowns"]["p1"] == 3
-    assert fin_data["trophyDelta"] == 30
-    assert fin_data["newTrophies"] == 110
+    assert fin_data["difficulty"] == "advanced"
+    assert fin_data["trophyDelta"] == 40
+    assert fin_data["newTrophies"] == 120
     assert fin_data["tier"]["tier"] == "silver"
     assert fin_data["newlyUnlockedMap"] is not None and fin_data["newlyUnlockedMap"]["id"] == "maliang"
     # 升段后仍可选该地图
@@ -344,3 +371,70 @@ print("OK")
 
 def test_battle_real_routes_and_student_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW)
+
+
+GHOST_DIFFICULTY_FLOW = r'''
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from changying.web.battle_views import register_battle_profile_table, register_battle_tables
+
+with TestClient(app) as client:
+    _, sh, sid, _ = setup(client)
+    with legacy.SessionLocal() as db:
+        db.get(legacy.User, sid).grade = 5
+        db.commit()
+    matches, _ = register_battle_tables(legacy)
+    expected = [("beginner", 20), ("medium", 30), ("advanced", 40)]
+    for index, (difficulty, delta) in enumerate(expected):
+        started = client.post("/student/battle/start", headers=sh, json={
+            "idempotency_key": f"ghost-difficulty-{difficulty}", "difficulty": difficulty,
+        })
+        assert started.status_code == 200, started.text
+        payload = started.json()
+        assert payload["difficulty"] == difficulty
+        with legacy.SessionLocal() as db:
+            row = db.execute(select(matches).where(matches.c.id == payload["matchID"])).first()
+            opponent_board = json.loads(row.opponent_board_json)
+            opponent_board["king_hp"] = 0
+            db.execute(update(matches).where(matches.c.id == row.id).values(
+                opponent_board_json=json.dumps(opponent_board)))
+            db.commit()
+        finished = client.post(f"/student/battle/{payload['matchID']}/finish", headers=sh, json={"forfeit": False})
+        assert finished.status_code == 200, finished.text
+        result = finished.json()
+        assert result["result"] == "win" and result["trophyDelta"] == delta, result
+        assert result["difficulty"] == difficulty
+    profiles = register_battle_profile_table(legacy)
+    for index, (before, delta, after) in enumerate(((80, -10, 70), (105, -5, 100), (100, 0, 100), (116, 0, 116))):
+        with legacy.SessionLocal() as db:
+            db.execute(update(profiles).where(profiles.c.student_id == sid).values(trophies=before))
+            db.commit()
+        started = client.post("/student/battle/start", headers=sh, json={
+            "idempotency_key": f"ghost-tested-loss-{index}", "difficulty": "medium",
+        })
+        assert started.status_code == 200, started.text
+        mid = started.json()["matchID"]
+        if index == 3:  # simulate a match that started before difficulty existed
+            with legacy.SessionLocal() as db:
+                row = db.execute(select(matches).where(matches.c.id == mid)).first()
+                snapshot = json.loads(row.player_snapshot_json)
+                snapshot.pop("difficulty")
+                db.execute(update(matches).where(matches.c.id == mid).values(
+                    player_snapshot_json=json.dumps(snapshot)))
+                db.commit()
+        path = f"/student/battle/{mid}/finish"
+        for attempt in range(2):
+            finished = client.post(path, headers=sh, json={"forfeit": True})
+            assert finished.status_code == 200, finished.text
+            result = finished.json()
+            assert (result["result"], result["trophyDelta"], result["newTrophies"]) == ("loss", delta, after)
+        with legacy.SessionLocal() as db:
+            persisted = db.execute(select(profiles.c.trophies).where(profiles.c.student_id == sid)).scalar_one()
+            assert persisted == after
+print("GHOST_DIFFICULTY_OK")
+'''
+
+
+def test_battle_ghost_difficulty_route_and_trophy_rewards(tmp_path):
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_DIFFICULTY_FLOW)
+    assert "GHOST_DIFFICULTY_OK" in out

@@ -258,6 +258,7 @@ button{font:inherit;cursor:pointer}
       <div id="mapRow" class="map-row"></div>
     </div>
     <div id="skillGrid" class="skill-grid"></div>
+    <label class="king-choice">幽灵难度<select id="ghostDifficulty"><option value="beginner">初级 · 胜利 +20 杯</option><option value="medium" selected>中级 · 胜利 +30 杯</option><option value="advanced">高级 · 胜利 +40 杯</option></select></label><div class="hint">平局 +5 杯；失败 −10 杯，当前段位有保护线。</div>
     <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
     <button id="start" class="primary" disabled>⚔️ 开始幽灵对战</button>
     <div class="pvp-row">
@@ -336,7 +337,7 @@ button{font:inherit;cursor:pointer}
     </div>
     <div class="rule-sec">
       <b>4. 段位解锁地图与三种模式</b>
-      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。胜 +30 杯、平 +5 杯、负 -10 杯且不掉出当前大段。幽灵对战与真人排位计杯；4 位房间码好友约战为友谊切磋，不掉杯且照常收录错题本。
+      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。幽灵对战按初/中/高级结算：胜分别 +20/+30/+40 杯，平 +5 杯，负 −10 杯（当前段位保护线生效）；真人排位保持原规则，4 位房间码好友约战为友谊切磋、不掉杯且照常收录错题本。
     </div>
     <button id="rulesClose" type="button" class="primary">我知道了，开始挑战！</button>
   </div>
@@ -349,12 +350,12 @@ button{font:inherit;cursor:pointer}
  var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
  var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null,matchDeadline=0,matchInOvertime=false,bgmOn=true,bgmTimer=null,bgmStep=0;
  var BATTLE_SCENES=[
-  {id:'kunlun',name:'昆仑云巅',stage:'primary',bg:'linear-gradient(180deg,rgba(14,32,68,.52),rgba(18,52,98,.38))',tempoMs:440,wave:'triangle',bassWave:'sine',notes:[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33]},
-  {id:'donghai',name:'东海龙宫',stage:'primary',bg:'linear-gradient(180deg,rgba(6,58,84,.58),rgba(12,92,118,.38))',tempoMs:400,wave:'sine',bassWave:'triangle',notes:[587.33,659.25,783.99,880.0,783.99,659.25,587.33,523.25,659.25,783.99,659.25,587.33]},
-  {id:'penglai',name:'蓬莱书院',stage:'primary',bg:'linear-gradient(180deg,rgba(24,62,48,.54),rgba(42,88,62,.36))',tempoMs:480,wave:'triangle',bassWave:'sine',notes:[440.0,523.25,587.33,659.25,587.33,523.25,440.0,392.0,440.0,523.25,587.33,440.0]},
-  {id:'bronze',name:'墨韵青铜殿',stage:'junior',bg:'linear-gradient(180deg,rgba(28,24,38,.66),rgba(58,42,26,.46))',tempoMs:420,wave:'triangle',bassWave:'triangle',notes:[392.0,440.0,523.25,587.33,523.25,440.0,392.0,329.63,392.0,440.0,523.25,440.0]},
-  {id:'observatory',name:'星海天文台',stage:'junior',bg:'linear-gradient(180deg,rgba(12,18,46,.72),rgba(34,24,78,.48))',tempoMs:360,wave:'sine',bassWave:'sawtooth',notes:[440.0,554.37,659.25,880.0,659.25,554.37,493.88,659.25,739.99,659.25,554.37,440.0]},
-  {id:'zhongkao',name:'中考决战擂台',stage:'junior',bg:'linear-gradient(180deg,rgba(64,14,22,.68),rgba(28,18,44,.52))',tempoMs:320,wave:'sawtooth',bassWave:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880.0,783.99,659.25,523.25]}
+  {id:'kunlun',name:'昆仑云巅',mapId:'chentang',stage:'primary',bg:'linear-gradient(180deg,rgba(14,32,68,.52),rgba(18,52,98,.38))',tempoMs:440,wave:'triangle',bassWave:'sine',notes:[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33]},
+  {id:'donghai',name:'东海龙宫',mapId:'jingwei',stage:'primary',bg:'linear-gradient(180deg,rgba(6,58,84,.58),rgba(12,92,118,.38))',tempoMs:400,wave:'sine',bassWave:'triangle',notes:[587.33,659.25,783.99,880.0,783.99,659.25,587.33,523.25,659.25,783.99,659.25,587.33]},
+  {id:'penglai',name:'蓬莱书院',mapId:'maliang',stage:'primary',bg:'linear-gradient(180deg,rgba(24,62,48,.54),rgba(42,88,62,.36))',tempoMs:480,wave:'triangle',bassWave:'sine',notes:[440.0,523.25,587.33,659.25,587.33,523.25,440.0,392.0,440.0,523.25,587.33,440.0]},
+  {id:'bronze',name:'墨韵青铜殿',mapId:'wukong',stage:'junior',bg:'linear-gradient(180deg,rgba(28,24,38,.66),rgba(58,42,26,.46))',tempoMs:420,wave:'triangle',bassWave:'triangle',notes:[392.0,440.0,523.25,587.33,523.25,440.0,392.0,329.63,392.0,440.0,523.25,440.0]},
+  {id:'observatory',name:'星海天文台',mapId:'jingwei',stage:'junior',bg:'linear-gradient(180deg,rgba(12,18,46,.72),rgba(34,24,78,.48))',tempoMs:360,wave:'sine',bassWave:'sawtooth',notes:[440.0,554.37,659.25,880.0,659.25,554.37,493.88,659.25,739.99,659.25,554.37,440.0]},
+  {id:'zhongkao',name:'中考决战擂台',mapId:'wukong',stage:'junior',bg:'linear-gradient(180deg,rgba(64,14,22,.68),rgba(28,18,44,.52))',tempoMs:320,wave:'sawtooth',bassWave:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880.0,783.99,659.25,523.25]}
  ];
  var currentSceneIdx=0;
  try{var savedSc=localStorage.getItem('cy_battle_scene');if(savedSc){for(var si=0;si<BATTLE_SCENES.length;si++){if(BATTLE_SCENES[si].id===savedSc){currentSceneIdx=si;break}}}}catch(_e){}
@@ -365,14 +366,19 @@ button{font:inherit;cursor:pointer}
   try{localStorage.setItem('cy_battle_scene',sc.id)}catch(_e){}
   var btn=document.getElementById('sceneBtn');if(btn){btn.textContent='🏞️'+sc.name}
   var ar=document.querySelector('.arena');if(ar){ar.style.backgroundImage=sc.bg}
+  var map=null;
+  for(var mi=0;mi<availableMaps.length;mi++){if(availableMaps[mi].id===sc.mapId){map=availableMaps[mi];break}}
+  if(map&&map.unlocked){selectedMapId=map.id;setGroundMap(map.imageUrl);renderMapCards(availableMaps)}
   if(bgmTimer){stopBgm();startBgm()}
+  else if(bgmOn){startBgm()}
  }
  function startBgm(){
-  if(!bgmOn||ttsMuted||bgmTimer){return}
+  if(!bgmOn||bgmTimer){return}
   unlockAudio();
   var sc=activeScene();
+  bgmStep=0;
   bgmTimer=setInterval(function(){
-   if(!bgmOn||ttsMuted){return}
+   if(!bgmOn){return}
    var cur=activeScene();
    var n=cur.notes[bgmStep%cur.notes.length];bgmStep++;
    playTone(n,0.32,cur.wave,0.024,0);
@@ -482,6 +488,9 @@ button{font:inherit;cursor:pointer}
   });
   if(!chosen){chosen=availableMaps[0];selectedMapId=chosen.id}
   setGroundMap(chosen.imageUrl);
+  var sceneForMap=null;
+  for(var si=0;si<BATTLE_SCENES.length;si++){if(BATTLE_SCENES[si].mapId===chosen.id){sceneForMap=si;break}}
+  if(sceneForMap!==null&&sceneForMap!==currentSceneIdx){applyBattleScene(sceneForMap)}
  }
  function renderSkillGrid(){
   var g=el('skillGrid');if(!g){return}
@@ -793,7 +802,7 @@ button{font:inherit;cursor:pointer}
   if(summary.newlyUnlockedMap&&summary.newlyUnlockedMap.name){
    text('unlockBanner','🎉 段位晋升！解锁新战场「'+summary.newlyUnlockedMap.name+'」');show('unlockBanner',true);
   }else{show('unlockBanner',false)}
-  text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
+  text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · '+(summary.difficultyLabel||'中级')+'幽灵 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
   var items=summary.wrongItems||[],wCard=el('wrongCard'),wList=el('wrongList');
   if(wCard&&wList){
    while(wList.firstChild){wList.removeChild(wList.firstChild)}
@@ -855,7 +864,7 @@ button{font:inherit;cursor:pointer}
  function startGhostBattle(){
   unlockAudio();startBgm();sfx('tap');
   setError('');el('start').disabled=true;
-  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
+  request(API+'/start','POST',{king_subject:el('kingSubject').value,map_id:selectedMapId,difficulty:el('ghostDifficulty').value,idempotency_key:'battle-start-'+String(new Date().getTime())+'-'+String(Math.floor(Math.random()*100000))}).then(function(data){
    if(data.usedToday!=null){setDaily(data.usedToday,data.dailyLimit||5)}
    beginMatch(data);
   }).catch(function(err){setError(err.message);el('start').disabled=false});
@@ -908,7 +917,7 @@ button{font:inherit;cursor:pointer}
  if(el('rulesBtn')){el('rulesBtn').onclick=function(){unlockAudio();sfx('tap');show('rulesOverlay',true)}}
  if(el('rulesClose')){el('rulesClose').onclick=function(){sfx('tap');show('rulesOverlay',false)}}
  if(el('rulesOverlay')){el('rulesOverlay').onclick=function(e){if(e&&e.target===el('rulesOverlay')){show('rulesOverlay',false)}}}
- if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){startBgm()}else{stopBgm()}}}
+ if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){unlockAudio();startBgm()}else{stopBgm()}}}
  if(el('demoBtn')){el('demoBtn').onclick=runDemo}
  var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0;
  function stopPvp(){
