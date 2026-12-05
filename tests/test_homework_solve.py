@@ -73,12 +73,21 @@ def login_and_change(client, username, old_password, new_password):
     return changed.json()["token"]
 
 
-def setup(client):
+def setup(client, *, weekend=False):
     th = {"Authorization": "Bearer " + login_and_change(client, "teacher1", "123456", "Teacher1234")}
     sh = {"Authorization": "Bearer " + login_and_change(client, "student1", "123456", "Student1234")}
     session = client.get("/session", headers=sh).json()
     with legacy.SessionLocal() as db:
         school_id = db.get(legacy.User, session["userID"]).school_id
+        if weekend:
+            # The default demo class is grade 3, while the weekend plan is grade 5.
+            # Align this isolated fixture, not the runtime grade enforcement.
+            prog = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
+            classroom = db.scalar(select(legacy.SchoolClass).join(
+                legacy.ClassStudent, legacy.ClassStudent.class_id == legacy.SchoolClass.id
+            ).where(legacy.SchoolClass.school_id == school_id, legacy.ClassStudent.student_id == session["userID"]))
+            assert prog is not None and classroom is not None
+            classroom.grade = prog.grade
         row = legacy.ai_config_for(db, school_id, True)
         row.enabled = True
         row.allow_student_data = True

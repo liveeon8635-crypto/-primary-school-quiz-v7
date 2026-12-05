@@ -1071,8 +1071,13 @@ def _page(title: str, js: str, with_header: bool, back: tuple[str, str] = ("/v1"
 
 PLAN_JS = MARK_JS + r"""
 var planQuery=new URLSearchParams(typeof location==='undefined'?'':location.search||'');
-var SUBJ=planQuery.get('subject')==='语文'?'语文':'数学';
-var PLAN_LESSON_SELECTION={'数学':null,'语文':null};
+var SUBJ=['语文','英语'].indexOf(planQuery.get('subject'))>=0?planQuery.get('subject'):'数学';
+var SCOPED_PROGRAM=planQuery.get('programId')||'';
+function scopedPlanUrl(path){
+  return SCOPED_PROGRAM ? path+(path.indexOf('?')<0?'?':'&')+'programId='+encodeURIComponent(SCOPED_PROGRAM) : path;
+}
+function scopedScheduleUrl(){return scopedPlanUrl('/teacher/weekend/schedule?subject='+encodeURIComponent(SUBJ))}
+var PLAN_LESSON_SELECTION={'数学':null,'语文':null,'英语':null};
 function genSummary(g){
   var names={choice:'选择',final_answer:'填空／计算',short_answer:'解决问题／简答',composition:'写作'},parts=[],lv=[];
   Object.keys(g.byType||{}).forEach(function(k){if(g.byType[k])parts.push(names[k]+' '+g.byType[k])});
@@ -1115,7 +1120,7 @@ function batchPlanPanel(d,picked,panel,after){
     if(typeSel&&!typeSel.value){panel.appendChild(el('div',{class:'notice warn',text:'请先选择本批次课型；不同课型请分批导入。'}));return}
     if(over.length&&!confirm('有 '+over.length+' 节课已经有教案，导入会替换教案、草稿题和本课课件，已通过的习题保留。导入前的整份教案可在“审改”里恢复。确定导入吗？'))return;
     go.disabled=true;panel.appendChild(el('div',{class:'notice',text:'正在逐份导入，每份大约半分钟…'}));
-    api('/teacher/weekend/lessons/import/batch',{method:'POST',body:batchForm(picked,over.length>0,typeSel&&typeSel.value)})
+    api(scopedPlanUrl('/teacher/weekend/lessons/import/batch'),{method:'POST',body:batchForm(picked,over.length>0,typeSel&&typeSel.value)})
       .then(function(r){batchShowResult(r,panel);if(after)after(r)})
       .catch(function(e){panel.appendChild(el('div',{class:'notice error',text:e.message}));go.disabled=false});
   }});
@@ -1156,15 +1161,63 @@ function saveLessonEdits(url,payload,button,status,fields,onSaved){
     button.disabled=false;button.textContent='保存教案';fields.forEach(function(n){n.disabled=false});
   });
 }
+function weekendScopePicker(container){
+  var panel=el('div',{class:'card'}), planSel=el('select',{'aria-label':'学年、学期与年级教学计划'}),
+      subject=el('select',{'aria-label':'学科'}), results=el('div',{role:'status','aria-live':'polite'});
+  var seq=0, target=SCOPED_PROGRAM, available={};
+  container.appendChild(panel);
+  panel.appendChild(el('b',{text:'按年级查看周末课'}));
+  panel.appendChild(el('p',{class:'muted',text:'选中计划后点「进入该计划备课」。下方的教案与课型修改只写当前备课计划。'}));
+  var openPlan=el('a',{class:'btn',text:'进入该计划备课',hidden:true});
+  panel.appendChild(planSel);panel.appendChild(subject);panel.appendChild(openPlan);
+  if(SCOPED_PROGRAM)panel.appendChild(el('a',{class:'btn',href:'/v1/weekend-plan',text:'返回默认备课'}));
+  panel.appendChild(el('a',{class:'btn',href:'/v1/store',text:'到商城选择计划并预检装课'}));
+  panel.appendChild(results);
+  planSel.appendChild(el('option',{value:'',text:'请选择学年、学期和年级'}));
+  ['数学','语文','英语'].forEach(function(name){subject.appendChild(el('option',{value:name,text:name}))});
+  subject.value=SUBJ;
+  function read(){
+    var current=++seq,id=planSel.value,sub=subject.value;
+    results.textContent='';
+    openPlan.hidden=!id||!available[id]||!available[id].active;
+    if(!id)return;
+    openPlan.href='/v1/weekend-plan?programId='+encodeURIComponent(id)+'&subject='+encodeURIComponent(sub);
+    results.textContent='正在读取…';
+    api('/teacher/weekend/schedule?subject='+encodeURIComponent(sub)+'&programId='+encodeURIComponent(id)).then(function(d){
+      if(current!==seq)return;
+      results.textContent='';
+      var courses=d.items.filter(function(x){return Boolean(x.lessonId)});
+      if(!courses.length){results.textContent='该教学计划下暂无'+sub+'课次';return}
+      courses.forEach(function(l){
+        results.appendChild(el('p',{text:'第 '+l.lessonNo+' 课 · '+(l.title||'未命名')+' · '+(l.workflowLabel||'')+
+          ' · '+(l.coursewareApproved?'课件已审核':(l.coursewareStatus?'课件待审核':'暂无课件'))}));
+      });
+    }).catch(function(e){if(current===seq)results.textContent=e.message});
+  }
+  planSel.onchange=read;subject.onchange=read;
+  api('/teacher/weekend/programs').then(function(res){
+    if(!res.programs.length){results.textContent='尚无教学计划，请先建立计划';return}
+    res.programs.forEach(function(p){
+      available[String(p.id)]=p;
+      planSel.appendChild(el('option',{value:String(p.id),text:p.academicYear+'学年 · '+p.term+' · '+p.grade+'年级 · '+p.title+(p.active?'':'（历史）')}));
+    });
+    if(target){planSel.value=target;read()}
+  }).catch(function(e){results.textContent=e.message});
+}
+
 function plan(){
   root.textContent='';
   var tabs=el('div',{class:'tabs'}),nextBox=el('div',{class:'card'}),toolBox=el('details',{class:'card'}),batchBox=el('details',{class:'card'}),list=el('div'),lessonNav=el('div',{class:'card','data-lesson-navigation':'true'}),msg=el('div');
-  ['数学','语文'].forEach(function(s){tabs.appendChild(el('button',{class:s===SUBJ?'on':'',text:s,onclick:function(){SUBJ=s;plan()}}))});
+  (SCOPED_PROGRAM?['数学','语文','英语']:['数学','语文']).forEach(function(s){
+    tabs.appendChild(SCOPED_PROGRAM
+      ? el('a',{class:s===SUBJ?'on':'',text:s,href:'/v1/weekend-plan?subject='+encodeURIComponent(s)+'&programId='+encodeURIComponent(SCOPED_PROGRAM)})
+      : el('button',{class:s===SUBJ?'on':'',text:s,onclick:function(){SUBJ=s;plan()}}));
+  });
   root.appendChild(tabs);root.appendChild(nextBox);root.appendChild(lessonNav);root.appendChild(msg);root.appendChild(list);root.appendChild(toolBox);root.appendChild(batchBox);
   function note(kind,text){msg.textContent='';msg.appendChild(el('div',{class:'notice '+kind,text:text}))}
   nextBox.appendChild(el('h2',{text:'下一次课怎么准备'}));
   var nextLessonNo=null,rememberedLessonNo=PLAN_LESSON_SELECTION[SUBJ],selectedLessonNo=rememberedLessonNo,userSelectedLesson=false,rowsReady=false;
-  api('/teacher/weekend/next').then(function(d){
+  if(!SCOPED_PROGRAM)api('/teacher/weekend/next').then(function(d){
     var next=(d.items||[]).filter(function(x){return x.subject===SUBJ})[0];
     if(!next)return;
     nextLessonNo=next.done?18:next.lessonNo;
@@ -1196,6 +1249,10 @@ function plan(){
   toolBox.appendChild(paste);
   toolBox.appendChild(el('div',{class:'row'},parseBtn,el('span',{class:'muted',text:'从第'}),fromNo,el('span',{class:'muted',text:'次课起，推迟'}),weeks,el('span',{class:'muted',text:'周'}),shiftBtn));
 
+  toolBox.hidden=!!SCOPED_PROGRAM;
+  var scopeTitle=el('h3',{text:'当前教学计划'});
+  if(SCOPED_PROGRAM)nextBox.appendChild(scopeTitle);
+  if(SCOPED_PROGRAM)nextBox.appendChild(el('p',{class:'muted',text:'当前模式只编辑本计划下的课；原有学校进度表仍留在默认备课区。'}));
   var batchPanel=el('div'),batchInput=el('input',{type:'file',accept:'.docx,.pptx,.pdf,.txt,.md',multiple:true,hidden:true});
   batchBox.appendChild(el('summary',{text:'批量导入教案'}));
   batchBox.appendChild(el('div',{class:'muted',text:'一次选一个单元的文件。文件名里写上第几课，例如「第03课-民间英雄.docx」「lesson-07.pdf」，系统按文件名判断课次；先预览，确认后再导入。'}));
@@ -1206,7 +1263,7 @@ function plan(){
     var picked=Array.prototype.slice.call(batchInput.files||[]);batchInput.value='';
     if(!picked.length)return;
     batchBtn.disabled=true;batchPanel.textContent='';batchPanel.appendChild(el('div',{class:'notice',text:'正在读取 '+picked.length+' 个文件…'}));
-    api('/teacher/weekend/lessons/import/preview',{method:'POST',body:batchForm(picked)})
+    api(scopedPlanUrl('/teacher/weekend/lessons/import/preview'),{method:'POST',body:batchForm(picked)})
       .then(function(d){batchPlanPanel(d,picked,batchPanel,function(r){if(r&&r.imported)load()})})
       .catch(function(e){batchPanel.textContent='';batchPanel.appendChild(el('div',{class:'notice error',text:e.message}))})
       .then(function(){batchBtn.disabled=false});
@@ -1269,7 +1326,7 @@ function plan(){
         if(!selected){workflowSelect.value=r.courseType||'';return}
         if(r.courseType&&selected!==r.courseType&&!confirm('修改课型会改变后续备课的六环节，请重新核对素材与课件。已创建课堂和历史记录继续使用原课型。确认修改？')){workflowSelect.value=r.courseType;return}
         workflowSelect.disabled=true;
-        api('/teacher/weekend/schedule/'+encodeURIComponent(SUBJ)+'/'+r.lessonNo+'/course-type',{method:'PUT',json:{courseType:selected,expectedRevision:r.workflowRevision||0}})
+        api(scopedPlanUrl('/teacher/weekend/schedule/'+encodeURIComponent(SUBJ)+'/'+r.lessonNo+'/course-type'),{method:'PUT',json:{courseType:selected,expectedRevision:r.workflowRevision||0}})
           .then(function(d){r.courseType=d.courseType;r.workflowRevision=d.workflowRevision;load();note('ok','已保存课型：'+d.workflowLabel);why.textContent=startReason(r)})
           .catch(function(e){workflowSelect.value=r.courseType||'';note('error',e.message)})
           .then(function(){workflowSelect.disabled=false});
@@ -1319,7 +1376,7 @@ function plan(){
         impBtn.disabled=true;impBtn.textContent='正在导入…';
         importFeedback.className='muted';importFeedback.textContent='正在读取并整理你的教案（约半分钟）…';
         if(importFeedback.scrollIntoView)importFeedback.scrollIntoView({block:'nearest'});
-        api('/teacher/weekend/lessons/import',{method:'POST',body:fd}).then(function(d){
+        api(scopedPlanUrl('/teacher/weekend/lessons/import'),{method:'POST',body:fd}).then(function(d){
           if(d.lessonId&&SUBJ==='语文'&&(r.courseType==='writing'||(d.status||{}).courseType==='writing')){
             r.lessonId=d.lessonId;r.hasPlan=true;
             impBtn.disabled=false;impBtn.textContent='导入教案/整包';
@@ -1422,10 +1479,10 @@ function plan(){
       var mainCwBtn=r.courseType==='writing'?null:cwBtn;
       var lessonCard=el('div',{class:'card'});
       list.appendChild(lessonCard);lessonCards.push({lessonNo:r.lessonNo,row:r,card:lessonCard});
-      lessonCard.appendChild(el('div',{class:'row'},el('b',{text:'第 '+r.lessonNo+' 次'}),wk,un,dt));
+      lessonCard.appendChild(el('div',{class:'row'},el('b',{text:'第 '+r.lessonNo+' 次'}),SCOPED_PROGRAM?null:wk,SCOPED_PROGRAM?null:un,SCOPED_PROGRAM?null:dt));
       if(writingStageBar)lessonCard.appendChild(writingStageBar);
       lessonCard.appendChild(el('div',{class:'row'},tag,workflowSelect,titleLabel,writingInlineBtn,impBtn,fileIn,SUBJ==='语文'?null:open,mainMaterialBtn,mainCwBtn,go,why));
-      lessonCard.appendChild(el('details',{},el('summary',{text:'更多操作：AI 辅助与课堂维护'}),el('div',{class:'row'},writingLink,draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,SUBJ==='语文'?open:null,extraMaterialBtn,pairedImportBtn,cancelDebugBtn,deleteBtn)));
+      lessonCard.appendChild(el('details',{},el('summary',{text:'更多操作：AI 辅助与课堂维护'}),el('div',{class:'row'},writingLink,SCOPED_PROGRAM?null:draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,SUBJ==='语文'?open:null,extraMaterialBtn,pairedImportBtn,SCOPED_PROGRAM?null:cancelDebugBtn,SCOPED_PROGRAM?null:deleteBtn)));
       lessonCard.appendChild(importFeedback);lessonCard.appendChild(deleteFeedback);lessonCard.appendChild(detail);
       if(planQuery.get('lesson')===String(r.lessonId)&&r.lessonId){
         selectedLessonNo=r.lessonNo;PLAN_LESSON_SELECTION[SUBJ]=selectedLessonNo;userSelectedLesson=true;
@@ -1435,7 +1492,7 @@ function plan(){
       }
     });
     updateLessonNavigation();
-    list.appendChild(el('button',{class:'primary',text:'保存进度表',onclick:function(){
+    if(!SCOPED_PROGRAM)list.appendChild(el('button',{class:'primary',text:'保存进度表',onclick:function(){
       api('/teacher/weekend/schedule',{method:'PUT',json:{subject:SUBJ,rows:state.map(function(r){return {lessonNo:r.lessonNo,schoolWeek:r.schoolWeek,schoolUnit:r.schoolUnit||'',plannedDate:r.plannedDate||'',note:r.note||''}})}}).then(function(){note('ok','已保存');load()}).catch(function(e){note('error',e.message)})}}));
   }
   function reviewImportedMaterials(r,box,refreshStatus){
@@ -1455,7 +1512,7 @@ function plan(){
           var feedback=el('span',{role:'status'}),confirmBtn=el('button',{text:'确认用途'}),ignoreBtn=el('button',{text:'忽略'});
           function save(decision){confirmBtn.disabled=true;ignoreBtn.disabled=true;feedback.textContent='正在保存…';
             api('/teacher/weekend/lessons/'+r.lessonId+'/imported-materials/'+x.id,{method:'PUT',json:{status:decision,relationship:rel.value,stageNo:+stage.value,sortOrder:+order.value||0,expectedRevision:x.revision}}).then(function(){
-              return api('/teacher/weekend/schedule?subject='+encodeURIComponent(SUBJ));
+              return api(scopedScheduleUrl());
             }).then(function(s){var current=(s.items||[]).filter(function(v){return v.lessonId===r.lessonId})[0];if(current)refreshStatus(current);reload()}).catch(function(e){feedback.textContent=e.message;confirmBtn.disabled=false;ignoreBtn.disabled=false});
           }
           confirmBtn.addEventListener('click',function(){save('confirmed')});ignoreBtn.addEventListener('click',function(){save('ignored')});
@@ -1544,7 +1601,7 @@ function plan(){
       ['教案编辑','习题审核','原文核对','互动课件'].forEach(function(label,i){
         var b=el('button',{role:'tab',text:label,'aria-selected':i===0?'true':'false',onclick:function(){
           panes.forEach(function(p,j){p.hidden=i!==j;tabButtons[j].setAttribute('aria-selected',i===j?'true':'false')});
-          if(i===3&&!coursewareLoaded){coursewareLoaded=true;cwPlan(coursewarePane,r.lessonId,function(){api('/teacher/weekend/schedule?subject='+encodeURIComponent(SUBJ)).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})})}
+          if(i===3&&!coursewareLoaded){coursewareLoaded=true;cwPlan(coursewarePane,r.lessonId,function(){api(scopedScheduleUrl()).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})})}
           Array.prototype.forEach.call(panes[i].querySelectorAll('textarea'),growTextarea);
         }});tabButtons.push(b);nav.appendChild(b);
       });
@@ -1560,7 +1617,7 @@ function plan(){
       var sectioncl=el('details',{class:'card'},el('summary',{text:'课后练习'}),cl);sectioncl.addEventListener('toggle',function(){if(sectioncl.open)growTextarea(cl)});editPane.appendChild(sectioncl);
       var saveStatus=el('div',{role:'status','aria-live':'polite'});
       var saveButton=el('button',{text:'保存教案',onclick:function(){
-        saveLessonEdits('/teacher/weekend/lessons/'+r.lessonId,{title:title.value.trim(),coreTarget:tgt.value,teacherPlan:plan.value,closureTraining:cl.value,examples:ls(ex),ppt:ppt.value.split(/\n\s*\n/).map(function(x){return x.trim()}).filter(Boolean)},saveButton,saveStatus,[title,tgt,plan,ppt,ex,cl],function(){api('/teacher/weekend/schedule?subject='+encodeURIComponent(SUBJ)).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})});
+        saveLessonEdits(scopedPlanUrl('/teacher/weekend/lessons/'+r.lessonId),{title:title.value.trim(),coreTarget:tgt.value,teacherPlan:plan.value,closureTraining:cl.value,examples:ls(ex),ppt:ppt.value.split(/\n\s*\n/).map(function(x){return x.trim()}).filter(Boolean)},saveButton,saveStatus,[title,tgt,plan,ppt,ex,cl],function(){api(scopedScheduleUrl()).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})});
       }});
       editPane.appendChild(saveButton);editPane.appendChild(saveStatus);
       if(L.previousImportId){
@@ -1942,7 +1999,17 @@ function plan(){
       loadQ();loadWritten();
     }).catch(function(e){box.appendChild(el('div',{class:'notice error',text:e.message}))});
   }
-  function load(){api('/teacher/weekend/schedule?subject='+encodeURIComponent(SUBJ)).then(function(d){paintRows(d.items)}).catch(function(e){list.appendChild(el('div',{class:'notice error',text:e.message}))})}
+  var scopeHost=el('div',{});if(root.firstChild){root.insertBefore(scopeHost,root.firstChild)}else{root.appendChild(scopeHost)}
+  weekendScopePicker(scopeHost);
+  function load(){api(scopedScheduleUrl()).then(function(d){
+    if(SCOPED_PROGRAM&&d.programActive===false){
+      batchBox.hidden=true;list.textContent='';
+      list.appendChild(el('p',{text:'这是历史计划，仅可在上方查看。'}));
+      return;
+    }
+    if(SCOPED_PROGRAM)scopeTitle.textContent=d.programLabel||'当前教学计划';
+    paintRows(d.items);
+  }).catch(function(e){list.appendChild(el('div',{class:'notice error',text:e.message}))})}
   if(typeof window!=='undefined'&&window.addEventListener){
     window.addEventListener('message',function(ev){
       if(ev.origin!==location.origin||!ev.data||ev.data.type!=='writing-updated')return;

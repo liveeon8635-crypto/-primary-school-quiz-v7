@@ -14,7 +14,7 @@ def test_cancel_debug_classrooms_real_routes(tmp_path):
 from sqlalchemy import insert, func, update, delete
 from datetime import datetime
 with TestClient(app) as client:
-    th, sh, student_id, school_id = setup(client)
+    th, sh, student_id, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         lesson = db.scalar(select(legacy.TeachingLesson).where(legacy.TeachingLesson.program_id == p.id,

@@ -27,11 +27,14 @@ def test_disk_pack_validator_and_store_pages(monkeypatch, tmp_path):
     r_store = client.get("/v1/store")
     assert r_store.status_code == 200
     assert "/v1/store-client.js" in r_store.text
-    assert "一键装课" in r_store.text
+    assert "预检装课" in r_store.text
 
     r_js = client.get("/v1/store-client.js")
     assert r_js.status_code == 200
     assert "/teacher/store/packs/" in r_js.text
+    assert "/install-options" in r_js.text
+    assert "dryRun: true" in r_js.text
+    assert "payload.receipt = check.receipt" in r_js.text
 
     r_cat = client.get("/public/storefront/catalog")
     assert r_cat.status_code == 200

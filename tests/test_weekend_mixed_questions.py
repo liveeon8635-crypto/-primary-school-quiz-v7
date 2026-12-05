@@ -138,6 +138,7 @@ function growTextarea(){} function boot(){} function confirm(){return true}
 const row={lessonId:1,lessonNo:1,hasPlan:true,approvedQuestions:0,draftQuestions:1};
 let approved=false;
 function api(path,opts){
+ if(path==='/teacher/weekend/programs')return Promise.resolve({programs:[{id:5,grade:5,academicYear:2026,term:'fall',title:'Test plan',active:true}]});
  if(path==='/teacher/weekend/next')return Promise.resolve({items:[]});
  if(path.startsWith('/teacher/weekend/schedule'))return Promise.resolve({items:[row]});
  if(path.endsWith('/written/questions')){if(opts){approved=true;return Promise.resolve({...row,approvedQuestions:1,draftQuestions:0})}return Promise.resolve({items:[{id:11,type:'short_answer',stem:'阅读文章\n\n概括内容',reference:'仅老师可见',approved,hints:[]}]})}

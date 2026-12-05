@@ -125,7 +125,7 @@ with TestClient(app) as client:
 def test_reimport_restores_lesson_questions_figures_and_courseware_atomically(tmp_path):
     b.helpers.run_isolated(tmp_path, b.COMMON + r'''
 with TestClient(app) as client:
-    th, sh, sid, school = setup(client)
+    th, sh, sid, school = setup(client, weekend=True)
     path = "/teacher/weekend/lessons/import/structured"
     def put(title):
         item = dict(lessonNo=6, title=title, coreTarget=title, teacherPlan=title + "教法",

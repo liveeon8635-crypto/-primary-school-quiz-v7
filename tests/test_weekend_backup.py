@@ -20,7 +20,7 @@ from changying.web.weekend_written import register_written_tables
 from changying.web.weekend_scoring_views import register_scoring_tables
 
 def prepare(client):
-    th, sh, student, school = setup(client)
+    th, sh, student, school = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         teacher = db.scalar(select(legacy.User).where(legacy.User.username=='teacher1'))
         program = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id==school))

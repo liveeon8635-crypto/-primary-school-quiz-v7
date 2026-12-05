@@ -37,7 +37,7 @@ from changying.web.weekend_views import register_weekend_tables
 from changying.web.weekend_written import register_written_tables
 
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     md = "# 第12课：梯形面积\n## 本节目标\n掌握梯形面积。\n## 教学流程\n讲练结合。\n## 课后练习\n1. 求面积。\n"
     imp = client.post(
         "/teacher/weekend/lessons/import/markdown",

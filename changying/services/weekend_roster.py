@@ -31,8 +31,17 @@ def class_members(implementation: Any, db: Any, u: Any, class_id: int) -> tuple[
     return cls,members
 
 
+def validate_class_grade(implementation: Any, db: Any, lesson: Any, cls: Any) -> None:
+    program = db.get(implementation.TeachingProgram, lesson.program_id) if lesson is not None else None
+    if program is None or program.school_id != lesson.school_id:
+        raise HTTPException(409, "课程缺少有效的本校教学计划，请先核对课程归属")
+    if int(program.grade) != int(cls.grade):
+        raise HTTPException(409, "班级年级与课程年级不一致，请选择同年级班级")
+
+
 def bind_class(implementation: Any, db: Any, row: Any, u: Any, class_id: int) -> None:
     cls,members=class_members(implementation,db,u,class_id)
+    validate_class_grade(implementation, db, db.get(implementation.TeachingLesson, row.lesson_id), cls)
     t=register_roster_table(implementation)
     values=dict(school_id=u.school_id,teacher_id=u.id,class_id=cls.id,class_name=cls.name,
                 members_json=json.dumps([{'id':i,'name':n} for i,(n,_) in members.items()],ensure_ascii=False))

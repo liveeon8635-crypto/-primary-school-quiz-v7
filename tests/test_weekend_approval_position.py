@@ -20,6 +20,7 @@ function growTextarea(){}function boot(){}function confirm(){return true}
 const row={lessonId:1,lessonNo:6,hasPlan:true,approvedQuestions:0,draftQuestions:10};
 let gets=0,posts=0,fail=false,finish;
 function api(path,opts){
+ if(path==='/teacher/weekend/programs')return Promise.resolve({programs:[{id:5,grade:5,academicYear:2026,term:'fall',title:'Test plan',active:true}]});
  if(path==='/teacher/weekend/next')return Promise.resolve({items:[]});
  if(path.startsWith('/teacher/weekend/schedule'))return Promise.resolve({items:[row,{lessonId:null,lessonNo:7,hasPlan:false,approvedQuestions:0,draftQuestions:0}]});
  if(path.endsWith('/questions')){

@@ -200,6 +200,7 @@ const assert=require('assert');
 let calls=[], saved=null, refreshed=null;
 function el(tag,attrs,...children){let n={tag,attrs:attrs||{},children:children.filter(Boolean),value:(attrs||{}).value||'',textContent:(attrs||{}).text||'',disabled:false,events:{},appendChild(c){this.children.push(c)},addEventListener(k,f){this.events[k]=f}};return n}
 function questionFigureImg(fig){return el('img',{src:fig.data_url})}
+function scopedScheduleUrl(){return '/teacher/weekend/schedule?subject=%E8%AF%AD%E6%96%87&programId=5'}
 function api(path,opts){calls.push({path,opts});if(opts){saved=opts.json;return Promise.resolve({})}if(path.includes('schedule?'))return Promise.resolve({items:[{lessonId:12,pendingMaterials:0}]});return Promise.resolve({items:[{id:4,sourceFile:'teacher.docx',sourcePart:'image1.png',sourceSha256:'abc',status:'pending',dataUrl:'data:image/png;base64,AAAA',sortOrder:1,revision:3}]})}
 const SUBJ='语文';
 ''' + "function reviewImportedMaterials(" + review + r'''

@@ -23,7 +23,7 @@ EX1 = "平行四边形底6厘米、高4厘米，面积是多少平方厘米？"
 EX2 = "三角形底8厘米、高5厘米，面积是多少平方厘米？"
 
 def prepare(client):
-    th, sh, student, school = setup(client)
+    th, sh, student, school = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         teacher = db.scalar(select(legacy.User).where(legacy.User.username=='teacher1'))
         program = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id==school))

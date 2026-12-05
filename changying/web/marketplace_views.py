@@ -33,6 +33,10 @@ class BillingPreferenceBody(BaseModel):
 
 class PackInstallBody(BaseModel):
     on_conflict: str = "skip"
+    programId: int | None = None
+    lessonKeys: list[str] | None = None
+    dryRun: bool = False
+    receipt: str | None = None
 
 
 class GenerateBatchBody(BaseModel):
@@ -210,6 +214,14 @@ def install_marketplace_views(implementation: Any) -> Any:
         db.commit()
         return {"ok": True, "preferPlatformCredits": bool(body.prefer_platform_credits)}
 
+    @router.get("/teacher/store/packs/{pack_code}/install-options")
+    def teacher_pack_install_options(pack_code: str, user: Any = Depends(current_user),
+                                     db: Any = Depends(get_db)):
+        from changying.services.courseware_pack_installer import pack_install_options
+
+        need(user, "teacher", "admin")
+        return pack_install_options(implementation, db, tables, user, pack_code)
+
     @router.post("/teacher/store/packs/{pack_code}/install")
     def teacher_install_courseware_pack(
         pack_code: str,
@@ -225,6 +237,10 @@ def install_marketplace_views(implementation: Any) -> Any:
             user,
             pack_code,
             on_conflict=body.on_conflict,
+            program_id=body.programId,
+            lesson_keys=body.lessonKeys,
+            dry_run=body.dryRun,
+            receipt=body.receipt,
         )
 
     @router.post("/operator/redeem-batches/generate")

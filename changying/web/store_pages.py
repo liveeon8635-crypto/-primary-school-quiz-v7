@@ -80,10 +80,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2 style="margin:0">2. 学期互动课件整包（核销后一键装课上大屏）</h2>
-      <label class="muted" style="display:flex;align-items:center;gap:6px">
-        <input id="overwriteToggle" type="checkbox"> 冲突时覆盖同名同节课时
-      </label>
+      <h2 style="margin:0">2. 学期互动课件整包（选择教学计划并预检装课）</h2>
     </div>
     <div id="installMsg" class="msg"></div>
     <div id="packGrid" class="grid"></div>
@@ -178,21 +175,105 @@ STORE_CLIENT_JS = r"""(function(){
           btn.textContent = "等待课件包内容上架";
           btn.disabled = true;
         } else if (isFree || isOwned) {
-          btn.textContent = "⚡ 一键装课到我的周末班";
+          btn.textContent = "选择教学计划与课次";
           btn.onclick = function(){
             btn.disabled = true;
-            btn.textContent = "正在装课…";
-            var overwrite = !!(el("overwriteToggle") && el("overwriteToggle").checked);
-            api("/teacher/store/packs/" + encodeURIComponent(p.packCode) + "/install", "POST", {
-              on_conflict: overwrite ? "overwrite" : "skip"
-            }).then(function(res){
-              showMsg("installMsg", "✅ 装课成功！新增 " + res.installedCount + " 节、覆盖 " + res.overwrittenCount + " 节、跳过 " + res.skippedCount + " 节。请前往「周末备课与大屏」直接开课！", false);
-              btn.disabled = false;
-              btn.textContent = "⚡ 重新一键装课";
+            var base = "/teacher/store/packs/" + encodeURIComponent(p.packCode);
+            api(base + "/install-options").then(function(options){
+              var area = document.createElement("fieldset");
+              var legend = document.createElement("legend");
+              legend.textContent = "选择目标教学计划和要导入的课次";
+              area.appendChild(legend);
+              var plans = document.createElement("select");
+              plans.setAttribute("aria-label", "目标教学计划");
+              var blank = document.createElement("option");
+              blank.value = "";
+              blank.textContent = options.programs.length ? "请选择教学计划" : "没有匹配计划，请先到定制教学建立";
+              plans.appendChild(blank);
+              options.programs.forEach(function(plan){
+                var op = document.createElement("option");
+                op.value = String(plan.id);
+                op.textContent = plan.academicYear + "学年 " + plan.term + " · " + plan.grade + "年级 · " + plan.title;
+                plans.appendChild(op);
+              });
+              area.appendChild(plans);
+              var filter = document.createElement("select");
+              filter.setAttribute("aria-label", "按学科选择");
+              ["全部学科", "数学", "语文", "英语"].forEach(function(name){
+                var op = document.createElement("option");
+                op.value = name;
+                op.textContent = name;
+                filter.appendChild(op);
+              });
+              area.appendChild(filter);
+              var lessons = [];
+              options.lessons.forEach(function(lesson){
+                var label = document.createElement("label");
+                label.style.display = "block";
+                var box = document.createElement("input");
+                box.type = "checkbox";
+                box.checked = true;
+                label.appendChild(box);
+                label.appendChild(document.createTextNode(" " + lesson.subject + " 第" + lesson.lessonNo + "课 " + lesson.title));
+                lessons.push({box: box, key: lesson.key, subject: lesson.subject});
+                area.appendChild(label);
+              });
+              filter.onchange = function(){
+                lessons.forEach(function(l){ l.box.checked = filter.value === "全部学科" || l.subject === filter.value; });
+              };
+              var preview = document.createElement("button");
+              preview.type = "button";
+              preview.className = "btn btn-outline";
+              preview.textContent = "预检，不写入";
+              preview.disabled = !options.programs.length;
+              preview.onclick = function(){
+                if (!plans.value) { showMsg("installMsg", "请明确选择目标教学计划", true); return; }
+                var picked = lessons.filter(function(l){ return l.box.checked; }).map(function(l){ return l.key; });
+                if (!picked.length) { showMsg("installMsg", "请至少选择一课", true); return; }
+                var target = plans.options[plans.selectedIndex].textContent;
+                var payload = {programId: Number(plans.value), lessonKeys: picked, dryRun: true};
+                preview.disabled = true;
+                api(base + "/install", "POST", payload).then(function(check){
+                  var summary = check.lessons.map(function(l){
+                    var status = l.action === "ready" ? "可导入" : (l.action === "skipped" ? "保留原课" : "不合格");
+                    return "[" + status + "] " + l.subject + " 第" + l.lessonNo + "课 " + l.title + (l.message ? "：" + l.message : "");
+                  }).join("\n");
+                  var result = document.createElement("pre");
+                  result.style.whiteSpace = "pre-wrap";
+                  result.textContent = target + "\n" + summary;
+                  if (area.lastChild !== preview) area.removeChild(area.lastChild);
+                  area.appendChild(result);
+                  if (!check.lessons.some(function(l){ return l.action === "ready"; }) ||
+                      check.lessons.some(function(l){ return l.action === "invalid"; })) return;
+                  if (!window.confirm("确认只向以下教学计划安装草稿，不覆盖已有课次？\n" + target + "\n\n" + summary)) return;
+                  payload.dryRun = false;
+                  payload.receipt = check.receipt;
+                  return api(base + "/install", "POST", payload).then(function(res){
+                    showMsg("installMsg", "新增草稿 " + res.installedCount + " 节，保留原课 " + res.skippedCount +
+                            " 节，失败 " + (res.failedCount || 0) + " 节。请先到周末备课逐课核对，安装不等于可以开课。",
+                            Boolean(res.failedCount));
+                  });
+                }).catch(function(err){ showMsg("installMsg", err.message, true); }).then(function(){ preview.disabled = false; });
+              };
+              if (!options.programs.length && isFree) {
+                var demo = document.createElement("button");
+                demo.type = "button";
+                demo.className = "btn btn-outline";
+                demo.textContent = "创建并装入示范计划";
+                demo.onclick = function(){
+                  if (!window.confirm("没有匹配的计划。创建示范计划并安装示范课？")) return;
+                  demo.disabled = true;
+                  api(base + "/install", "POST", {}).then(function(res){
+                    showMsg("installMsg", "示范计划已安装 " + res.installedCount + " 节，请先核对备课。", false);
+                  }).catch(function(err){ showMsg("installMsg", err.message, true); demo.disabled = false; });
+                };
+                area.appendChild(demo);
+              }
+              area.appendChild(preview);
+              card.appendChild(area);
             }).catch(function(err){
               showMsg("installMsg", err.message, true);
               btn.disabled = false;
-              btn.textContent = "⚡ 一键装课到我的周末班";
             });
           };
         } else {
