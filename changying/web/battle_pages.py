@@ -170,6 +170,7 @@ button{font:inherit;cursor:pointer}
 .king-choice select{font:inherit;padding:4px 8px;border-radius:9px;border:1px solid #ccd5ea;background:#fff;color:#182653}
 .primary{width:100%;height:40px;border:0;border-radius:12px;background:linear-gradient(90deg,#4168dc,#7658d8);color:#fff;font-weight:900;font-size:13px;margin-top:6px;box-shadow:0 5px 14px rgba(66,83,191,.28)}
 .primary:disabled{opacity:.45}
+.primary.ghost-submit:disabled{opacity:1;background:#e9efff;color:#24459d;box-shadow:inset 0 0 0 1px #bdccf4;cursor:not-allowed}
 .meter{display:flex;justify-content:space-between;align-items:center;color:#5c6882;font-size:11px;margin-bottom:5px}
 .timer{color:#d24d45;font-weight:900}
 .q-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
@@ -690,7 +691,7 @@ button{font:inherit;cursor:pointer}
     request(API+'/'+matchId+'/finish','POST',{forfeit:false}).then(function(res){
      if(res&&res.inOvertime&&res.status==='active'){enterOvertimeClock(res.overtimeSeconds||120);return}
      finishScreen(res);
-    }).catch(function(err){setError(err.message)}).then(function(){busy=false});
+    }).catch(function(err){setError(err.message)}).then(function(){busy=false;refreshGhostSubmit()});
    }
   }
   if(data.inOvertime){enterOvertimeClock(data.overtimeSeconds||120);if(data.overtimeSeconds===0){matchDeadline=Date.now()}}
@@ -703,10 +704,13 @@ button{font:inherit;cursor:pointer}
   return ghostTextInput?!!ghostTextInput.value.trim():selected!==null;
  }
  function refreshGhostSubmit(){
-  if(!current||current.minimumWaitMs==null){return}
+  if(!current||pvpRoomId||ghostRoundAccepted){return}
+  var button=el('submit');
+  var given=ghostAnswerGiven();
   var wait=Math.max(0,ghostReadyAt-Date.now());
-  el('submit').disabled=busy||ghostRoundAccepted||wait>0||!ghostAnswerGiven();
-  el('submit').textContent=wait>0?'还需 '+Math.ceil(wait/1000)+' 秒可提交':'提交答案';
+  button.disabled=busy||!given||wait>0;
+  var label=busy?'正在提交…':!given?(ghostTextInput?'请先填写答案':'请先选择答案'):wait>0?Math.ceil(wait/1000)+' 秒后可提交':'提交答案';
+  if(button.textContent!==label){button.textContent=label}
  }
  function renderQuestion(payload){
   if(payload.forfeitLossCap==null&&current){payload.forfeitLossCap=current.forfeitLossCap}
@@ -746,21 +750,23 @@ button{font:inherit;cursor:pointer}
    var b=document.createElement('button');b.type='button';b.className='option';
    b.textContent=String.fromCharCode(65+index)+'  '+value;
    b.onclick=function(){
+    if(!pvpRoomId&&(ghostRoundAccepted||busy)){return}
     unlockAudio();sfx('tap');
     selected=index;
     var all=box.querySelectorAll('.option');
     for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
-    if(payload.minimumWaitMs!=null){refreshGhostSubmit()}else{el('submit').disabled=false}
+    if(pvpRoomId){el('submit').disabled=false}else{refreshGhostSubmit()}
    };
    box.appendChild(b);
   });
   el('targetArea').className='target-area';
-  el('submit').disabled=true;el('submit').textContent='提交答案';
+  el('submit').classList.toggle('ghost-submit',!pvpRoomId);
+  el('submit').disabled=true;
+  if(pvpRoomId){el('submit').textContent='提交答案'}else{refreshGhostSubmit()}
   remaining=Math.max(0,payload.secondsRemaining==null?questionSeconds:payload.secondsRemaining);
   text('timer',remaining);
   if(timerHandle){clearInterval(timerHandle)}
   if(payload.minimumWaitMs!=null){
-   refreshGhostSubmit();
    timerHandle=setInterval(function(){
     if(current!==payload){return}
     remaining=Math.max(0,Math.ceil((ghostAnswerDeadline-Date.now())/1000));
@@ -775,6 +781,7 @@ button{font:inherit;cursor:pointer}
  function targetPhase(seconds){
   if(timerHandle){clearInterval(timerHandle);timerHandle=null}
   el('targetArea').className='target-area show';
+  if(!pvpRoomId){ghostRoundAccepted=true}
   el('submit').disabled=true;el('submit').textContent='选择目标出招';
   var qSubj=(current&&current.question&&current.question.subject)||'数学';
   var sk=heroSkills[qSubj];
@@ -798,7 +805,7 @@ button{font:inherit;cursor:pointer}
  function submitAnswer(timeout){
   if(!current||(!matchId&&!pvpRoomId)||busy){return}
   var study=current.minimumWaitMs!=null&&!pvpRoomId;
-  if(study&&ghostRoundAccepted){return}
+  if(!pvpRoomId&&ghostRoundAccepted){return}
   if(!timeout&&(!ghostAnswerGiven()||(study&&Date.now()<ghostReadyAt))){return}
   if(!study&&timerHandle){clearInterval(timerHandle);timerHandle=null}
   el('submit').disabled=true;busy=true;
@@ -806,19 +813,22 @@ button{font:inherit;cursor:pointer}
    request(API+'/pvp/'+pvpRoomId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,action:'attack',target:null}).then(function(st){busy=false;applyPvpState(st)}).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
    return;
   }
+  refreshGhostSubmit();
   var submittedRound={round_index:roundIndex,selected_index:timeout?null:selected,target:null,action:'attack',idempotency_key:answerKey};
   if(study&&ghostTextInput&&!timeout){submittedRound.answer_text=ghostTextInput.value.trim()}
   request(API+'/'+matchId+'/answer','POST',submittedRound).then(function(data){
     busy=false;
     if(study&&data.tooEarly){ghostReadyAt=Date.now()+Number(data.retryAfterMs||0);refreshGhostSubmit();return}
-    if(study){ghostRoundAccepted=true;if(ghostTextInput){ghostTextInput.disabled=true}}
+    ghostRoundAccepted=true;
+    if(ghostTextInput){ghostTextInput.disabled=true}
+    el('submit').textContent='已提交';
     if(timerHandle){clearInterval(timerHandle);timerHandle=null}
     if(data.needsTarget){targetPhase(data.targetSeconds);return}
     handleOutcome(data);
   }).catch(function(err){
    busy=false;setError(err.message);
    if(study&&timeout){ghostAnswerDeadline=Date.now()+1200}
-   if(study){refreshGhostSubmit()}else{el('submit').disabled=selected===null}
+   refreshGhostSubmit();
   });
  }
  function finishTarget(target){
@@ -951,7 +961,7 @@ button{font:inherit;cursor:pointer}
    rememberGhostStatus(data);
    if(data.activeMatch&&data.activeMatch.question){beginMatch(data.activeMatch)}
    else{pendingGhost=null;show('ghostResume',false);loadStatus()}
-  }).catch(function(err){setError(err.message)}).then(function(){busy=false});
+  }).catch(function(err){setError(err.message)}).then(function(){busy=false;refreshGhostSubmit()});
  };
  function openGhostQuit(e){
   var id=matchId||(pendingGhost&&pendingGhost.matchID);
