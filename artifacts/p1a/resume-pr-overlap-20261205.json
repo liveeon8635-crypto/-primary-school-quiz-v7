@@ -1,0 +1,23 @@
+{
+  "1274": {
+    "state": "MERGED",
+    "head": "b03e4f09461e03e23bab8a22f9ab631c346995a0",
+    "overlap": [
+      "changying/web/battle_pages.py",
+      "changying/web/safari12_assets/manifest.json",
+      "changying/web/v1_training_sandbox.py",
+      "docs/maintainer/README.md"
+    ]
+  },
+  "1278": {
+    "state": "OPEN",
+    "head": "925d311c1d4888151a04b6f5e2b1a671680a4482",
+    "overlap": [
+      "changying/web/safari12_assets/a8a3bb1fdb922c46231a16913c0eb55aa7e7a0109de1db9ef703432bfa605213.js.gz.b64",
+      "changying/web/safari12_assets/manifest.json",
+      "changying/web/v1_training_sandbox.py",
+      "changying/web/v1_training_workbench.py",
+      "docs/maintainer/README.md"
+    ]
+  }
+}

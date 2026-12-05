@@ -50,6 +50,7 @@
 | [`analysis/courseware-reuse.md`](analysis/courseware-reuse.md) | 课程资料复用：批量导入 / 课程模板 / 跨校复制 | A、B 已上线；C 待权限模型 |
 | [`analysis/after-school-homework-assistant.md`](analysis/after-school-homework-assistant.md) | 晚托作业助手 MVP 设计 | **已接入代码，待真实业务验收**（开关、题库和师生流程需现场核对） |
 | [`training-sandbox-plan.md`](training-sandbox-plan.md) | 角色实操沙盒实施方案 | 方案 |
+| [`analysis/unified-assistant-p1a-acceptance.md`](analysis/unified-assistant-p1a-acceptance.md) | P1-A 统一助手接线、上下文隔离、反馈通知限制与验收证据（含 2026-12-05 原分支恢复记录） | Draft PR 待独立复核；未部署 |
 | [`weekend-course/1-现状核对.md`](weekend-course/1-现状核对.md) | 周末课：可复用能力盘点 | 设计稿 |
 | [`weekend-course/2-数据设计稿.md`](weekend-course/2-数据设计稿.md) | 周末课：新增表设计（均带 school_id） | 设计稿 |
 | [`weekend-course/3-口径文档.md`](weekend-course/3-口径文档.md) | 周末课：指标口径（完成率 / 提示依赖 / 进步分） | 默认值，上课后调 |

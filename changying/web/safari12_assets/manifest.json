@@ -32,8 +32,9 @@
       "248d6c2291be02a088324ae890398e9e78b52691eb5b7a7a8c0762323a27015e",
       "50a0c5627055ce253a55d9171e72e8f39d6fd26c4b4223130c775f9a747f5786",
       "a164acbca2d82eec432853cba2676546d75c7fc51866a2c531dfb6c77e5bde20",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/classic?legacy=1&unified=1&page=syncLearning": [
       "d881ec81d8ea5b4f7b44bcfb173f8e1fe09c7416cf30a4490737b0809b3e3fb5",
@@ -47,17 +48,18 @@
       "248d6c2291be02a088324ae890398e9e78b52691eb5b7a7a8c0762323a27015e",
       "50a0c5627055ce253a55d9171e72e8f39d6fd26c4b4223130c775f9a747f5786",
       "a164acbca2d82eec432853cba2676546d75c7fc51866a2c531dfb6c77e5bde20",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
-    ],
-    "/join": [
-      "40196766b9c96635b655afaf1bf9d6496305e4a0ef1d00e3a2b0e6545f9cbf98"
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/legal/children-privacy": [],
     "/legal/privacy": [],
     "/legal/terms": [],
     "/new": [
-      "f433035d3fc6ba4b1e82eb38e3a4c66d3d2dd5a317eccfc937e4b1e0378a00cd"
+      "f433035d3fc6ba4b1e82eb38e3a4c66d3d2dd5a317eccfc937e4b1e0378a00cd",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/parent-accounts": [
       "ac04cd4d5fa6ab206d40bfb1f240516b68df89add0f63b4e4dc30d64e59708cf"
@@ -68,8 +70,9 @@
     "/start": [
       "3690d2dd0b63ef136739a3bcac94bd4e201e6eea05ce1384981bfcac6df6f814",
       "fdc40afc3df05a500bcd389320ab0a78d88ab0dc7b281107f32723ebdee1d126",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/teacher/ai-settings": [
       "e1796add8bdeefa9ddb4797cd3e5db3e40691b1d2361b2bd9ddaa1f5b7c3faf8"
@@ -91,8 +94,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -106,10 +110,16 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/chinese-sprints": [
-      "efd6b9eeb6e5cb681bfad06dfa72e5c8681fa7ed1fefcd2fc478d95e41fac02f"
+      "cfb9d05200505d5c7217a90970443790706ccdb91c2e3b46de91b4883e6e4ece",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/chinese-star-map": [
-      "0ce01b267df74e8bda87c6a75f50028d78b6fea98a2a240132e3c021ddd4c418"
+      "3c59ff7f16a3560430a4236995c1765dca8076a92c4164a2a9285cb5db675a97",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/classroom-board/1": [
       "532cb73732c3b89e316d8433083d85385c1b5ce201905faad2f0385f900969a9"
@@ -131,8 +141,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -162,8 +173,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -193,8 +205,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -206,9 +219,6 @@
       "d7a601da3a488bd2ffddfaf1bf108e34b78afac5def1224cee48757f68afdad3",
       "3e63ceb4bb09cde606e0d557a74a9596a4bad14b0c88b1b6e8bfbfc651146dbc",
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
-    ],
-    "/v1/classroom-join-code/1": [
-      "6c3201e34a06c0d9a02404defd3f12a6bc3c40182fe061e53fa11fb089b8dd16"
     ],
     "/v1/classroom-quick-checks": [
       "f8f56c33f77910ed27ccfcd07ceabe918d7a478077bf789b962e71dc84f0b6cd",
@@ -227,8 +237,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -258,8 +269,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -273,22 +285,37 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/english-sprints": [
-      "84005d082808bfd12bd8142a7fa2589d36fcfca6550d72bebf9a55ba8dec77c7"
+      "60d3fc7064260421cb400f6bc457154d9df1d93d42eadaba2a7182f0049de9e4",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/english-star-map": [
-      "da90aad04a57b3c9bc279eb871d6cc7bb1ed0caf3112633829ad2b10e9fdb9c3"
+      "fe2ac44417d1ac75fd45c31a10d7610c484472ef040a49551c7427f3c10722cd",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/exam-paper": [
-      "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec"
+      "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/exam-prep": [
-      "c146e6936703d170fa42958caa0775f6b28faec9ec3987ee70837331a1a8eafe"
+      "c146e6936703d170fa42958caa0775f6b28faec9ec3987ee70837331a1a8eafe",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/exam-report": [
-      "e6df90d263162fafcebc9bae11f4fb73303004fce3b5b9c6c60efbac5965e2aa"
+      "e6df90d263162fafcebc9bae11f4fb73303004fce3b5b9c6c60efbac5965e2aa",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/feedback": [
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "8277e80c730842972c45f2a753872a83894a763c93526ef91314f9677d0357af"
     ],
     "/v1/guide": [
@@ -308,8 +335,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -339,8 +367,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -353,26 +382,38 @@
       "3e63ceb4bb09cde606e0d557a74a9596a4bad14b0c88b1b6e8bfbfc651146dbc",
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
-    "/v1/homework": [
-      "59fa2927bc969e305f877c142e827d54422a82727fa3c22e98b8881086c78d77"
-    ],
     "/v1/knowledge": [
       "43922258a188215c025a04099463470b44da2d41e4e7bf77739a98afa18d50ff"
     ],
     "/v1/knowledge-battle": [
-      "b114185b7393eaad7ddcf39d1985334461716d9103908eb0ceb65c52cb32b982"
+      "b114185b7393eaad7ddcf39d1985334461716d9103908eb0ceb65c52cb32b982",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/knowledge-map": [
-      "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef"
+      "1213679c29c2f8d129a2d82412b88dca721f770132db5be0fd8dc32c025fc1ef",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/math-sprints": [
-      "d8591243e870942698286da284dea4d5f749be6629b6673f7af3ffd183ba9f98"
+      "c6f67980f8ccccccc1b6ccae60b096893b4a4b324695dea966ef48cef0647a51",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/math-star-map": [
-      "b028eb814f048fb8725c4ec65d156cb715a609a784e060f4bb8ceb9557b18070"
+      "83f18c4e0d5f571f4df7cd85f9fb8b65a8df53e4b8454146c2e7e2cfc8213a61",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/my-knowledge-map": [
-      "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd"
+      "3c3e5f486ec2837100417eafbf5166ec35a5a78b88183eff6d9e178ed46f45cd",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/store": [],
     "/v1/student": [
@@ -392,8 +433,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -407,15 +449,19 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/teacher-battle": [
-      "2b722d9424456c0756945acaf6e14be71df00179fa6038dcd76de4938328945d"
+      "2b722d9424456c0756945acaf6e14be71df00179fa6038dcd76de4938328945d",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/tool": [
       "5f896e3951cfe411623c19966f3197228868daae8a13047c86ae578d74f8bd4e",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b"
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/training": [
-      "22f4d8748e4b192805e01a3741c44fd4a49852c456a9fcf473c476dab9e922b7",
+      "33a5b1defc2f8433cb48425040fbaa2169e38d1262cf5ffa66ce06aa4dadb319",
       "e29b0faa2d3696f4ccb3891be283e55f770bcffd8992996cf0b3519c89b01943"
     ],
     "/v1/transition": [
@@ -435,8 +481,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -450,25 +497,43 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/v1/weekend": [
-      "1f6bdc00ee5a0f8980758993531d9d8ceec3c669df58a7ac42fda826a65eb228"
+      "28a057b755857af9dca9044dad60905797a11d35e166e064b5851c41cf7f3ab1",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/weekend-board": [
       "806304a72ab18c4f1b26801e1e367e941c042796a5da9ff66a311759ef5bb9e6"
     ],
     "/v1/weekend-brief": [
-      "d86783ef365c13879193f4adca97c9f00fb4485af17b246ec15e50e9a322de1c"
+      "d86783ef365c13879193f4adca97c9f00fb4485af17b246ec15e50e9a322de1c",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/weekend-plan": [
-      "b407a159690937cae55ab2f9b9ab08d614efc508be21863bb934241f792f36d1"
+      "b407a159690937cae55ab2f9b9ab08d614efc508be21863bb934241f792f36d1",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/weekend-practice": [
-      "e8f16eaafafa60339731d4beecff5dba10e1991e4eff7e1277c51de4a2f07584"
+      "f9ae39ef79b338dbda42054791e5340a9908dbd543f0933c0856d8b3e45bbe8c",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/weekend-report": [
-      "6b0778c942bbcc9198706d3e2c30c4d7785d03115d13ba1e93a49e2524ce6f59"
+      "6b0778c942bbcc9198706d3e2c30c4d7785d03115d13ba1e93a49e2524ce6f59",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/weekend-writing": [
-      "8fe8d72cf2669a8411a81c6f8ec84b8c35d88f1abb5326da5c8b237f9561f623"
+      "8fe8d72cf2669a8411a81c6f8ec84b8c35d88f1abb5326da5c8b237f9561f623",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/workspace": [
       "f8f56c33f77910ed27ccfcd07ceabe918d7a478077bf789b962e71dc84f0b6cd",
@@ -487,8 +552,9 @@
       "bf9f6c51513a67c63cc4aad011ccb3d256db4ed9023ba4513a21e2565c3a1eff",
       "cb67d59edd0159b5f5e0f55adfd6619322cf1026a00a1f95342be1404205d01f",
       "4fde39524d3135262a7a4bd36e9f3f6db38d34909eac6383dde19ba9f4e13cb6",
-      "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8",
-      "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574",
       "a6056bfed06f1865eebeadbba0641182687b2dfff15aca06fdba87ce96e13a50",
       "1e0d422fe9216b59dda5ca8d9ed4ec0d4333de9a6acb22eaa31b68e6f664972d",
       "a2cd533bae1673ae27ae94dfd738341e3addebfbf08a15c3f93fdb0f0d56b0a4",
@@ -502,7 +568,22 @@
       "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901"
     ],
     "/workbench": [
-      "f433035d3fc6ba4b1e82eb38e3a4c66d3d2dd5a317eccfc937e4b1e0378a00cd"
+      "f433035d3fc6ba4b1e82eb38e3a4c66d3d2dd5a317eccfc937e4b1e0378a00cd",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
+    ],
+    "/join": [
+      "40196766b9c96635b655afaf1bf9d6496305e4a0ef1d00e3a2b0e6545f9cbf98"
+    ],
+    "/v1/classroom-join-code/1": [
+      "6c3201e34a06c0d9a02404defd3f12a6bc3c40182fe061e53fa11fb089b8dd16"
+    ],
+    "/v1/homework": [
+      "59fa2927bc969e305f877c142e827d54422a82727fa3c22e98b8881086c78d77",
+      "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
+      "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
+      "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ]
   },
   "scripts": {
@@ -510,11 +591,6 @@
       "compiledBytes": 12019,
       "sourceBytes": 12256,
       "unchanged": false
-    },
-    "0ce01b267df74e8bda87c6a75f50028d78b6fea98a2a240132e3c021ddd4c418": {
-      "compiledBytes": 137714,
-      "sourceBytes": 137714,
-      "unchanged": true
     },
     "0d5fa4a0499703537ef498f0db51aec32defa7ca8764d11f14bd5b2482e6ef79": {
       "compiledBytes": 24251,
@@ -531,20 +607,15 @@
       "sourceBytes": 16000,
       "unchanged": true
     },
-    "1f6bdc00ee5a0f8980758993531d9d8ceec3c669df58a7ac42fda826a65eb228": {
-      "compiledBytes": 196394,
-      "sourceBytes": 196394,
-      "unchanged": true
+    "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f": {
+      "unchanged": false,
+      "sourceBytes": 60797,
+      "compiledBytes": 57753
     },
     "210b6611062aa0eb5bd868648d7f94b4a69f39e199933ca4ada93bbc197ac901": {
       "compiledBytes": 2156,
       "sourceBytes": 2156,
       "unchanged": true
-    },
-    "22f4d8748e4b192805e01a3741c44fd4a49852c456a9fcf473c476dab9e922b7": {
-      "compiledBytes": 80068,
-      "sourceBytes": 76353,
-      "unchanged": false
     },
     "248d6c2291be02a088324ae890398e9e78b52691eb5b7a7a8c0762323a27015e": {
       "compiledBytes": 2212,
@@ -555,6 +626,11 @@
       "compiledBytes": 4683,
       "sourceBytes": 4146,
       "unchanged": false
+    },
+    "28a057b755857af9dca9044dad60905797a11d35e166e064b5851c41cf7f3ab1": {
+      "unchanged": true,
+      "sourceBytes": 196871,
+      "compiledBytes": 196871
     },
     "2b722d9424456c0756945acaf6e14be71df00179fa6038dcd76de4938328945d": {
       "compiledBytes": 5665,
@@ -571,10 +647,10 @@
       "sourceBytes": 16346,
       "unchanged": false
     },
-    "35c70968a4ef937eabddbcf6f39cbdc3aadb11bf8ee2f55a402feae0c3b3274b": {
-      "compiledBytes": 13174,
-      "sourceBytes": 14476,
-      "unchanged": false
+    "33a5b1defc2f8433cb48425040fbaa2169e38d1262cf5ffa66ce06aa4dadb319": {
+      "unchanged": false,
+      "sourceBytes": 77755,
+      "compiledBytes": 81467
     },
     "3690d2dd0b63ef136739a3bcac94bd4e201e6eea05ce1384981bfcac6df6f814": {
       "compiledBytes": 1166,
@@ -590,6 +666,11 @@
       "compiledBytes": 35350,
       "sourceBytes": 35350,
       "unchanged": true
+    },
+    "3c59ff7f16a3560430a4236995c1765dca8076a92c4164a2a9285cb5db675a97": {
+      "unchanged": true,
+      "sourceBytes": 136823,
+      "compiledBytes": 136823
     },
     "3e63ceb4bb09cde606e0d557a74a9596a4bad14b0c88b1b6e8bfbfc651146dbc": {
       "compiledBytes": 122002,
@@ -656,6 +737,11 @@
       "sourceBytes": 4943,
       "unchanged": true
     },
+    "60d3fc7064260421cb400f6bc457154d9df1d93d42eadaba2a7182f0049de9e4": {
+      "unchanged": true,
+      "sourceBytes": 135267,
+      "compiledBytes": 135267
+    },
     "61f86b0edc81a4c77c49373d645937ded56fbf290b6d81faca80e0523a37b057": {
       "compiledBytes": 121869,
       "sourceBytes": 120158,
@@ -706,10 +792,10 @@
       "sourceBytes": 4910,
       "unchanged": false
     },
-    "84005d082808bfd12bd8142a7fa2589d36fcfca6550d72bebf9a55ba8dec77c7": {
-      "compiledBytes": 136160,
-      "sourceBytes": 136160,
-      "unchanged": true
+    "83f18c4e0d5f571f4df7cd85f9fb8b65a8df53e4b8454146c2e7e2cfc8213a61": {
+      "unchanged": true,
+      "sourceBytes": 150997,
+      "compiledBytes": 150997
     },
     "8a9730dec00a7b7aa4fd977604ba8a7cba1e21252cd201248c3b07efb81b842c": {
       "compiledBytes": 6041,
@@ -751,10 +837,10 @@
       "sourceBytes": 5875,
       "unchanged": false
     },
-    "b028eb814f048fb8725c4ec65d156cb715a609a784e060f4bb8ceb9557b18070": {
-      "compiledBytes": 152021,
-      "sourceBytes": 152021,
-      "unchanged": true
+    "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8": {
+      "unchanged": true,
+      "sourceBytes": 1426,
+      "compiledBytes": 1426
     },
     "b114185b7393eaad7ddcf39d1985334461716d9103908eb0ceb65c52cb32b982": {
       "compiledBytes": 53556,
@@ -781,6 +867,16 @@
       "sourceBytes": 297770,
       "unchanged": false
     },
+    "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574": {
+      "unchanged": false,
+      "sourceBytes": 16994,
+      "compiledBytes": 15311
+    },
+    "c6f67980f8ccccccc1b6ccae60b096893b4a4b324695dea966ef48cef0647a51": {
+      "unchanged": true,
+      "sourceBytes": 141649,
+      "compiledBytes": 141649
+    },
     "c97b991be7c858cba7e32ec8e8fd809f828797b1ffd129ae291ee366993311ec": {
       "compiledBytes": 30304,
       "sourceBytes": 30304,
@@ -790,6 +886,11 @@
       "compiledBytes": 1097,
       "sourceBytes": 1108,
       "unchanged": false
+    },
+    "cfb9d05200505d5c7217a90970443790706ccdb91c2e3b46de91b4883e6e4ece": {
+      "unchanged": true,
+      "sourceBytes": 132794,
+      "compiledBytes": 132794
     },
     "d07db36237b526f8f465a0d6a4ddda875474283c004aae6ba6e86c268c0db010": {
       "compiledBytes": 2688,
@@ -806,11 +907,6 @@
       "sourceBytes": 4400,
       "unchanged": false
     },
-    "d8591243e870942698286da284dea4d5f749be6629b6673f7af3ffd183ba9f98": {
-      "compiledBytes": 142592,
-      "sourceBytes": 142592,
-      "unchanged": true
-    },
     "d86783ef365c13879193f4adca97c9f00fb4485af17b246ec15e50e9a322de1c": {
       "compiledBytes": 17747,
       "sourceBytes": 17747,
@@ -824,11 +920,6 @@
     "d92b1a3fbbb3d332834fe92d2b2566ec1505c5ee3a05790a8b7d101344549769": {
       "compiledBytes": 2792,
       "sourceBytes": 2792,
-      "unchanged": true
-    },
-    "da90aad04a57b3c9bc279eb871d6cc7bb1ed0caf3112633829ad2b10e9fdb9c3": {
-      "compiledBytes": 140613,
-      "sourceBytes": 140613,
       "unchanged": true
     },
     "e1796add8bdeefa9ddb4797cd3e5db3e40691b1d2361b2bd9ddaa1f5b7c3faf8": {
@@ -851,11 +942,6 @@
       "sourceBytes": 16989,
       "unchanged": false
     },
-    "e8f16eaafafa60339731d4beecff5dba10e1991e4eff7e1277c51de4a2f07584": {
-      "compiledBytes": 174689,
-      "sourceBytes": 174689,
-      "unchanged": true
-    },
     "ebb04603fff1b9d915d54cf7a6ee519bc5ea5ad1576e6066f3640fe32cdb0ebf": {
       "compiledBytes": 5521,
       "sourceBytes": 5562,
@@ -864,16 +950,6 @@
     "ee5533e5aa24ae842b701cde971f1698e870e01f981d8d7cbfbc6eec1271d381": {
       "compiledBytes": 7085,
       "sourceBytes": 7290,
-      "unchanged": false
-    },
-    "efd6b9eeb6e5cb681bfad06dfa72e5c8681fa7ed1fefcd2fc478d95e41fac02f": {
-      "compiledBytes": 133687,
-      "sourceBytes": 133687,
-      "unchanged": true
-    },
-    "f30cfb22d44c64ff77da2f9d987d641db639e882605c334199a4f0928b145fc8": {
-      "compiledBytes": 49829,
-      "sourceBytes": 52140,
       "unchanged": false
     },
     "f433035d3fc6ba4b1e82eb38e3a4c66d3d2dd5a317eccfc937e4b1e0378a00cd": {
@@ -886,10 +962,20 @@
       "sourceBytes": 1367,
       "unchanged": false
     },
+    "f9ae39ef79b338dbda42054791e5340a9908dbd543f0933c0856d8b3e45bbe8c": {
+      "unchanged": true,
+      "sourceBytes": 175813,
+      "compiledBytes": 175813
+    },
     "fdc40afc3df05a500bcd389320ab0a78d88ab0dc7b281107f32723ebdee1d126": {
       "compiledBytes": 2729,
       "sourceBytes": 2729,
       "unchanged": true
+    },
+    "fe2ac44417d1ac75fd45c31a10d7610c484472ef040a49551c7427f3c10722cd": {
+      "unchanged": true,
+      "sourceBytes": 139722,
+      "compiledBytes": 139722
     }
   }
 }

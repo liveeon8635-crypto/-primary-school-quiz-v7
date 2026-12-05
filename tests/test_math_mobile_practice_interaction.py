@@ -64,14 +64,21 @@ with sync_playwright() as pw:
         failed_responses = []
         page.on('response', lambda response: failed_responses.append((urlsplit(response.url).path, response.status)) if response.status >= 400 else None)
         page.goto('https://practice.test/v1/math-star-map?grade=5')
-        helper = page.locator('.ma-helper-float')
-        expect(helper).to_have_attribute('data-open', 'true')
-        helper.locator('.ma-helper-close').click()
-        expect(helper).to_have_attribute('data-open', 'false')
-        helper.locator('.ma-helper-fab').click()
-        expect(helper).to_have_attribute('data-open', 'true')
-        helper.locator('.ma-helper-fab').click()
-        expect(helper).to_have_attribute('data-open', 'false')
+        helper = page.locator('.ma-helper-inline')
+        panel = page.locator('#cy-product-assistant-panel')
+        expect(helper).to_be_visible()
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
+        expect(panel).to_be_hidden()
+        expect(page.locator('.ma-helper-float, .ma-helper-bubble, .ma-helper-close')).to_have_count(0)
+        shortcut = helper.locator('[data-cy-assistant-open]')
+        expect(shortcut).to_have_count(1)
+        expect(helper.locator('button')).to_have_count(1)
+        shortcut.click()
+        expect(panel).to_be_visible()
+        expect(page.locator('#cy-pa-input')).to_have_value(shortcut.get_attribute('data-cy-assistant-question'))
+        page.locator('#cy-pa-collapse').click()
+        expect(panel).to_be_hidden()
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
         page.locator('.ma-node:visible').first.click()
         page.locator('.ma-node:visible').first.click()
         expect(helper).to_be_hidden()
@@ -110,7 +117,8 @@ with sync_playwright() as pw:
         assert page.locator('.ma-node').first.is_visible()
         assert '返回练习' in back.inner_text()
         expect(helper).to_be_visible()
-        expect(helper).to_have_attribute('data-open', 'false')
+        expect(helper.locator('.ma-helper-text')).to_be_visible()
+        expect(panel).to_be_hidden()
 
         for subject, grade_count in (('math', 6), ('english', 4), ('chinese', 6)):
             for mode in ('star-map', 'sprints'):
@@ -126,8 +134,20 @@ with sync_playwright() as pw:
                     actual_grade_labels=page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > button').all_text_contents()
                     assert actual_grade_count==grade_count,(subject,mode,actual_grade_count,grade_count,actual_grade_labels)
                     expect(page.locator('.ma-intro-card').first).to_be_hidden()
-                    expect(page.locator('.ma-helper-float')).to_be_visible()
-                    assert page.locator('.ma-helper-fab').get_attribute('aria-expanded') in ('true','false')
+                    expect(helper).to_be_visible()
+                    expect(helper).to_have_css('position','static')
+                    expect(helper.locator('.ma-helper-text')).to_be_visible()
+                    expect(helper.locator('button')).to_have_count(1)
+                    expect(page.locator('[data-cy-assistant-open]')).to_have_count(1)
+                    expect(page.locator('.ma-helper-float, .ma-helper-bubble, .ma-helper-close')).to_have_count(0)
+                    expect(panel).to_be_hidden()
+                    shortcut.click()
+                    expect(panel).to_be_visible()
+                    expect(page.locator('#cy-product-assistant-panel')).to_have_count(1)
+                    expect(page.locator('#cy-pa-input')).to_have_value(shortcut.get_attribute('data-cy-assistant-question'))
+                    page.locator('#cy-pa-collapse').click()
+                    expect(panel).to_be_hidden()
+                    expect(helper.locator('.ma-helper-text')).to_be_visible()
                     theme = 'sprints' if mode=='sprints' else subject
                     expect(page.locator('html')).to_have_attribute('data-ma-theme',theme)
                     brand,accent,button,dark = {
@@ -163,7 +183,7 @@ with sync_playwright() as pw:
                     expect(sem.locator('.on')).to_have_css('color','rgb(255, 255, 255)')
                     assert dark in sem.locator('.on').evaluate('(e)=>getComputedStyle(e).boxShadow')
                     assert float(page.locator('.ma-mobile-subject').evaluate('(e)=>getComputedStyle(e).marginTop').replace('px',''))>=8
-                    expect(page.locator('.ma-helper-bubble')).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
+                    expect(helper).to_have_css('background-color',{'math':'rgb(255, 249, 239)','english':'rgb(239, 247, 252)','chinese':'rgb(240, 250, 244)','sprints':'rgb(255, 244, 237)'}[theme])
                     headers=page.locator('.ma-book-header')
                     expect(headers).to_have_count(page.locator('.ma-domain' if mode=='star-map' else '.ma-sprint').count())
                     assert headers.count()>0
@@ -206,8 +226,6 @@ with sync_playwright() as pw:
                     if width==390 and os.environ.get('MATH_TEST_OLD_IPAD')!='1':
                         from pathlib import Path
                         shot=Path('.claude/book-stack-screenshots');shot.mkdir(parents=True,exist_ok=True)
-                        if page.locator('.ma-helper-float').get_attribute('data-open')=='true':
-                            page.locator('.ma-helper-close').click()
                         page.screenshot(path=str(shot/(subject+'-'+mode+'.png')),full_page=True)
                 for width,height in ((768,1024),(1280,800)):
                     page.set_viewport_size({'width':width,'height':height})
@@ -279,7 +297,7 @@ with sync_playwright() as pw:
             assert len(quiz_requests)==count
             nodes.first.click()
             assert len(quiz_requests)==count
-            page.locator('.ma-helper-close').click()
+            expect(helper.locator('.ma-helper-text')).to_be_visible()
             if not os.environ.get('MATH_TEST_OLD_IPAD')=='1':
                 from pathlib import Path
                 shot=Path('.claude/map-screenshots');shot.mkdir(parents=True,exist_ok=True)
@@ -306,6 +324,18 @@ with sync_playwright() as pw:
             first=page.locator('.ma-node:visible').first
             first.click();first.click()
             expect(page.locator('.ma-q-card')).to_be_visible()
+            question=page.locator('.ma-q-card:visible .ma-q-text')
+            expect(question).to_be_visible()
+            assistant_context=page.evaluate('window.ChangyingAssistant.context()')
+            assert assistant_context['active_assessment'] is True,(subject,assistant_context)
+            assert assistant_context['active_question_text']==question.text_content().strip(),(subject,assistant_context)
+            options=page.locator('.ma-q-card:visible .ma-opt')
+            if options.count():
+                options.first.click()
+                picked=page.locator('.ma-q-card:visible .ma-opt.picked')
+                if picked.count():
+                    assistant_context=page.evaluate('window.ChangyingAssistant.context()')
+                    assert assistant_context['active_question_response']==picked.first.text_content().strip(),(subject,assistant_context)
             if subject=='math':
                 for i in range(page.locator('.ma-dot').count()):
                     page.locator('.ma-dot').nth(i).click()
@@ -366,16 +396,44 @@ with sync_playwright() as pw:
             expect(page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > .ma-grade-pill.on')).to_have_attribute('data-grade','3')
             expect(page.locator('.ma-grade-bar').locator('..').locator('.ma-notice.show')).to_be_visible()
 
+        # availableGrades is scoped to the student's current school stage.
+        # Keep the exhaustive primary checks above and exercise every junior grade.
+        for junior_grade in (7,8,9):
+            with legacy.SessionLocal() as db:
+                student=db.scalar(select(legacy.User).where(legacy.User.username=='student1'))
+                student.grade=junior_grade
+                db.commit()
+            for subject in ('math','english','chinese'):
+                for mode in ('star-map','sprints'):
+                    page.goto('https://practice.test/v1/'+subject+'-'+mode)
+                    grade_buttons=page.locator('.ma-grade-bar > .ma-grade-pills:not(.ma-sem-pills) > button')
+                    expect(grade_buttons).to_have_count(3)
+                    assert [b.get_attribute('data-grade') for b in grade_buttons.all()]==['7','8','9']
+                    expect(page.locator('.ma-grade-pills:not(.ma-sem-pills) > button.on')).to_have_attribute('data-grade',str(junior_grade))
+                    expect(helper.locator('.ma-helper-text')).to_be_visible()
+                    expect(page.locator('.ma-book-header').first).to_be_visible()
+                    assert page.locator('.ma-node' if mode=='star-map' else '.ma-sprint').count()>0
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        with legacy.SessionLocal() as db:
+            student=db.scalar(select(legacy.User).where(legacy.User.username=='student1'))
+            student.grade=5
+            db.commit()
+
         home_failure_mark=len(failed_responses)
         page.set_viewport_size({'width':390,'height':844})
         page.goto('https://practice.test/classic?legacy=1&unified=1&page=practice')
         cards=page.locator('.ph-entry-card')
-        expect(cards).to_have_count(2)
+        expect(cards).to_have_count(3)
         expect(page.locator('.ph-map-card h2')).to_have_text('知识地图')
         expect(page.locator('.ph-sprint-card h2')).to_have_text('应试专项')
+        expect(page.locator('.ph-battle-card h2')).to_have_text('知识对战')
+        expect(page.locator('.ph-battle-card')).to_have_attribute('href','/v1/knowledge-battle')
         assert page.locator('.ph-entry-action').count()==0
-        layout=page.evaluate('({scrollHeight:document.documentElement.scrollHeight,innerHeight:window.innerHeight})')
-        assert layout['scrollHeight']<=layout['innerHeight'], layout
+        # Three entries may extend below a phone screen; each remains reachable.
+        for card in cards.all():
+            card.scroll_into_view_if_needed()
+            expect(card).to_be_in_viewport()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         home_failures=failed_responses[home_failure_mark:]
         assert all(item==('/knowledge-map/config',404) for item in home_failures), home_failures
         del failed_responses[home_failure_mark:]

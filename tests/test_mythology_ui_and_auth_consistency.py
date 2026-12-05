@@ -511,189 +511,27 @@ console.log('USER_NS_OK');
     assert "USER_NS_OK" in res.stdout
 
 
-def test_standalone_assistant_mount_and_homework_zero_innerhtml():
-    from changying.web.homework_assistant_pages import homework_page_html
-
-    hw_html = homework_page_html()
-    assert "innerHTML" not in hw_html and "eval(" not in hw_html
-    assert "cy-standalone-pa-fab" in hw_html
-
+def test_historical_standalone_routes_mount_shared_assistant():
+    # The removed standalone renderer's DOM harness is superseded by the real
+    # Chromium ownership/shortcut tests in test_unified_assistant_browser.py.
     with TestClient(app) as client:
-        for p in ("/workbench", "/new", "/v1/weekend", "/v1/math-star-map", "/v1/chinese-star-map", "/v1/english-sprints"):
-            html = client.get(p).text
-            assert "cy-standalone-pa-fab" in html, p
-            assert "changying_v1_product_assistant_v1-script" not in html, p
-            assert "html.cy-pa-quiz-busy #cy-product-assistant-fab" in html, p
+        from changying.web.homework_assistant_pages import homework_page_html
+        pages = {path: client.get(path) for path in (
+            "/workbench", "/new", "/v1/weekend", "/v1/math-star-map",
+            "/v1/chinese-star-map", "/v1/english-sprints", "/v1/knowledge-battle", "/v1/teacher-battle")}
+        for path, response in pages.items():
+            assert response.status_code == 200, path
+        # The route is feature-gated; inspect its real renderer without enabling
+        # a production feature merely to exercise shared assistant injection.
+        rendered = {path: response.text for path, response in pages.items()}
+        rendered["/v1/homework"] = homework_page_html()
+        for path, html in rendered.items():
+            assert html.count('id="cy-product-assistant-fab"') == 1, path
+            assert html.count('id="cy-product-assistant-panel"') == 1, path
+            assert 'changying-assistant-lifecycle' in html, path
         companion_js = client.get("/v1/mythology-companions.js").text
-
-    assert "innerHTML" not in companion_js and "eval(" not in companion_js
-
-    harness = r"""
-const assert = require('assert');
-const vm = require('vm');
-const fs = require('fs');
-const companionCode = fs.readFileSync(0, 'utf8');
-
-const idMap = {};
-function makeNode(tag) {
-  const classes = new Set();
-  const attrs = {};
-  const node = {
-    tagName: String(tag || 'DIV').toUpperCase(),
-    _id: '',
-    get id() { return this._id; },
-    set id(v) { this._id = String(v); if (v) idMap[String(v)] = this; },
-    hidden: false,
-    disabled: false,
-    value: '',
-    textContent: '',
-    style: { cssText: '' },
-    children: [],
-    parentNode: null,
-    offsetParent: {},
-    onclick: null,
-    onkeydown: null,
-    get className() { return Array.from(classes).join(' '); },
-    set className(v) {
-      classes.clear();
-      String(v || '').split(/\s+/).forEach(n => n && classes.add(n));
-    },
-    get firstChild() { return this.children[0] || null; },
-    classList: {
-      add(...ns) { ns.forEach(n => n && classes.add(n)); },
-      remove(...ns) { ns.forEach(n => classes.delete(n)); },
-      toggle(n, f) { const on = f === undefined ? !classes.has(n) : !!f; if (on) classes.add(n); else classes.delete(n); return on; },
-      contains(n) { return classes.has(n); }
-    },
-    setAttribute(k, v) { attrs[k] = String(v); if (k === 'id') this.id = v; },
-    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
-    insertBefore(c, r) { c.parentNode = this; const i = r ? this.children.indexOf(r) : -1; if (i >= 0) this.children.splice(i, 0, c); else this.children.push(c); return c; },
-    getClientRects() { return this.hidden ? [] : [{ width: 10, height: 10 }]; },
-    addEventListener() {},
-    querySelector(sel) {
-      let found = null;
-      function walk(el) {
-        for (const c of el.children) {
-          if (found) return;
-          if (sel === 'img.cy-pa-fab-img' && c.tagName === 'IMG' && c.classList.contains('cy-pa-fab-img')) { found = c; return; }
-          if (sel === '.cy-pa-head b' && c.tagName === 'B' && c.parentNode && c.parentNode.classList.contains('cy-pa-head')) { found = c; return; }
-          if (sel === '.cy-pa-head-actions' && c.classList.contains('cy-pa-head-actions')) { found = c; return; }
-          walk(c);
-        }
-      }
-      walk(this);
-      return found;
-    },
-    querySelectorAll() { return []; }
-  };
-  return node;
-}
-
-const localStore = {}, sessionStore = {
-  v717Token: 'tok-stu-88',
-  v717User: JSON.stringify({ id: 88, name: '小敏', role: 'student' })
-};
-const mkStorage = m => ({
-  getItem: k => Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null,
-  setItem: (k, v) => { m[k] = String(v); },
-  removeItem: k => { delete m[k]; }
-});
-
-const htmlEl = makeNode('html');
-const bodyEl = makeNode('body');
-const fab = makeNode('button');
-fab.id = 'cy-product-assistant-fab';
-fab.className = 'cy-standalone-pa-fab';
-fab.hidden = true;
-const fabImg = makeNode('img');
-fabImg.className = 'cy-pa-fab-img';
-fab.appendChild(fabImg);
-const restore = makeNode('button');
-restore.id = 'cy-pa-restore';
-restore.className = 'cy-standalone-pa-restore';
-restore.hidden = true;
-bodyEl.appendChild(fab);
-bodyEl.appendChild(restore);
-
-let askedPayload = null;
-const ctx = vm.createContext({
-  console,
-  setTimeout: fn => setTimeout(fn, 0),
-  clearTimeout,
-  URLSearchParams,
-  location: { pathname: '/v1/homework', search: '' },
-  navigator: { deviceMemory: 8, hardwareConcurrency: 8 },
-  localStorage: mkStorage(localStore),
-  sessionStorage: mkStorage(sessionStore),
-  fetch: (url, opts) => {
-    if (url === '/v1/product-assistant/query') {
-      askedPayload = JSON.parse(opts.body);
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ ok: true, reply: '先看已知条件，分两步思考。', cards: [{ title: '自主练习', path: '/classic?page=practice' }] })
-      });
-    }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-  },
-  document: {
-    hidden: false,
-    readyState: 'complete',
-    documentElement: htmlEl,
-    body: bodyEl,
-    createElement: makeNode,
-    getElementById: id => idMap[id] || null,
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    addEventListener: () => {}
-  }
-});
-ctx.window = ctx;
-ctx.window.addEventListener = () => {};
-ctx.window.matchMedia = () => ({ matches: false });
-
-vm.runInContext(companionCode, ctx);
-
-const panel = idMap['cy-product-assistant-panel'];
-assert(panel, 'Standalone panel must be created');
-assert.equal(fab.hidden, false, 'FAB must unhide when authenticated');
-assert(fabImg.getAttribute('src').includes('jingwei_avatar.png'), 'Homework FAB must show Jingwei');
-
-// Click FAB -> opens panel
-fab.onclick();
-assert.equal(panel.hidden, false);
-assert.equal(fab.hidden, true);
-
-// Send question
-idMap['cy-pa-input'].value = '这道应用题怎么列式？';
-idMap['cy-pa-send'].onclick();
-setTimeout(() => {
-  assert(askedPayload && askedPayload.question === '这道应用题怎么列式？');
-  // Click hide button -> namespaces to cyPaHidden:88
-  const actions = panel.querySelector('.cy-pa-head-actions');
-  const hideBtn = actions.children.find(b => b.textContent === '隐藏');
-  hideBtn.onclick();
-  assert.equal(localStore['cyPaHidden:88'], '1');
-  assert.equal(fab.hidden, true);
-  assert.equal(panel.hidden, true);
-  assert.equal(restore.hidden, false);
-
-  // Restore button brings panel back
-  restore.onclick();
-  assert.equal(localStore['cyPaHidden:88'], undefined);
-  assert.equal(panel.hidden, false);
-  console.log('STANDALONE_PA_OK');
-}, 30);
-"""
-    res = subprocess.run(
-        ["node", "-e", harness],
-        input=companion_js,
-        text=True,
-        capture_output=True,
-        timeout=20,
-    )
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert "STANDALONE_PA_OK" in res.stdout
+    assert "fetch('/v1/product-assistant/query'" not in companion_js
+    assert "eval(" not in companion_js
 
 
 def test_classic_wrongbook_refresh_and_rewards_redeem_race_resilience():

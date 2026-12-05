@@ -118,8 +118,8 @@ def test_product_assistant_fab_is_compact_collapsible_and_feedback_is_quick():
     assert 'id="cy-pa-close"' not in html
     assert "#cy-product-assistant-fab[hidden],#cy-product-assistant-panel[hidden]{display:none!important}" in html
     assert "fab.onclick=()=>panel.hidden?openPanel():closePanel()" in html
-    assert "const closePanel=()=>{panel.hidden=true;fab.hidden=!identityReady()" in html
-    assert "const openPanel=()=>{if(!identityReady())return;panel.hidden=false;fab.hidden=true" in html
+    assert "const closePanel=()=>{panel.hidden=true;initialAssistantRoutePending=false;fab.hidden=!identityReady()" in html
+    assert "const openPanel=()=>{lifecycle.sync();if(!identityReady())return;panel.hidden=false;fab.hidden=true" in html
     assert "document.getElementById('cy-pa-collapse').onclick=closePanel" in html
     assert 'data-pa-category="这里不好懂"' in html
     assert 'data-pa-category="没找到入口"' in html
@@ -153,8 +153,8 @@ def test_product_assistant_visual_guides_follow_reply_context():
     assert "addInlineGuideCards(guideInput)" in html
     assert "Array.isArray(data.cards)&&data.cards.length?data.cards:text+' '+reply" in html  # exact-head-ci
     assert "renderGuideGrid()" in html
-    assert 'data-pa-guide="' in html
-    assert 'role="img"' in html
+    assert "'data-pa-guide':g.id" in html
+    assert "role:'img'" in html
     assert "页面示意图" in html
     assert "/v1/workspace" in html
     assert "/v1/student" in html
@@ -169,8 +169,10 @@ def test_product_assistant_visual_guides_are_not_empty_placeholder_markup():
     assert ".cy-pa-guide-card" in html
     assert ".cy-pa-guide-visual" in html
     assert "guideCandidates(input)" in html
-    assert "grid.innerHTML=guideCardsHtml(normalizeGuides(input))" in html
-    assert "box.innerHTML='<div class=\"cy-pa-guide-title\">对应功能 · 点卡片直达</div><div class=\"cy-pa-guide-grid\">'+guideCardsHtml(guides)+'</div>'" in html
+    assert "grid.replaceChildren(...guideCardNodes(normalizeGuides(input)))" in html
+    assert "box.append(paNode('div','cy-pa-guide-title','对应功能 · 点卡片直达'),grid)" in html
+    from changying.web.v1_product_assistant import _ASSISTANT_SNIPPET
+    assert "innerHTML" not in _ASSISTANT_SNIPPET
     assert "当前班级、课程、学生与待办" in html
     assert "连续学情、作业、错题与时间线" in html
     assert "孩子作业" in html
@@ -287,7 +289,7 @@ def test_student_assistant_detects_the_current_visible_quiz_question():
     html = rendered_v1()
 
     assert "const currentQuestionContext=()=>{" in html
-    assert "selectors=['.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
+    assert "selectors=['[data-assistant-question-active] [data-question-text]','.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
     assert "const assessmentSignals=options.length>0||Boolean(textInput)" in html
     assert "root.querySelector('.progress,#quizNext,#quitQuiz')" in html
     assert "active_assessment:true" in html
@@ -644,7 +646,7 @@ def test_feedback_314_precise_navigation_cards_are_returned_and_clickable(monkey
         }]
         html = rendered_v1()
         assert "Array.isArray(data.cards)&&data.cards.length?data.cards" in html
-        assert "href=\"'+escapeHtml(g.href)+'\"" in html
+        assert "href:paLocalHref(g.href),'data-pa-guide':g.id" in html
     finally:
         app.dependency_overrides.pop(implementation.current_user, None)
         app.dependency_overrides.pop(implementation.get_db, None)

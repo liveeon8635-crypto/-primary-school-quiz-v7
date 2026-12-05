@@ -1048,7 +1048,9 @@ button{font:inherit;cursor:pointer}
 
 def battle_page_html() -> str:
     """Return the self-contained, token-authenticated full-screen 3D mobile battle experience."""
-    return (
+    from changying.web.v1_product_assistant import patch_v1_product_assistant
+
+    return patch_v1_product_assistant(
         _BATTLE_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS + "\n" + ARENA_TTS_CLIENT_JS)
         .replace("/*__HERO_ASSETS__*/", _hero_assets_json())
         .replace("/*__DEFAULT_MAP_URL__*/", _default_map_url())
@@ -1197,7 +1199,11 @@ h1{font-size:20px;margin:0 0 4px}
 
 def teacher_battle_hub_html() -> str:
     """Return the teacher-facing battle supervision & teaching reserve loop hub."""
-    return _TEACHER_BATTLE_HUB_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS)
+    from changying.web.v1_product_assistant import patch_v1_product_assistant
+
+    return patch_v1_product_assistant(
+        _TEACHER_BATTLE_HUB_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS)
+    )
 
 
 __all__ = ["battle_page_html", "teacher_battle_hub_html"]

@@ -9,7 +9,13 @@
     return primary.getItem('v717Token')||sessionStorage.getItem('v717Token')||localStorage.getItem('v717Token')||
       sessionStorage.getItem('v6Token')||localStorage.getItem('v6Token')||'';
   };
-  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const node=(tag,className,content,attributes)=>{
+    const element=document.createElement(tag);
+    if(className)element.className=className;
+    if(content!==undefined)element.textContent=String(content);
+    if(attributes)Object.entries(attributes).forEach(([name,value])=>element.setAttribute(name,String(value)));
+    return element;
+  };
   const text=value=>String(value??'').trim();
   const statusLabel=record=>{
     const explicit=text(record&&record.statusLabel);
@@ -53,21 +59,32 @@
   const backdrop=document.createElement('div');
   backdrop.id='cy-feedback-center-backdrop';
   backdrop.hidden=true;
-  backdrop.innerHTML='<section id="cy-feedback-center-modal" role="dialog" aria-modal="true" aria-label="我的反馈记录">'+
-    '<header class="cy-fc-head"><div><h2>我的反馈记录</h2><small>查看取用状态、处理回执与反馈奖励分</small></div><div class="cy-fc-actions"><button id="cy-fc-new" class="primary">提交新反馈</button><button id="cy-fc-close">关闭</button></div></header>'+
-    '<div class="cy-fc-body" id="cy-fc-body"><div class="cy-fc-empty">正在读取反馈记录…</div></div></section>';
+  const modal=node('section','',undefined,{id:'cy-feedback-center-modal',role:'dialog','aria-modal':'true','aria-label':'我的反馈记录'});
+  const header=node('header','cy-fc-head');
+  const heading=node('div');
+  heading.append(node('h2','','我的反馈记录'),node('small','','查看取用状态、处理回执与反馈奖励分'));
+  const headerActions=node('div','cy-fc-actions');
+  headerActions.append(node('button','primary','提交新反馈',{id:'cy-fc-new'}),node('button','','关闭',{id:'cy-fc-close'}));
+  header.append(heading,headerActions);
+  const recordsBody=node('div','cy-fc-body',undefined,{id:'cy-fc-body'});
+  recordsBody.appendChild(node('div','cy-fc-empty','正在读取反馈记录…'));
+  modal.append(header,recordsBody);
+  backdrop.appendChild(modal);
   document.body.appendChild(backdrop);
 
   const body=backdrop.querySelector('#cy-fc-body');
+  let resetGeneration=0;
   const api=async(path,options)=>{
-    const token=readToken();
+    const token=readToken(),generation=resetGeneration;
     if(!token)throw new Error('登录状态已失效，请重新登录');
     const opts=options||{};
     const headers={Authorization:'Bearer '+token,...(opts.headers||{})};
     if(opts.body!==undefined)headers['Content-Type']='application/json';
     const response=await fetch(path,{...opts,headers});
     let data={};try{data=await response.json()}catch{}
+    if(readToken()!==token||generation!==resetGeneration)throw new Error('账号或上下文已切换，请重新打开反馈记录');
     if(!response.ok)throw new Error(data.detail||'请求失败');
+    if(path==='/v1/product-feedback/mine')document.dispatchEvent(new CustomEvent('changying:feedback-records',{detail:{token,records:data.records}}));
     return data;
   };
 
@@ -82,38 +99,76 @@
   const renderRecords=data=>{
     const records=Array.isArray(data&&data.records)?data.records:[];
     const summary=data&&data.rewardSummary||{};
-    const summaryHtml='<div class="cy-fc-summary">'+
-      '<div class="cy-fc-kpi"><small>已提交</small><strong>'+Number(summary.receivedFeedbackCount||records.length)+'</strong></div>'+
-      '<div class="cy-fc-kpi"><small>已取用</small><strong>'+Number(summary.adoptedFeedbackCount||0)+'</strong></div>'+
-      '<div class="cy-fc-kpi"><small>已获得奖励分</small><strong>'+Number(summary.earnedPoints||0)+'</strong><small>待发放 '+Number(summary.pendingPoints||0)+' 分</small></div>'+
-      '</div>';
-    const items=records.map(record=>{
+    const summaryNode=node('div','cy-fc-summary');
+    [
+      ['已提交',Number(summary.receivedFeedbackCount||records.length)],
+      ['已取用',Number(summary.adoptedFeedbackCount||0)],
+      ['已获得奖励分',Number(summary.earnedPoints||0),'待发放 '+Number(summary.pendingPoints||0)+' 分']
+    ].forEach(([label,value,pending])=>{
+      const kpi=node('div','cy-fc-kpi');
+      kpi.append(node('small','',label),node('strong','',value));
+      if(pending!==undefined)kpi.appendChild(node('small','',pending));
+      summaryNode.appendChild(kpi);
+    });
+    const fragment=document.createDocumentFragment();
+    fragment.appendChild(summaryNode);
+    records.forEach(record=>{
       const id=Number(record.id);
-      const followups=Array.isArray(record.followUps)?record.followUps:[];
-      const followupHtml='<div class="cy-fc-followups" data-cy-fc-followups="'+id+'"><b>追加反馈（'+followups.length+'）</b>'+
-        (followups.length?followups.map(item=>
-          '<div class="cy-fc-followup">'+escapeHtml(item.message||'')+'<small style="display:block;color:#667085;margin-top:3px">'+escapeHtml(item.at||'')+'</small></div>'
-        ).join(''):'<div class="cy-fc-followup">暂无追加反馈</div>')+'</div>';
+      const article=node('article','cy-fc-record',undefined,{'data-cy-fc-record':id});
+      const meta=node('div','cy-fc-meta');
+      meta.append(
+        node('span','cy-fc-tag '+statusClass(record),'取用状态：'+statusLabel(record)),
+        node('span','cy-fc-tag','奖励分：'+rewardText(record),{'data-cy-fc-reward':id})
+      );
+      if(record.submittedBy)meta.appendChild(node('span','cy-fc-tag','提交人：'+record.submittedBy));
+      const detail=node('div');
+      detail.append(
+        node('b','',record.category||'产品反馈'),
+        node('div','',record.message||'',{style:'margin-top:5px;line-height:1.55'}),
+        node('small','',record.createdAt||'',{style:'color:#667085'})
+      );
       const own=record.canFollowUp!==false;
       const canConfirm=record.canConfirm===true,accepted=record.terminalAccepted===true;
       // Feedback #348: the confirm button used to require returning through the
       // review bar (?reviewed=id), which teachers kept missing. Once Freeman says
       // the feedback awaits confirmation, offer it directly.
       const reviewed=new URLSearchParams(location.search).get('reviewed')===String(id);
-      const ack=record.acknowledged?'<span class="cy-fc-tag granted">用户已确认</span>':
-        (canConfirm&&own?'<button class="green" data-cy-fc-ack="'+id+'">确认已达预期</button>':'');
-      const review=canConfirm?'<a class="cy-fc-review" href="'+escapeHtml(reviewHref(record))+'">'+(reviewed?'重新去验收':'已处理 · 点击去验收')+'</a>':'';
-      const ownerMeta=record.submittedBy?'<span class="cy-fc-tag">提交人：'+escapeHtml(record.submittedBy)+'</span>':'';
-      return '<article class="cy-fc-record" data-cy-fc-record="'+id+'">'+
-        '<div class="cy-fc-meta"><span class="cy-fc-tag '+statusClass(record)+'">取用状态：'+escapeHtml(statusLabel(record))+'</span><span class="cy-fc-tag" data-cy-fc-reward="'+id+'">奖励分：'+escapeHtml(rewardText(record))+'</span>'+ownerMeta+'</div>'+
-        '<div><b>'+escapeHtml(record.category||'产品反馈')+'</b><div style="margin-top:5px;line-height:1.55">'+escapeHtml(record.message||'')+'</div><small style="color:#667085">'+escapeHtml(record.createdAt||'')+'</small></div>'+
-        '<div class="cy-fc-receipt"><b>处理回执</b><div style="margin-top:4px">'+escapeHtml(receiptText(record))+'</div>'+(review?'<div class="cy-fc-actions" style="margin-top:8px">'+review+'</div>':'')+'</div>'+
-        followupHtml+
-        '<div class="cy-fc-actions">'+ack+((reviewed||canConfirm)&&!accepted&&own?'<button data-cy-fc-followup-toggle="'+id+'">追加反馈</button>':'')+'</div>'+
-        '<div class="cy-fc-compose" data-cy-fc-followup-form="'+id+'" hidden><textarea maxlength="1200" data-cy-fc-followup-input="'+id+'" placeholder="补充新的现象、截图说明或后续建议"></textarea><label class="cy-fc-photo">📷 添加照片 <input type="file" accept="image/jpeg,image/png,image/webp" data-cy-fc-followup-photo="'+id+'"></label><div class="cy-fc-actions"><button class="primary" data-cy-fc-followup-submit="'+id+'">提交追加反馈</button><button data-cy-fc-followup-cancel="'+id+'">取消</button></div></div>'+
-        '</article>';
-    }).join('');
-    body.innerHTML=summaryHtml+(items||'<div class="cy-fc-empty">还没有提交过反馈。可以点击“提交新反馈”开始。</div>');
+      const receipt=node('div','cy-fc-receipt');
+      receipt.append(node('b','','处理回执'),node('div','',receiptText(record),{style:'margin-top:4px'}));
+      if(canConfirm){
+        const reviewActions=node('div','cy-fc-actions',undefined,{style:'margin-top:8px'});
+        reviewActions.appendChild(node('a','cy-fc-review',reviewed?'重新去验收':'已处理 · 点击去验收',{href:reviewHref(record)}));
+        receipt.appendChild(reviewActions);
+      }
+      const followups=Array.isArray(record.followUps)?record.followUps:[];
+      const followupList=node('div','cy-fc-followups',undefined,{'data-cy-fc-followups':id});
+      followupList.appendChild(node('b','','追加反馈（'+followups.length+'）'));
+      followups.forEach(item=>{
+        const followup=node('div','cy-fc-followup',item.message||'');
+        followup.appendChild(node('small','',item.at||'',{style:'display:block;color:#667085;margin-top:3px'}));
+        if(item.attachment)followup.appendChild(node('small','','附件：'+String(item.attachment.name||'照片')+' · '+Number(item.attachment.size||0)+' 字节',{style:'display:block'}));
+        followupList.appendChild(followup);
+      });
+      if(!followups.length)followupList.appendChild(node('div','cy-fc-followup','暂无追加反馈'));
+      const actions=node('div','cy-fc-actions');
+      if(record.acknowledged)actions.appendChild(node('span','cy-fc-tag granted','用户已确认'));
+      else if(canConfirm&&own)actions.appendChild(node('button','green','确认已达预期',{'data-cy-fc-ack':id}));
+      if(!accepted&&own)actions.appendChild(node('button','','追加反馈',{'data-cy-fc-followup-toggle':id}));
+      const form=node('div','cy-fc-compose',undefined,{'data-cy-fc-followup-form':id,hidden:''});
+      const input=node('textarea','',undefined,{maxlength:'1200','data-cy-fc-followup-input':id,placeholder:'补充新的现象、截图说明或后续建议'});
+      const photo=node('label','cy-fc-photo','📷 添加照片 ');
+      photo.appendChild(node('input','',undefined,{type:'file',accept:'image/jpeg,image/png,image/webp','data-cy-fc-followup-photo':id}));
+      const formActions=node('div','cy-fc-actions');
+      formActions.append(
+        node('button','primary','提交追加反馈',{'data-cy-fc-followup-submit':id}),
+        node('button','','取消',{'data-cy-fc-followup-cancel':id})
+      );
+      form.append(input,photo,formActions);
+      article.append(meta,detail,receipt,followupList,actions,form);
+      fragment.appendChild(article);
+    });
+    if(!records.length)fragment.appendChild(node('div','cy-fc-empty','还没有提交过反馈。可以点击“提交新反馈”开始。'));
+    body.replaceChildren(fragment);
     const focusId=new URLSearchParams(location.search).get('focus');
     if(focusId){
       const target=body.querySelector('[data-cy-fc-record="'+CSS.escape(String(focusId))+'"]');
@@ -127,12 +182,14 @@
   };
 
   const load=async()=>{
-    body.innerHTML='<div class="cy-fc-empty">正在读取反馈记录…</div>';
-    try{renderRecords(await api('/v1/product-feedback/mine'))}
-    catch(error){body.innerHTML='<div class="cy-fc-error">反馈记录读取失败：'+escapeHtml(error.message||'请稍后重试')+'</div>'}
+    const token=readToken(),generation=resetGeneration;
+    body.replaceChildren(node('div','cy-fc-empty','正在读取反馈记录…'));
+    try{const data=await api('/v1/product-feedback/mine');if(token===readToken()&&generation===resetGeneration)renderRecords(data)}
+    catch(error){if(token===readToken()&&generation===resetGeneration)body.replaceChildren(node('div','cy-fc-error','反馈记录读取失败：'+(error.message||'请稍后重试')))}
   };
   const open=()=>{backdrop.hidden=false;load()};
   const close=()=>{backdrop.hidden=true};
+  document.addEventListener('changying:assistant-reset',()=>{resetGeneration++;close();body.replaceChildren()});
 
   backdrop.querySelector('#cy-fc-close').onclick=close;
   backdrop.addEventListener('click',event=>{if(event.target===backdrop)close()});
@@ -163,12 +220,14 @@
       const message=text(input&&input.value);
       if(!message){if(input)input.focus();return}
       const photo=body.querySelector('[data-cy-fc-followup-photo="'+id+'"]');
+      const token=readToken(),generation=resetGeneration;
       submit.disabled=true;
       try{
         const attachment=await filePayload(photo&&photo.files&&photo.files[0]);
+        if(token!==readToken()||generation!==resetGeneration)return;
         await api('/v1/product-feedback/mine/'+id+'/follow-up',{method:'POST',body:JSON.stringify({message,...attachment})});
-        await load();
-      }catch(error){submit.disabled=false;alert(error.message||'追加反馈失败')}
+        if(token===readToken()&&generation===resetGeneration)await load();
+      }catch(error){if(token===readToken()&&generation===resetGeneration){submit.disabled=false;alert(error.message||'追加反馈失败')}}
       return;
     }
     const reject=event.target.closest('[data-cy-fc-reject]');
@@ -176,16 +235,18 @@
       const id=reject.dataset.cyFcReject;
       const reason=prompt('请输入驳回原因或需要继续修改的内容：');
       if(!text(reason))return;
+      const token=readToken(),generation=resetGeneration;
       reject.disabled=true;
-      try{await api('/v1/product-feedback/mine/'+id+'/reject',{method:'POST',body:JSON.stringify({message:text(reason)})});await load()}
-      catch(error){reject.disabled=false;alert(error.message||'驳回失败')}
+      try{await api('/v1/product-feedback/mine/'+id+'/reject',{method:'POST',body:JSON.stringify({message:text(reason)})});if(token===readToken()&&generation===resetGeneration)await load()}
+      catch(error){if(token===readToken()&&generation===resetGeneration){reject.disabled=false;alert(error.message||'驳回失败')}}
       return;
     }
     const acknowledge=event.target.closest('[data-cy-fc-ack]');
     if(acknowledge){
+      const token=readToken(),generation=resetGeneration;
       acknowledge.disabled=true;
-      try{await api('/v1/product-feedback/mine/'+acknowledge.dataset.cyFcAck+'/acknowledge',{method:'POST'});await load()}
-      catch(error){acknowledge.disabled=false;alert(error.message||'查收失败')}
+      try{await api('/v1/product-feedback/mine/'+acknowledge.dataset.cyFcAck+'/acknowledge',{method:'POST'});if(token===readToken()&&generation===resetGeneration)await load()}
+      catch(error){if(token===readToken()&&generation===resetGeneration){acknowledge.disabled=false;alert(error.message||'查收失败')}}
     }
   });
 

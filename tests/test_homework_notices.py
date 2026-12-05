@@ -300,6 +300,7 @@ with TestClient(app) as client:
     page = client.get("/v1/homework")
     assert page.status_code == 200 and "晚托作业助手" in page.text
     assert "innerHTML" not in page.text and "eval(" not in page.text
+    assert 'changying-assistant-lifecycle' in page.text
     assert "no-cache" in page.headers["cache-control"]
     html = v1_module.v1_html()
     assert "changying_homework_assistant_entry_v1" not in html and "cy-homework-entry" not in html  # no floating button
@@ -1373,7 +1374,11 @@ with TestClient(app) as client:
     # 3. 获取目标页 /v1/homework 的真实 HTML 与内联脚本
     page = client.get("/v1/homework")
     assert page.status_code == 200
-    scripts = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", page.text, re.S))
+    # Execute the actual homework script in its business-DOM harness. Shared
+    # assistant scripts have explicit IDs and real Chromium coverage elsewhere.
+    business_scripts = re.findall(r"<script>(.*?)</script>", page.text, re.S)
+    assert len(business_scripts) == 1
+    scripts = business_scripts[0]
 
     # 4. 用 Node.js 执行页面脚本，全面验证定位与容错行为
     runner = r"""

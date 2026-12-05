@@ -10,9 +10,10 @@ def test_feedback_menu_directly_loads_live_records():
     assert 'id="cy-pa-feedback-dropdown-records"' in source
     assert "async function loadFeedbackDropdownRecords()" in source
     assert "if(opening)await loadFeedbackDropdownRecords()" in source
-    assert "<b>取用状态：</b>" in source
-    assert "<b>奖励分：</b>" in source
-    assert "<b>回执：</b>" in source
+    assert "paNode('b','','取用状态：')" in source
+    assert "paNode('b','','奖励分：')" in source
+    assert "paNode('b','','回执：')" in source
+    assert "innerHTML" not in source
 
 
 def test_feedback_dropdown_followup_targets_exact_record_and_photo_flow():
@@ -22,8 +23,8 @@ def test_feedback_dropdown_followup_targets_exact_record_and_photo_flow():
     assert "u.searchParams.set('tab','feedback-records')" in source
     assert "u.searchParams.set('focus',id)" in source
     assert "u.searchParams.set('followup',id)" in source
-    assert 'data-pa-followup-photo="' in source
-    assert 'accept="image/jpeg,image/png,image/webp"' in source
+    assert "'data-pa-followup-photo':id" in source
+    assert "accept:'image/jpeg,image/png,image/webp'" in source
 
 
 def test_feedback_dropdown_contract_exposes_records_and_attachment_support():

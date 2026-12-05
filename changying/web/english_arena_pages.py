@@ -330,23 +330,11 @@ function eaHelperTip(text,tag){
       el('div',{class:'ma-helper-name',text:tag||'长缨助手'}),
       el('p',{class:'ma-helper-text',text:text})));
 }
-function eaSetOverviewHelperOpen(widget,open){
-  if(!widget)return;
-  widget.setAttribute('data-open',open?'true':'false');
-  var toggle=widget.querySelector('.ma-helper-fab');
-  if(toggle){toggle.setAttribute('aria-expanded',open?'true':'false');toggle.setAttribute('aria-label',open?'收起长缨助手建议':'展开长缨助手建议')}
-}
 function eaOverviewHelper(text,tag){
   if(!MA_ARENA_MOBILE_LAYOUT)return eaHelperTip(text,tag);
-  var autoOpen=!window.__CY_ARENA_HELPER_AUTO_OPENED__;
-  if(autoOpen)window.__CY_ARENA_HELPER_AUTO_OPENED__=true;
-  var wrap=el('div',{class:'ma-helper-float','data-open':autoOpen?'true':'false'});
-  var bubble=el('div',{class:'ma-helper-bubble'});
-  bubble.appendChild(el('button',{type:'button',class:'ma-helper-close','aria-label':'关闭学习建议',text:'×',onclick:function(){eaSetOverviewHelperOpen(wrap,false)}}));
-  bubble.appendChild(eaHelperTip(text,tag));
-  wrap.appendChild(bubble);
-  wrap.appendChild(el('button',{type:'button',class:'ma-helper-fab','aria-expanded':autoOpen?'true':'false','aria-label':autoOpen?'收起长缨助手建议':'展开长缨助手建议',text:'建议',onclick:function(){eaSetOverviewHelperOpen(wrap,wrap.getAttribute('data-open')!=='true')}}));
-  return wrap;
+  return el('div',{class:'ma-helper-inline'},
+    el('div',{class:'ma-helper-inline-tip'},eaHelperTip(text,tag)),
+    el('button',{type:'button',class:'ma-helper-shortcut','data-cy-assistant-open':'','data-cy-assistant-question':'结合当前页面，下一步建议先练什么？','aria-label':'打开统一长缨助手',text:'建议'}));
 }
 function eaPointsGain(awarded,pts){
   if(!awarded)return null;
@@ -944,7 +932,6 @@ function _emRealStartQuiz(n){
     if(!MAP_UI.begin())return;
     MAP_UI.focus(n.key);
   }
-  eaSetOverviewHelperOpen(EM_SUM&&EM_SUM.querySelector('.ma-helper-float'),false);
   emNotice('正在准备 '+n.key+' 微测…');
   api('/student/english-star-map/nodes/'+encodeURIComponent(n.key)+'/quiz',{method:'POST'}).then(function(q){
     emNotice('');
@@ -1160,7 +1147,6 @@ function esStart(slug){
   });
 }
 function _esRealStart(slug){
-  eaSetOverviewHelperOpen(ES_BODY&&ES_BODY.querySelector('.ma-helper-float'),false);
   esNotice('正在组卷开考…');
   api('/student/english-sprints/'+encodeURIComponent(slug)+'/start',{method:'POST'}).then(function(att){
     esNotice('');
