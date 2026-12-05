@@ -886,7 +886,7 @@ def install_battle_views(implementation: Any) -> Any:
             elapsed = answer_elapsed
             timed_out = False
             correct = True
-            selected_index = int(r.selected_index)
+            selected_index = int(r.selected_index) if r.selected_index is not None else None
             target = body.target if target_elapsed <= config.tower_pick_timeout and body.target in target_choices else None
         else:
             elapsed = max(0.0, (now - r.issued_at).total_seconds())
