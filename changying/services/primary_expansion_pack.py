@@ -252,9 +252,13 @@ PRIMARY_EXTRA_ENGLISH_SPRINTS: dict[int, list[dict[str, Any]]] = {
         "title": f"{g}年级·语法纠错与语篇综合专项",
         "subtitle": "高频易错语法与情景阅读限时冲刺",
         "icon": "🔥",
+        "timingMode": "overall",
+        "perQuestionSec": 0,
+        "maxPlays": 2,
         "timeLimitSec": 600,
         "questionCount": 10,
-        "nodeKeys": [f"G{g}-E1-1", f"G{g}-E2-1", f"G{g}-E3-1", f"G{g}-E4-1"] if g != 5 else ["E1-1", "E2-1", "E3-1", "E4-1"],
+        "nodeKeys": [f"{'G' + str(g) + '-' if g != 5 else ''}E{domain}-{node}"
+                     for domain in range(1, 5) for node in range(1, 5)],
         "typeMix": {"grammar_choice": 5, "reading_choice": 5},
     }]
     for g in (3, 4, 5, 6)

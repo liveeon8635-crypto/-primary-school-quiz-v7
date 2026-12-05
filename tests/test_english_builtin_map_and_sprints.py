@@ -73,8 +73,9 @@ def test_static_english_audio_manifest_and_mp3_files_exist():
 
 def test_english_sprints_abilities_and_mixed_timing():
     sprints = ees.list_sprints("英语")
-    assert [s["ability"] for s in sprints] == ["listening", "speaking", "reading", "writing"]
-    by_ab = {s["ability"]: s for s in sprints}
+    core_sprints = [s for s in sprints if "ability" in s]
+    assert [s["ability"] for s in core_sprints] == ["listening", "speaking", "reading", "writing"]
+    by_ab = {s["ability"]: s for s in core_sprints}
     assert by_ab["listening"]["timingMode"] == "per_question" and by_ab["listening"]["perQuestionSec"] == 20
     assert by_ab["speaking"]["timingMode"] == "per_question" and by_ab["speaking"]["perQuestionSec"] == 20
     assert by_ab["reading"]["timingMode"] == "overall"
@@ -229,6 +230,21 @@ print("OK")
 
 def test_english_arena_end_to_end_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {})
+
+
+def test_expanded_english_sprint_start_has_all_questions(tmp_path):
+    script = r'''
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client)
+    with legacy.SessionLocal() as db:
+        db.get(legacy.User, sid).grade = 5
+        db.commit()
+    result = client.post("/student/english-sprints/g5-english-grammar-reading-sprint/start", headers=sh)
+    assert result.status_code == 200, result.text
+    assert len(result.json()["questions"]) == 10
+print("OK")
+'''
+    helpers.run_isolated(tmp_path, helpers.COMMON + script, {})
 
 
 def test_grammar_choice_submit_via_student_route(tmp_path):
