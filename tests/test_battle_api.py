@@ -161,11 +161,27 @@ with TestClient(app) as client:
     assert second_data['towerSubjects']['p2']['king'] == '语文'
     assert second_data['opponent']['nickname'] == '测试幽灵' and 'student_id' not in second_data['opponent']
     with legacy.SessionLocal() as db:
-        stored_rounds = db.execute(select(rounds).where(rounds.c.match_id == second_data['matchID'])).all()
+        import random
+        second_match = db.execute(select(matches).where(matches.c.id == second_data['matchID'])).first()
+        opponent = json.loads(second_match.opponent_json)
+        saved = json.loads(second_match.player_snapshot_json)
+        evidence = opponent['history_by_subject']
+        assert {subj: evidence[subj]['accuracy'] for subj in ('语文', '数学', '英语')} == {
+            '语文': 0.0, '数学': 0.0, '英语': 1.0,
+        }
+        rng = random.Random(f"{saved['seed']}|{opponent['student_id']}")
+        stored_rounds = db.execute(select(rounds).where(
+            rounds.c.match_id == second_data['matchID']
+        ).order_by(rounds.c.round_index)).all()
+        assert len(stored_rounds) == second_data['roundCount']
         for row in stored_rounds:
             q = json.loads(row.question_json)
-            assert q['grade'] == 5
-            assert json.loads(row.ghost_answer_json)['correct'] == (q['subject'] == '英语')
+            ghost = json.loads(row.ghost_answer_json)
+            assert q['grade'] == 5 and ghost['index'] == row.round_index
+            expected_accuracy = 0.95 if q['subject'] == '英语' else 0.35
+            assert ghost['correct'] == (rng.random() < expected_accuracy)
+            rng.random()  # the elapsed-time draw shares this seed
+            assert 1 <= ghost['elapsed'] <= saved['config']['question_time_limit']
     with legacy.SessionLocal() as db:
         qrow = db.execute(select(rounds).where(rounds.c.match_id == second.json()["matchID"], rounds.c.round_index == 0)).first()
         wrong_question = json.loads(qrow.question_json)
