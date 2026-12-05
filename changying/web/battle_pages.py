@@ -896,7 +896,7 @@ button{font:inherit;cursor:pointer}
   request(API+'/status').then(function(data){
    userGrade=data.grade;
    setDaily(data.usedToday,data.dailyLimit);
-   var usedCnt=Number(data.usedToday||0);
+   var usedCnt=Number(data.chestProgress||0);
    text('chestText',usedCnt>=3?'🎁 每日皇冠宝箱已就绪！（+15 积分）':'🎁 每日宝箱：今日 '+usedCnt+'/3 场解锁 +15 积分');
    if(el('chestBtn')){el('chestBtn').disabled=usedCnt<3}
    setRankBadge(data.trophies||0,data.tier);

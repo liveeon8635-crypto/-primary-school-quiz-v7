@@ -435,6 +435,16 @@ def _ghost_decision(
     return "attack", ghost_raw.get("target")
 
 
+def _chest_progress(db: Any, matches: Table, school_id: int, student_id: int, day: str) -> int:
+    rows = db.execute(select(matches.c.status, matches.c.result_reason, matches.c.player_snapshot_json).where(
+        matches.c.school_id == school_id, matches.c.student_id == student_id, matches.c.local_day == day)).all()
+    return sum(
+        not _load_json(row.player_snapshot_json, {}).get("explicit_forfeit_no_points")
+        or (row.status == "finished" and row.result_reason != "forfeit")
+        for row in rows
+    )
+
+
 def _summary(row: Any) -> dict[str, Any]:
     opponent = _load_json(row.opponent_json, {})
     snapshot = _load_json(row.player_snapshot_json, {})
@@ -674,6 +684,7 @@ def install_battle_views(implementation: Any) -> Any:
         return {"grade": student_grade, "dailyLimit": DAILY_MATCH_LIMIT, "usedToday": used,
                 "remainingToday": max(0, DAILY_MATCH_LIMIT - used), "questionCounts": counts,
                 "supported": _per_subject(student_grade) >= MIN_PER_SUBJECT, "activeMatch": current,
+                "chestProgress": _chest_progress(db, matches, int(user.school_id), int(user.id), day),
                 "trophies": trophies, "tier": tier_info,
                 "nextTierTrophies": tier_info.get("nextTierTrophies"),
                 "maps": maps, "selectedMapId": selected_map_id,
@@ -1126,8 +1137,7 @@ def install_battle_views(implementation: Any) -> Any:
         ensure(db)
         now = datetime.utcnow()
         _, _, day = pcore.school_day_bounds_utc()
-        used = int(db.scalar(select(func.count()).select_from(matches).where(
-            matches.c.school_id == int(user.school_id), matches.c.student_id == int(user.id), matches.c.local_day == day)) or 0)
+        used = _chest_progress(db, matches, int(user.school_id), int(user.id), day)
         if used < 3:
             raise HTTPException(400, f"今日还需完成 {3 - used} 场对战即可开启每日皇冠宝箱")
         awarded = pcore.award_once(
