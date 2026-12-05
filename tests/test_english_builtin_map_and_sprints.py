@@ -34,7 +34,7 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
             pub = ebm.public_question(q)
             assert "answer" not in pub and "correctIndex" not in pub
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
                 assert ebm.grade_answer(q, selected_index=q["correctIndex"]) is True
                 wrong_idx = (int(q["correctIndex"]) + 1) % len(q["options"])
                 assert ebm.grade_answer(q, selected_index=wrong_idx) is False
@@ -54,7 +54,7 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
     assert seen_types == {
         "listen_choice", "listen_tf", "phonics_choice", "speak_read",
         "word_tiles", "word_spell", "sentence_bank", "sentence_fill",
-        "sentence_order", "reading_choice", "grammar_choice",
+        "sentence_order", "reading_choice",
     }
 
 
@@ -73,9 +73,8 @@ def test_static_english_audio_manifest_and_mp3_files_exist():
 
 def test_english_sprints_abilities_and_mixed_timing():
     sprints = ees.list_sprints("英语")
-    core_sprints = [s for s in sprints if "ability" in s]
-    assert [s["ability"] for s in core_sprints] == ["listening", "speaking", "reading", "writing"]
-    by_ab = {s["ability"]: s for s in core_sprints}
+    assert [s["ability"] for s in sprints] == ["listening", "speaking", "reading", "writing"]
+    by_ab = {s["ability"]: s for s in sprints}
     assert by_ab["listening"]["timingMode"] == "per_question" and by_ab["listening"]["perQuestionSec"] == 20
     assert by_ab["speaking"]["timingMode"] == "per_question" and by_ab["speaking"]["perQuestionSec"] == 20
     assert by_ab["reading"]["timingMode"] == "overall"
@@ -87,7 +86,7 @@ def test_english_sprints_abilities_and_mixed_timing():
         all_right = {}
         for q in qs:
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
                 all_right[q["id"]] = {"selected_index": q["correctIndex"]}
             elif qt == "speak_read":
                 all_right[q["id"]] = {"text_answer": q["speakTarget"]}
@@ -120,7 +119,7 @@ with TestClient(app) as client:
     assert r_map_html.status_code == 200 and "英语知识地图" in r_map_html.text
     assert r_sp_html.status_code == 200 and "英语应试专项" in r_sp_html.text
 
-    from changying.services import english_builtin_map as ebm, english_exam_sprints as ees
+    from changying.services import english_builtin_map as ebm
     first_audio_id = ebm.collect_audio_specs()[0]["audioId"]
     r_mp3 = client.get(f"/assets/english-audio/{first_audio_id}.mp3")
     assert r_mp3.status_code == 200 and r_mp3.headers["content-type"].startswith("audio/mpeg")
@@ -189,7 +188,7 @@ with TestClient(app) as client:
     # 3. 听力专项（单题限时）全对达 L4 -> 反哺点亮地图 + 每日上限严格截断在 30 分
     sp_list = client.get("/student/english-sprints", headers=sh)
     assert sp_list.status_code == 200
-    assert len(sp_list.json()["sprints"]) == len(ees.list_sprints("英语", grade=5))
+    assert len(sp_list.json()["sprints"]) == 4
 
     sp_start = client.post("/student/english-sprints/listening-sprint/start", headers=sh)
     assert sp_start.status_code == 200
@@ -222,7 +221,7 @@ with TestClient(app) as client:
     t_ov = client.get("/teacher/english-arena/overview", headers=th)
     assert t_ov.status_code == 200
     td = t_ov.json()
-    assert td["subject"] == "英语" and td["totalNodes"] == 16 and td["totalSprints"] == len(ees.list_sprints("英语", grade=5))
+    assert td["subject"] == "英语" and td["totalNodes"] == 16 and td["totalSprints"] == 4
     assert any(it["studentId"] == sid and it["litNodes"] >= 1 for it in td["items"])
 print("OK")
 '''
@@ -230,45 +229,3 @@ print("OK")
 
 def test_english_arena_end_to_end_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {})
-
-
-def test_expanded_english_sprint_start_has_all_questions(tmp_path):
-    script = r'''
-with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
-    with legacy.SessionLocal() as db:
-        db.get(legacy.User, sid).grade = 5
-        db.commit()
-    result = client.post("/student/english-sprints/g5-english-grammar-reading-sprint/start", headers=sh)
-    assert result.status_code == 200, result.text
-    assert len(result.json()["questions"]) == 10
-print("OK")
-'''
-    helpers.run_isolated(tmp_path, helpers.COMMON + script, {})
-
-
-def test_grammar_choice_submit_via_student_route(tmp_path):
-    script = r'''
-from changying.services import english_builtin_map as ebm
-from changying.web.english_arena_pages import ENGLISH_MAP_JS
-
-with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
-    questions = [q for n in ebm.get_map_blueprint()["nodes"]
-                 for q in ebm.generate_node_questions(n["key"], count=100, seed=2)
-                 if q["questionType"] == "grammar_choice"]
-    assert questions
-    question = questions[0]
-    assert "qt==='grammar_choice'" in ENGLISH_MAP_JS
-    ebm.generate_node_questions = lambda *args, **kwargs: [question]
-    for selected, expected in [(question["correctIndex"], True),
-                               ((question["correctIndex"] + 1) % len(question["options"]), False)]:
-        quiz = client.post("/student/english-star-map/nodes/E1-1/quiz", headers=sh)
-        assert quiz.status_code == 200, quiz.text
-        result = client.post("/student/english-star-map/nodes/E1-1/quiz/submit", headers=sh,
-            json={"quiz_id": quiz.json()["quizId"], "answers": [{"question_id": question["id"], "selected_index": selected}]})
-        assert result.status_code == 200, result.text
-        assert result.json()["details"][0]["correct"] is expected
-print("OK")
-'''
-    helpers.run_isolated(tmp_path, helpers.COMMON + script, {})

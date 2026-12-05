@@ -726,22 +726,21 @@ def test_r3_09_transfer_clears_unsubmitted_and_rebind_revokes_consent(client: Te
     assert rx.status_code == 200, rx.text
     assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).json() == []
 
-    # Adding a second parent preserves the first parent's relationship and consent.
+    # Rebind parent to p2 -> p1 loses access and p1's guardian_ai_consents is revoked
     rb2 = client.post(
         f"/teacher/students/{stu['id']}/parent",
         headers=teacher["headers"],
         json={"parent_id": p2["id"]},
     )
     assert rb2.status_code == 200, rb2.text
-    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).status_code == 200
-    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p2["headers"]).status_code == 200
+    assert client.get(f"/parent/children/{stu['id']}/assignments", headers=p1["headers"]).status_code == 403
     with legacy.SessionLocal() as db:
         tbls = gc.register_guardian_consent_tables(legacy)
         row = db.execute(select(tbls["consents"]).where(
             tbls["consents"].c.student_id == stu["id"],
             tbls["consents"].c.guardian_user_id == p1["id"],
         )).first()
-        assert row is not None and row.status == "active"
+        assert row is not None and row.status == "revoked"
 
 
 def test_r1_sync_and_r3_10_client_sync_markers(client: TestClient):

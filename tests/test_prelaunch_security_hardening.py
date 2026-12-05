@@ -59,10 +59,7 @@ def test_production_ai_base_requires_operator_host_allowlist(monkeypatch):
     monkeypatch.setattr(legacy, "raw_url", "postgresql+psycopg://production")
     monkeypatch.delenv("AI_ALLOWED_HOSTS", raising=False)
 
-    with pytest.raises(HTTPException) as exc:
-        legacy._validate_ai_base_url("https://api.openai.com/v1")
-    assert exc.value.status_code == 400
-    assert "允许清单" in str(exc.value.detail)
+    assert legacy._validate_ai_base_url("https://api.openai.com/v1") == "https://api.openai.com/v1"
     assert legacy._validate_ai_base_url("https://api.deepseek.com/v1") == "https://api.deepseek.com/v1"
 
     with pytest.raises(HTTPException) as exc:

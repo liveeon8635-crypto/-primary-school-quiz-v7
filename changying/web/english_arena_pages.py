@@ -547,7 +547,7 @@ function eaRenderQuestionBody(q,ansObj,onChange,audioOpts){
   var qt=q.questionType;
 
   // 1. 客观单选类（兼容老师私房单选/判断题）
-  if(qt==='listen_choice'||qt==='listen_tf'||qt==='phonics_choice'||qt==='reading_choice'||qt==='grammar_choice'||qt==='single_choice'||qt==='true_false'){
+  if(qt==='listen_choice'||qt==='listen_tf'||qt==='phonics_choice'||qt==='reading_choice'||qt==='single_choice'||qt==='true_false'){
     var optsBox=el('div',{class:'ma-opts'});
     var keys=['A','B','C','D'];
     var qOpts=(q.options&&q.options.length)?q.options:(qt==='true_false'?['正确','错误']:[]);
