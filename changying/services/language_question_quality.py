@@ -123,6 +123,15 @@ def _normalized_family_text(value: Any) -> str:
     return text.rstrip("?？").strip()
 
 
+def language_judgement_source_stem(text: Any) -> str:
+    """Remove choice-only suffixes when turning a choice into a judgement."""
+    stem = str(text or "").strip().rstrip("?？")
+    for suffix in ("的一项是", "的一项", "的是"):
+        if stem.endswith(suffix) and len(stem) > len(suffix) + 2:
+            return stem[:-len(suffix)]
+    return stem
+
+
 def _family_signature(
     subject: str,
     knowledge: str,
@@ -223,30 +232,36 @@ def language_semantic_family_fields(
                     source_stem, claimed = match.group(1), match.group(2)
 
         if source_stem and claimed:
-            source_stem = source_stem.strip()
+            source_stem = _normalized_family_text(source_stem)
             claimed = claimed.strip().rstrip("。")
-            truth_is_correct = None
-            if correct_index in (0, 1):
-                truth_is_correct = correct_index == 0
+            truth_is_correct = correct_index == 0 if correct_index in (0, 1) else None
+            exact: set[str] = set()
+            shortened: set[str] = set()
             for row in baseline:
                 if str(row.get("knowledge") or "").strip() != knowledge:
                     continue
-                if _normalized_family_text(row.get("text")) != _normalized_family_text(source_stem):
+                reviewed_stem = str(row.get("text") or "")
+                is_exact = _normalized_family_text(reviewed_stem) == source_stem
+                if not is_exact and _normalized_family_text(
+                    language_judgement_source_stem(reviewed_stem)
+                ) != source_stem:
                     continue
                 source_options = [str(x) for x in (row.get("options") or [])]
                 source_correct = int(row.get("correct_index", -1))
+                if not (0 <= source_correct < len(source_options)):
+                    continue
                 for index, value in enumerate(source_options):
                     if value.strip().rstrip("。") != claimed:
                         continue
-                    claim_is_correct = index == source_correct
-                    if truth_is_correct is not None and claim_is_correct != truth_is_correct:
+                    if truth_is_correct is not None and (index == source_correct) != truth_is_correct:
                         continue
-                    return _family_signature(
-                        subject,
-                        knowledge,
-                        str(row.get("text") or ""),
-                        source_options,
-                    )
+                    matches = exact if is_exact else shortened
+                    matches.add(_family_signature(subject, knowledge, reviewed_stem, source_options))
+            # Exact historical wording takes precedence. Never assign a
+            # shortened judgement to an arbitrary source when it is ambiguous.
+            matches = exact or shortened
+            if len(matches) == 1:
+                return next(iter(matches))
 
     if values:
         return _family_signature(subject, knowledge, text, values)
@@ -271,7 +286,7 @@ def language_semantic_family(question: Any) -> str:
         knowledge=str(getattr(question, "knowledge", "") or ""),
         text=str(getattr(question, "text", "") or ""),
         options=[str(x) for x in options],
-        correct_index=int(getattr(question, "correct_index", -1) or -1),
+        correct_index=getattr(question, "correct_index", -1),
         question_type=str(getattr(question, "question_type", "") or ""),
         answer=_answer(question),
     )
