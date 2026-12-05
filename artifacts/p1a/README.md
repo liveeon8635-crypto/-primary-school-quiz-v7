@@ -11,7 +11,12 @@
 | check_baseline_failures.py | main 原始生产 Python 源码加载器，独立复现两项既有对战测试失败；不改源码或 checkout |
 | ci-regression-repair.md | 独立复核后十项新增 CI 回归的修复范围，以及精确 main 23 项失败逐项分类 |
 | ci-failure-comparison.json | 精确 main 与修复前 PR 两次远端全仓 CI 的完整失败名单差集 |
-| preview-evidence.json | Browser pane 中正常免费注册、登录后真实教师导航问答的观察结果；内部截图未导出 |
+| preview-evidence.json | 历史 Browser pane 中正常免费注册、登录后真实教师导航问答的观察结果；内部截图未导出 |
+| resume-verification-20261205.md | 恢复原分支后的施工、当前测试结果、入口清单、边界、文件交集及回退办法 |
+| resume-pr-overlap-20261205.json | 本轮与 PR 1274 / 1278 的只读文件交集 |
+| resume-weekend-class-20261205.png | 真实教师班级选择器切换到 B 后，旧请求回复未进入新范围（合成业务响应） |
+| resume-weekend-question-20261205.png | 真实课堂题目按钮求助、选项接线及换题隔离后的助手（合成业务响应） |
+| resume-feedback-records-20261205.png / resume-feedback-center-20261205.png | 文字及附件追加历史、确认后追加回显；Chromium fixture，不是真实用户反馈 |
 
 前后截图的业务数据不完全相同，不能用作严格同状态像素对比；它们用于核对面板形态和唯一入口。页面源代码仍沿用各自伙伴形象、题目专业提示与反馈业务。
 

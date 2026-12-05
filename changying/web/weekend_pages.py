@@ -140,6 +140,12 @@ function control(){
   function post(path,body){return api('/teacher/weekend/sessions/'+SID+'/'+path,{json:body||{}}).then(paint).catch(function(e){msgBox.textContent='';msgBox.appendChild(el('div',{class:'notice error',text:e.message}))})}
   var lastHeadKey='',lastStagesKey='',lastContentKey='',activeCwBox=null,clockNode=null;
   function paint(d){
+    root.setAttribute('data-assistant-stage',d.status==='planned'?'before_class':d.status==='finished'?'after_class':'in_class');
+    root.setAttribute('data-class-id',String(d.class?d.class.id:''));
+    root.setAttribute('data-course-id',String(SID));
+    root.setAttribute('data-assistant-context-key','weekend-stage');
+    root.setAttribute('data-assistant-context-value',String(d.currentStage||''));
+    if(window.ChangyingAssistant)window.ChangyingAssistant.invalidate();
     remain=d.remainingSeconds;progress(progBox,d);
     var running=d.status==='running';updateWritten(d.status,d.class?d.class.id:0);
     var headKey=JSON.stringify({title:d.title||'',cls:d.class||null,status:d.status||'',currentStage:d.currentStage||0,stageCount:d.stageCount||0,stageName:d.stageName||'',goal:d.goal||'',covered:!!d.covered});
@@ -827,6 +833,10 @@ function practice(){
   function paint(d){
     var signature=JSON.stringify(d);if(signature===lastPracticeSignature)return;lastPracticeSignature=signature;
     feedback.reset();box.textContent='';
+    root.setAttribute('data-assistant-stage',d.active?'in_class':'overview');
+    root.setAttribute('data-course-id',String(d.active?d.sessionId||'':''));
+    root.setAttribute('data-assistant-context-key','weekend-stage');
+    root.setAttribute('data-assistant-context-value',String(d.stage||''));
     if(!d.active||!d.practice){
       var info=el('div',{class:'card'},el('h2',{text:d.title||'课堂练习'}));
       if(d.active&&d.stage&&d.stageName)info.appendChild(el('div',{class:'tag ok',style:'display:inline-block;margin-bottom:6px',text:'第 '+d.stage+' 环节：'+d.stageName}));
@@ -883,11 +893,20 @@ function practice(){
     }
     d.questions.forEach(function(q,qi){
       var locked=q.canSubmit===false||(q.attempts||0)>=3,card=el('div',{class:'card'}),out=el('div'),hintsOut=el('div');
-      card.appendChild(el('b',{text:/^\s*第\s*\d+\s*题/.test(q.stem)?q.stem:(qi+1)+'. '+q.stem}));
+      card.setAttribute('data-assistant-question',String(q.id));
+      if(qi===0)card.setAttribute('data-assistant-question-active','');
+      function selectAssistantQuestion(){
+        Array.prototype.forEach.call(box.querySelectorAll('[data-assistant-question-active]'),function(n){n.removeAttribute('data-assistant-question-active')});
+        card.setAttribute('data-assistant-question-active','');
+        if(window.ChangyingAssistant)window.ChangyingAssistant.invalidate();
+      }
+      card.addEventListener('click',selectAssistantQuestion);
+      card.addEventListener('focusin',selectAssistantQuestion);
+      card.appendChild(el('b',{'data-question-text':'',text:/^\s*第\s*\d+\s*题/.test(q.stem)?q.stem:(qi+1)+'. '+q.stem}));
       if(typeof renderQuestionFigure==='function')renderQuestionFigure(card,q.figure,false);
       var selectionKey=d.sessionId+':'+q.id,chosen=selectedAnswers[selectionKey]==null?(q.answered?q.selected:-1):selectedAnswers[selectionKey],opts=el('div');
       q.options.forEach(function(o,i){
-        var b=feedback.button({style:'display:block;width:100%;text-align:left;margin:6px 0',text:optText(i,o),'aria-pressed':'false'});
+        var b=feedback.button({style:'display:block;width:100%;text-align:left;margin:6px 0',text:optText(i,o),'data-option':'','aria-pressed':'false'});
         if(locked){
           if(i===q.selected)b.className='on';
           b.disabled=true;
@@ -916,6 +935,7 @@ function practice(){
         hintBtn.hidden=!!q.answered;card.appendChild(el('div',{class:'row'},hintBtn,submit));
         (q.hintTexts||[]).forEach(function(t,i){hintsOut.appendChild(el('div',{class:'notice warn',text:'提示'+(i+1)+'（'+q.levelNames[i]+'）：'+t}))});
       }
+      card.appendChild(el('button',{'data-cy-assistant-open':'','data-cy-assistant-question':'请给当前题第一步提示',text:'问长缨助手 · 思路提示'}));
       card.appendChild(hintsOut);card.appendChild(out);box.appendChild(card);
     });
   }

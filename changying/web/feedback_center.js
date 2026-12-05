@@ -146,13 +146,14 @@
       followups.forEach(item=>{
         const followup=node('div','cy-fc-followup',item.message||'');
         followup.appendChild(node('small','',item.at||'',{style:'display:block;color:#667085;margin-top:3px'}));
+        if(item.attachment)followup.appendChild(node('small','','附件：'+String(item.attachment.name||'照片')+' · '+Number(item.attachment.size||0)+' 字节',{style:'display:block'}));
         followupList.appendChild(followup);
       });
       if(!followups.length)followupList.appendChild(node('div','cy-fc-followup','暂无追加反馈'));
       const actions=node('div','cy-fc-actions');
       if(record.acknowledged)actions.appendChild(node('span','cy-fc-tag granted','用户已确认'));
       else if(canConfirm&&own)actions.appendChild(node('button','green','确认已达预期',{'data-cy-fc-ack':id}));
-      if((reviewed||canConfirm)&&!accepted&&own)actions.appendChild(node('button','','追加反馈',{'data-cy-fc-followup-toggle':id}));
+      if(!accepted&&own)actions.appendChild(node('button','','追加反馈',{'data-cy-fc-followup-toggle':id}));
       const form=node('div','cy-fc-compose',undefined,{'data-cy-fc-followup-form':id,hidden:''});
       const input=node('textarea','',undefined,{maxlength:'1200','data-cy-fc-followup-input':id,placeholder:'补充新的现象、截图说明或后续建议'});
       const photo=node('label','cy-fc-photo','📷 添加照片 ');
@@ -234,16 +235,18 @@
       const id=reject.dataset.cyFcReject;
       const reason=prompt('请输入驳回原因或需要继续修改的内容：');
       if(!text(reason))return;
+      const token=readToken(),generation=resetGeneration;
       reject.disabled=true;
-      try{await api('/v1/product-feedback/mine/'+id+'/reject',{method:'POST',body:JSON.stringify({message:text(reason)})});await load()}
-      catch(error){reject.disabled=false;alert(error.message||'驳回失败')}
+      try{await api('/v1/product-feedback/mine/'+id+'/reject',{method:'POST',body:JSON.stringify({message:text(reason)})});if(token===readToken()&&generation===resetGeneration)await load()}
+      catch(error){if(token===readToken()&&generation===resetGeneration){reject.disabled=false;alert(error.message||'驳回失败')}}
       return;
     }
     const acknowledge=event.target.closest('[data-cy-fc-ack]');
     if(acknowledge){
+      const token=readToken(),generation=resetGeneration;
       acknowledge.disabled=true;
-      try{await api('/v1/product-feedback/mine/'+acknowledge.dataset.cyFcAck+'/acknowledge',{method:'POST'});await load()}
-      catch(error){acknowledge.disabled=false;alert(error.message||'查收失败')}
+      try{await api('/v1/product-feedback/mine/'+acknowledge.dataset.cyFcAck+'/acknowledge',{method:'POST'});if(token===readToken()&&generation===resetGeneration)await load()}
+      catch(error){if(token===readToken()&&generation===resetGeneration){acknowledge.disabled=false;alert(error.message||'查收失败')}}
     }
   });
 

@@ -1,0 +1,229 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 59%]
+........................................................................ [ 79%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+============================== warnings summary ===============================
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\14228\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+app_v924.py:4035
+app_v924.py:4035
+app_v924.py:4035
+app_v924.py:4035
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:4035: DeprecationWarning:
+          on_event is deprecated, use lifespan event handlers instead.
+
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+
+    @app.on_event("startup")
+
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\applications.py:4681
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\applications.py:4681
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\applications.py:4681
+..\..\..\..\..\..\..\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\applications.py:4681
+  C:\Users\14228\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\applications.py:4681: DeprecationWarning:
+          on_event is deprecated, use lifespan event handlers instead.
+
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+changying\ops\one_time_migrations.py:60
+changying\ops\one_time_migrations.py:60
+changying\ops\one_time_migrations.py:60
+changying\ops\one_time_migrations.py:60
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\ops\one_time_migrations.py:60: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    applied_at = datetime.utcnow() - timedelta(seconds=1)
+
+changying\ops\one_time_migrations.py:106
+changying\ops\one_time_migrations.py:106
+changying\ops\one_time_migrations.py:106
+changying\ops\one_time_migrations.py:106
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\ops\one_time_migrations.py:106: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    applied_at=datetime.utcnow(),
+
+tests\test_v1_product_assistant.py:361
+tests\test_v1_product_assistant.py:361
+tests\test_v1_product_assistant.py:361
+tests\test_v1_product_assistant.py:361
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\tests\test_v1_product_assistant.py:361: SyntaxWarning: "\`" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\`"? A raw string is also an option.
+    raw = "### 提示\n**先看条件**\n---\n- 找已知量\n\n\n\`\`\`text\n再试一步\n\`\`\`\n"
+
+tests\test_v1_product_assistant.py:367
+tests\test_v1_product_assistant.py:367
+tests\test_v1_product_assistant.py:367
+tests\test_v1_product_assistant.py:367
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\tests\test_v1_product_assistant.py:367: SyntaxWarning: "\`" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\`"? A raw string is also an option.
+    assert "\`" not in cleaned
+
+tests/test_unified_assistant_api.py: 426 warnings
+tests/test_v1_product_assistant.py: 3 warnings
+tests/test_unified_assistant_browser.py: 3022 warnings
+tests/test_feedback_center_fullstack.py: 2 warnings
+tests/test_mythology_ui_and_auth_consistency.py: 106 warnings
+tests/test_unified_assistant_weekend_feedback.py: 410 warnings
+tests/test_weekend_practice_interaction.py: 50 warnings
+tests/test_guardian_ai_consent.py: 788 warnings
+tests/test_courseware_pack_install.py: 26 warnings
+  C:\Users\14228\AppData\Local\Programs\Python\Python314\Lib\site-packages\sqlalchemy\sql\schema.py:3627: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    return util.wrap_callable(lambda ctx: fn(), fn)  # type: ignore
+
+tests/test_unified_assistant_api.py: 10 warnings
+tests/test_unified_assistant_browser.py: 30 warnings
+tests/test_unified_assistant_weekend_feedback.py: 5 warnings
+tests/test_guardian_ai_consent.py: 22 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:5612: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now=datetime.utcnow();status=(b.status or "trial").lower()
+
+tests/test_unified_assistant_api.py: 139 warnings
+tests/test_unified_assistant_browser.py: 390 warnings
+tests/test_unified_assistant_weekend_feedback.py: 65 warnings
+tests/test_guardian_ai_consent.py: 361 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\domain\commercial.py:114: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = now or datetime.utcnow()
+
+tests/test_unified_assistant_api.py: 129 warnings
+tests/test_unified_assistant_browser.py: 360 warnings
+tests/test_unified_assistant_weekend_feedback.py: 60 warnings
+tests/test_guardian_ai_consent.py: 339 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:3077: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now=datetime.utcnow()
+
+tests/test_unified_assistant_api.py: 60 warnings
+tests/test_unified_assistant_browser.py: 180 warnings
+tests/test_unified_assistant_weekend_feedback.py: 30 warnings
+tests/test_guardian_ai_consent.py: 124 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:5775: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now=datetime.utcnow()
+
+tests/test_unified_assistant_api.py: 30 warnings
+tests/test_unified_assistant_browser.py: 90 warnings
+tests/test_unified_assistant_weekend_feedback.py: 15 warnings
+tests/test_guardian_ai_consent.py: 62 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:5839: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    sec.failed_login_count=0;sec.locked_until=None;sec.password_changed_at=datetime.utcnow()
+
+tests/test_unified_assistant_api.py: 10 warnings
+tests/test_unified_assistant_browser.py: 30 warnings
+tests/test_unified_assistant_weekend_feedback.py: 5 warnings
+tests/test_guardian_ai_consent.py: 18 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:5912: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    row=ai_config_for(db,u.school_id,True);row.provider=provider;row.base_url=base[:300];row.model=model[:120];row.enabled=bool(b.enabled);row.allow_student_data=bool(b.allow_student_data);row.updated_by=u.id;row.updated_at=datetime.utcnow()
+
+tests/test_v1_product_assistant.py::test_feedback_attachment_is_saved_and_transferred_through_proof
+tests/test_feedback_center_fullstack.py::test_feedback_center_backend_round_trip
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1608: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_v1_product_assistant.py::test_feedback_attachment_is_saved_and_transferred_through_proof
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1794: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    if datetime.utcnow() - token_at > timedelta(minutes=FEEDBACK_PROOF_TTL_MINUTES):
+
+tests/test_v1_product_assistant.py::test_feedback_attachment_is_saved_and_transferred_through_proof
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1749: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    if datetime.utcnow() - token_at > timedelta(minutes=FEEDBACK_PROOF_TTL_MINUTES):
+
+tests/test_unified_assistant_browser.py: 34 warnings
+tests/test_unified_assistant_weekend_feedback.py: 6 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\math_arena_views.py:229: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_unified_assistant_browser.py: 34 warnings
+tests/test_unified_assistant_weekend_feedback.py: 6 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\arena_points_core.py:46: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = now_utc or datetime.utcnow()
+
+tests/test_feedback_center_fullstack.py::test_feedback_center_backend_round_trip
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1182: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_feedback_center_fullstack.py::test_feedback_center_backend_round_trip
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1291: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_feedback_center_fullstack.py::test_feedback_center_backend_round_trip
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\v1_product_assistant.py:1351: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py: 11 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:259: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py: 97 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:238: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    created_at=datetime.utcnow(),
+
+tests/test_guardian_ai_consent.py: 12 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:342: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py: 18 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\app_v924.py:3550: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    since=datetime.utcnow()-timedelta(hours=1)
+
+tests/test_guardian_ai_consent.py::test_proof_consent_requires_controlled_verification_before_becoming_active
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:445: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py: 28 warnings
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:799: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py::test_proof_consent_requires_controlled_verification_before_becoming_active
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:528: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py::test_token_security_replay_expiry_cross_student_and_unlinked_parent
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\tests\test_guardian_ai_consent.py:276: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    {"past": datetime.utcnow() - timedelta(hours=1)},
+
+tests/test_guardian_ai_consent.py::test_token_security_replay_expiry_cross_student_and_unlinked_parent
+  C:\Users\14228\AppData\Local\Programs\Python\Python314\Lib\site-packages\sqlalchemy\engine\default.py:952: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+tests/test_guardian_ai_consent.py::test_revocation_blocks_all_four_modules_and_queued_retries_with_zero_http
+tests/test_guardian_ai_consent.py::test_personal_weekend_courseware_and_hint_boundaries
+tests/test_guardian_ai_consent.py::test_v5_reinforcement_and_question_gen_notes_isolation
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\guardian_consent.py:609: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py::test_v8_p0_2_homework_notice_raw_screenshot_8_scenarios
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\homework_assistant.py:287: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    created_at=datetime.utcnow(),
+
+tests/test_guardian_ai_consent.py::test_v8_p0_2_homework_notice_raw_screenshot_8_scenarios
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\homework_assistant.py:337: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_guardian_ai_consent.py::test_v7_round4_audit_fixes
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\weekend_practice.py:182: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\services\courseware_pack_installer.py:407: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    updated_at=datetime.utcnow(),
+
+tests/test_courseware_pack_install.py::test_one_click_install_demo_and_native_schema_v1_pack
+  C:\Users\14228\Documents\deepseek-harness\default-workspace\changying-src\.claude\worktrees\assistant-prompt-audit-04ce90\changying\web\weekend_plan_views.py:1456: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+364 passed, 7697 warnings in 204.83s (0:03:24)

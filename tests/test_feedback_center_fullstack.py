@@ -228,7 +228,9 @@ def test_feedback_confirmation_is_offered_whenever_awaiting_user_confirmation():
     assert "已处理 · 点击去验收" in backend
     assert "if(canConfirm)actions.appendChild(paNode('button','btn primary','确认已达预期',{type:'button','data-pa-confirm-feedback':id}))" in backend
     assert "reviewed&&canConfirm" not in backend
-    assert "(reviewed||canConfirm)&&canFollow" in backend
+    # Confirming must not hide follow-up while the server still allows it.
+    assert "if(canFollow)actions.appendChild" in backend
+    assert "if(!accepted&&own)actions.appendChild" in center
     assert "reviewed='+encodeURIComponent" in center
     assert "已处理 · 点击去验收" in center
     assert "else if(canConfirm&&own)actions.appendChild(node('button','green','确认已达预期',{'data-cy-fc-ack':id}))" in center

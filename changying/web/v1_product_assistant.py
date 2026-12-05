@@ -1861,7 +1861,7 @@ _ASSISTANT_SNIPPET = r'''
   #cy-pa-restore{position:fixed;right:0;bottom:max(calc(96px + env(safe-area-inset-bottom)),var(--cy-feedback-review-lift,0px));z-index:125;width:22px;padding:10px 0;border:0;border-radius:12px 0 0 12px;background:linear-gradient(180deg,#d9352a,#a8101c);color:#fff;font-size:12px;font-weight:800;letter-spacing:.15em;writing-mode:vertical-rl;opacity:.78;cursor:pointer;box-shadow:-3px 4px 12px rgba(168,16,28,.3)}#cy-pa-restore:hover{opacity:1}#cy-pa-restore[hidden]{display:none!important}
   #cy-product-assistant-panel{position:fixed;right:14px;bottom:max(calc(142px + env(safe-area-inset-bottom)),calc(var(--cy-feedback-review-lift,0px) + 58px));z-index:126;width:min(390px,calc(100vw - 28px));max-height:min(620px,70dvh);background:#fff;border:1px solid #dbe4f1;border-radius:20px;box-shadow:0 22px 70px rgba(17,34,64,.28);overflow:hidden;display:flex;flex-direction:column}
   #cy-pa-processed-notice[hidden]{display:none!important}#cy-pa-processed-notice{position:fixed;right:70px;bottom:max(calc(88px + env(safe-area-inset-bottom)),calc(var(--cy-feedback-review-lift,0px) + 4px));z-index:127;display:block;max-width:min(285px,calc(100vw - 94px));padding:9px 12px;border:1px solid #c8d8f2;border-radius:14px;background:#fff;color:#a8101c;box-shadow:0 8px 24px rgba(17,34,64,.2);font-size:12px;font-weight:800;line-height:1.35}#cy-product-assistant-fab[hidden]~#cy-pa-processed-notice:not([hidden]){display:none!important}.cy-pa-processed-record{display:flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap;color:inherit}.cy-pa-processed-record:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#3682ed;box-shadow:0 0 0 0 rgba(54,130,237,.5);animation:cy-pa-notice-pulse 1.6s ease-out infinite}@keyframes cy-pa-notice-pulse{70%{box-shadow:0 0 0 7px rgba(54,130,237,0)}100%{box-shadow:0 0 0 0 rgba(54,130,237,0)}}@media(prefers-reduced-motion:reduce){.cy-pa-processed-record:before{animation:none}}
-  .cy-pa-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid #e2e8f1}.cy-pa-head b{display:block}.cy-pa-head small{display:block;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);line-height:1.35}.cy-pa-head-actions{display:flex;gap:6px}.cy-pa-head-actions .btn{min-height:36px;padding:7px 10px}
+  .cy-pa-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid #e2e8f1}.cy-pa-head b{display:block}.cy-pa-head small{display:block;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);line-height:1.35}.cy-pa-head>div:first-child{min-width:0;flex:1}.cy-pa-head small{max-width:100%}.cy-pa-head-actions{display:flex;gap:6px;flex:none}.cy-pa-head-actions .btn{min-height:44px;min-width:44px;padding:7px 8px;white-space:nowrap}
   .cy-pa-tabs{display:grid;grid-template-columns:1fr auto;padding:9px;gap:7px;background:#f7f9fc}.cy-pa-tab,.cy-pa-feedback-menu>button{border:1px solid #dbe4f1;background:#fff;border-radius:11px;padding:9px;font-weight:750}.cy-pa-tab.active,.cy-pa-feedback-menu>button.active{background:#eaf1ff;border-color:#bfd2f4;color:#a8101c}.cy-pa-feedback-menu{position:relative}.cy-pa-feedback-dropdown{position:absolute;right:0;top:calc(100% + 5px);z-index:4;min-width:150px;background:#fff;border:1px solid #dbe4f1;border-radius:11px;box-shadow:0 12px 30px rgba(17,34,64,.18);padding:5px;display:grid;gap:4px}.cy-pa-feedback-dropdown[hidden]{display:none}.cy-pa-feedback-dropdown button{border:0;background:#fff;text-align:left;border-radius:8px;padding:9px 10px;font-weight:700}.cy-pa-feedback-dropdown button:hover{background:#f1f5fb}.cy-pa-feedback-dropdown{width:min(350px,calc(100vw - 48px));max-height:min(460px,60dvh);overflow:auto}.cy-pa-feedback-dropdown-records{display:grid;gap:6px;border-top:1px solid #e6ebf2;margin-top:2px;padding-top:6px}.cy-pa-feedback-dropdown-record{border:1px solid #dbe4f1;border-radius:9px;padding:8px;background:#f8fbff;display:grid;gap:4px}.cy-pa-feedback-dropdown-record b{font-size:11px}.cy-pa-feedback-dropdown-record small{font-size:10px;color:#667085;line-height:1.4;overflow-wrap:anywhere}.cy-pa-feedback-dropdown-actions{display:flex;gap:5px;flex-wrap:wrap}.cy-pa-feedback-dropdown-actions button,.cy-pa-feedback-dropdown-actions a{border:1px solid #dbe4f1;background:#fff;padding:6px 8px;font-size:10px;border-radius:8px;text-decoration:none;color:#a8101c;font-weight:750}.cy-pa-feedback-dropdown-actions button.primary,.cy-pa-feedback-dropdown-actions a.primary{background:#a8101c;color:#fff;border-color:#a8101c}
   .cy-pa-body{padding:10px 11px;overflow:auto;min-height:0;flex:1}#cy-product-assistant-panel .cy-pa-head,#cy-product-assistant-panel .cy-pa-tabs{flex-shrink:0}html.cy-assistant-typing #cy-product-assistant-panel{bottom:var(--cy-assistant-keyboard,8px);max-height:calc(var(--cy-assistant-viewport,100vh) - 20px)}.cy-pa-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.cy-pa-quick button{border:1px solid #dbe4f1;background:#fff;border-radius:999px;padding:6px 8px;font-size:11px}
   .cy-pa-chat{display:grid;gap:9px;margin-bottom:10px}.cy-pa-msg{max-width:92%;padding:10px 11px;border-radius:13px;line-height:1.55;font-size:13px;white-space:pre-wrap}.cy-pa-msg.user{justify-self:end;background:#a8101c;color:#fff}.cy-pa-msg.assistant{justify-self:start;background:#f1f5fb;color:#1c2940}.cy-pa-sent-image{display:block;max-width:180px;max-height:180px;margin-top:7px;border-radius:9px;object-fit:contain;background:#fff}
@@ -1915,7 +1915,7 @@ _ASSISTANT_SNIPPET = r'''
   const isVisibleQuestionNode=el=>Boolean(el&&(el.offsetParent!==null||el.getClientRects().length));
   const currentQuestionContext=()=>{
     const page=document.getElementById('page')||document.body;
-    const selectors=['.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem'];
+    const selectors=['[data-assistant-question-active] [data-question-text]','.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem'];
     let question=null;
     for(const selector of selectors){
       question=[...page.querySelectorAll(selector)].find(isVisibleQuestionNode)||null;
@@ -1924,7 +1924,7 @@ _ASSISTANT_SNIPPET = r'''
     if(!question)return emptyQuestionContext();
     const root=question.closest('.ma-q-card,.card')||question.parentElement||page;
     const options=[...root.querySelectorAll('.ma-opt,.option,[data-option]')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,8);
-    const selected=root.querySelector('.ma-opt.picked,.ma-opt.sel,.ma-opt[aria-pressed="true"],.option.selected,[data-option].selected,[aria-checked="true"]');
+    const selected=root.querySelector('.ma-opt.picked,.ma-opt.sel,.ma-opt[aria-pressed="true"],.option.selected,[data-option].selected,[data-option][aria-pressed="true"],[aria-checked="true"]');
     const textInput=root.querySelector('#quizTextAnswer,input[type="text"],input[inputmode],textarea');
     const response=selected?String(selected.textContent||'').trim():(textInput?String(textInput.value||'').trim():'');
     const badges=[...root.querySelectorAll('.badge')].filter(isVisibleQuestionNode).map(x=>String(x.textContent||'').trim()).filter(Boolean).slice(0,4);
@@ -2348,11 +2348,22 @@ _ASSISTANT_SNIPPET = r'''
           receipt.append(String(x.receipt));item.appendChild(receipt);
         }
         item.appendChild(paNode('small','',(x.createdAt||'')+(x.rewardPoints?' · 奖励 '+Number(x.rewardPoints)+' 分':'')));
+        const followups=Array.isArray(x.followUps)?x.followUps:[];
+        const followupList=paNode('div','',null,{'data-pa-followups':id});
+        followupList.appendChild(paNode('b','','追加反馈（'+followups.length+'）'));
+        followups.forEach(followup=>{
+          const entry=paNode('div','cy-pa-history-item');
+          entry.append(paNode('small','',followup.message||''),paNode('small','',followup.at||''));
+          if(followup.attachment)entry.appendChild(paNode('small','','附件：'+String(followup.attachment.name||'照片')+' · '+Number(followup.attachment.size||0)+' 字节'));
+          followupList.appendChild(entry);
+        });
+        if(!followups.length)followupList.appendChild(paNote('暂无追加反馈'));
+        item.appendChild(followupList);
         if(accepted)item.appendChild(paNode('small','','该反馈已验收。如有新的问题或需求，请提交一条新反馈。'));
         else{
           const actions=paNode('div','cy-pa-history-actions');
           if(canConfirm)actions.appendChild(paNode('a','btn cy-pa-review-link',reviewed?'重新去验收':'已处理 · 点击去验收',{href:paLocalHref(feedbackReviewHref(x))}));
-          if((reviewed||canConfirm)&&canFollow)actions.appendChild(paNode('button','','追加反馈',{type:'button','data-pa-followup-toggle':id}));
+          if(canFollow)actions.appendChild(paNode('button','','追加反馈',{type:'button','data-pa-followup-toggle':id}));
           if(canConfirm)actions.appendChild(paNode('button','btn primary','确认已达预期',{type:'button','data-pa-confirm-feedback':id}));
           if(confirmed)actions.appendChild(paNode('span','cy-pa-note','你已确认达到预期，等待最终验收。'));
           item.appendChild(actions);

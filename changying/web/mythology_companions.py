@@ -928,7 +928,7 @@ _MYTHOLOGY_JS_TEMPLATE = r"""/* Pure ES5 shared mythology companion, rarity, rev
     var tag=t.tagName.toUpperCase();
     var tp=String(t.type||'').toLowerCase();
     if((tag==='INPUT'&&tp!=='checkbox'&&tp!=='radio'&&tp!=='button'&&tp!=='submit')||tag==='TEXTAREA'){
-      if(t.id==='cy-pa-input'||t.id==='cy-pa-feedback-text')return;
+      if(t.closest&&t.closest('#cy-product-assistant-panel'))return;
       document.documentElement.classList.add('cy-pa-keyboard');
       var panel=document.getElementById('cy-product-assistant-panel');
       var fab=document.getElementById('cy-product-assistant-fab');
@@ -943,7 +943,7 @@ _MYTHOLOGY_JS_TEMPLATE = r"""/* Pure ES5 shared mythology companion, rarity, rev
       var a=document.activeElement;
       var tag=a&&a.tagName?a.tagName.toUpperCase():'';
       var tp=a&&a.type?String(a.type).toLowerCase():'';
-      var still=((tag==='INPUT'&&tp!=='checkbox'&&tp!=='radio'&&tp!=='button'&&tp!=='submit')||tag==='TEXTAREA')&&(a.id!=='cy-pa-input'&&a.id!=='cy-pa-feedback-text');
+      var still=((tag==='INPUT'&&tp!=='checkbox'&&tp!=='radio'&&tp!=='button'&&tp!=='submit')||tag==='TEXTAREA')&&!(a.closest&&a.closest('#cy-product-assistant-panel'));
       document.documentElement.classList.toggle('cy-pa-keyboard',!!still);
     },120);
   });

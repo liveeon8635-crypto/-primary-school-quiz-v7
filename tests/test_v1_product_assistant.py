@@ -289,7 +289,7 @@ def test_student_assistant_detects_the_current_visible_quiz_question():
     html = rendered_v1()
 
     assert "const currentQuestionContext=()=>{" in html
-    assert "selectors=['.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
+    assert "selectors=['[data-assistant-question-active] [data-question-text]','.ma-q-text','.ma-q-stem','.question','[data-question-text]','.question-text','.question-stem','.stem']" in html
     assert "const assessmentSignals=options.length>0||Boolean(textInput)" in html
     assert "root.querySelector('.progress,#quizNext,#quitQuiz')" in html
     assert "active_assessment:true" in html
