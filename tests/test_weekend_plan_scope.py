@@ -113,5 +113,42 @@ def test_selected_install_preview_and_class_grade(monkeypatch, tmp_path):
             cls.grade = 5; db.commit()
             r = client.post(session + "/start")
             assert r.status_code == 200, r.text
+
+            # Exact scope persists from the prep-page batch preview through both
+            # the batch write and a manual edit of the resulting lesson ID.
+            def doc(name, content):
+                return [("files", (name, content.encode("utf-8"), "text/plain"))]
+
+            root = "/teacher/weekend/lessons/import"
+            content = "# Scoped lesson\n\n## 教学流程\n核对目标计划后保存教案。"
+            query = "?programId=" + str(a)
+            r = client.post(root + "/preview" + query, data={"subject": "数学"},
+                            files=doc("lesson-17.txt", content))
+            assert r.status_code == 200 and r.json()["ready"] == 1, r.text
+            r = client.post(root + "/batch" + query, data={"subject": "数学"},
+                            files=doc("lesson-17.txt", content))
+            assert r.status_code == 200 and r.json()["imported"] == 1, r.text
+            prep_id = r.json()["items"][0]["lessonId"]
+            assert db.get(impl.TeachingLesson, prep_id).program_id == a
+            r = client.put("/teacher/weekend/lessons/" + str(prep_id) + query,
+                           json={"title": "只改所选五年级课", "coreTarget": "核对计划",
+                                 "teacherPlan": "讲解", "examples": [], "ppt": [], "closureTraining": ""})
+            assert r.status_code == 200, r.text
+            math = "/teacher/weekend/schedule?subject=数学&programId="
+            assert any(l["title"] == "只改所选五年级课" for l in client.get(math + str(a)).json()["items"])
+            assert not any(l["lessonId"] for l in client.get(math + str(b)).json()["items"])
+            zh = "/teacher/weekend/schedule/语文/17/course-type"
+            r = client.put(zh + query, json={"courseType": "reading", "expectedRevision": 0})
+            assert r.status_code == 200, r.text
+            chinese = "/teacher/weekend/schedule?subject=语文&programId="
+            assert client.get(chinese + str(a)).json()["items"][16]["courseType"] == "reading"
+            assert client.get(chinese + str(b)).json()["items"][16]["courseType"] is None
+
+            history = db.get(impl.TeachingProgram, old_id)
+            history.active = False; db.commit()
+            r = client.post(root + "/structured?programId=" + str(old_id), json={
+                "schemaVersion": 1, "subject": "数学", "items": [{"lessonNo": 17, "title": "不允许写入历史"}],
+            })
+            assert r.status_code == 409, r.text
         finally:
             app.dependency_overrides.pop(impl.current_user, None)

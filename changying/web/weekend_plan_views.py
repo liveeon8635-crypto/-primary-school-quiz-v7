@@ -887,6 +887,12 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             raise HTTPException(400, "学校还没有教学方案，请先在“定制教学”里建立")
         return p
 
+    def writable_program(db: Any, school_id: int, program_id: int | None) -> Any:
+        p = program(db, school_id, program_id)
+        if program_id is not None and not p.active:
+            raise HTTPException(409, "历史教学计划只读，请选择启用中的计划")
+        return p
+
     def class_students(db: Any, u: Any) -> list[int]:
         return [int(x) for x in db.scalars(
             select(User.id).join(ClassStudent, ClassStudent.student_id == User.id).join(SchoolClass, SchoolClass.id == ClassStudent.class_id)
@@ -1104,18 +1110,19 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             item["workflowLabel"] = {"math": default_label, "reading": "阅读课", "writing": "作文课", "english": "英语六环节"}.get(item["courseType"], "待选择课型")
             item["pendingMaterials"] = pending_materials.get(int(l.id), 0) if l else 0
             out.append(item)
-        return {"subject": subject, "programId": p.id, "items": out}
+        return {"subject": subject, "programId": p.id, "programActive": bool(p.active),
+                "programLabel": f"{p.academic_year}学年 · {p.term} · {p.grade}年级 · {p.title}", "items": out}
 
     @router.put("/teacher/weekend/schedule/{subject}/{lesson_no}/course-type")
     def save_course_type(subject: str, lesson_no: int, b: CourseTypeBody,
-                         u: Any = Depends(current_user), db: Any = Depends(get_db)):
+                         programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher")
         check_subject(subject)
         if subject != "语文":
             raise HTTPException(400, "数学课程继续使用原有七环节，不需要选择语文课型")
         if not 1 <= lesson_no <= LESSONS:
             raise HTTPException(400, f"课次需要在 1–{LESSONS} 之间")
-        p = program(db, int(u.school_id))
+        p = writable_program(db, int(u.school_id), programId)
         lesson = db.scalar(select(Lesson).where(
             Lesson.school_id == u.school_id, Lesson.program_id == p.id,
             Lesson.subject == subject, Lesson.lesson_no == lesson_no,
@@ -1467,6 +1474,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo).with_for_update().execution_options(populate_existing=True))
         if lesson is not None and skip_existing:
             raise HTTPException(409, "目标计划已有本课；保留原课，请重新预检")
+        if program_id is not None and lesson is not None and overwrite:
+            _assert_lesson_not_in_use(db, lesson)
         slides = slides_hint or _content_lines(data.get("ppt"))
         original_examples = literal_numbered_questions(source_text) if use_literal else []
         row = None if program_id is not None else db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject, sched.c.lesson_no == lessonNo)).first()
@@ -1572,16 +1581,16 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 "materialsPending": pending_materials,
                 "sourceChars": len(source_text), "message": f"原文 {len(source_text)} 字已完整保留（含阅读材料及非选择题）。已导入：{len(slides)} 页 PPT 内容、{len(qs)} 道选择题、{len(wqs)} 道简答/写作题（草稿，需你审核）。没有习题的话，点“AI 出习题（保留教案）”。"}
 
-    def _apply_lesson_extract(db: Any, u: Any, subject: str, lessonNo: int, force: str, extracted: dict[str, Any], *, source_file: str = "") -> dict[str, Any]:
+    def _apply_lesson_extract(db: Any, u: Any, subject: str, lessonNo: int, force: str, extracted: dict[str, Any], *, source_file: str = "", program_id: int | None = None) -> dict[str, Any]:
         """AI tidies the extracted text into one lesson plus its draft questions, then commits."""
-        p = program(db, int(u.school_id))
+        p = writable_program(db, int(u.school_id), program_id)
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo))
         if lesson is not None and force != "1" and has_real_plan(lesson):
             raise HTTPException(409, "这节课已经有教案了。导入会覆盖教案文字（已通过的习题保留）。")
         plan = _markdown_plan(extracted)
         if plan is not None:
             got = _apply_lesson_plan(db, u, subject, lessonNo, plan, extracted["text"], use_literal=False, overwrite=force == "1",
-                                     source_materials=extracted.get("images") or [], source_file=source_file)
+                                     source_materials=extracted.get("images") or [], source_file=source_file, program_id=program_id)
             got["engine"] = "markdown"
             return got
         if subject == "语文":
@@ -1615,7 +1624,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             got = _apply_lesson_plan(db, u, subject, lessonNo, plan, extracted["text"],
                                      slides_hint=extracted.get("slides") or None, use_literal=False,
                                      overwrite=force == "1", source_materials=extracted.get("images") or [],
-                                     source_file=source_file)
+                                     source_file=source_file, program_id=program_id)
             got.update(engine="local", importMode="local", message=note)
             return got
         if not teaching_document_ai_egress_approved():
@@ -1623,7 +1632,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 {"title": f"{subject}第{lessonNo}课", "teacherPlan": extracted["text"]},
                 extracted["text"], slides_hint=extracted.get("slides") or None,
                 use_literal=False, overwrite=force == "1",
-                source_materials=extracted.get("images") or [], source_file=source_file)
+                source_materials=extracted.get("images") or [], source_file=source_file, program_id=program_id)
             got.update(engine="local", importMode="local",
                 message="教案原文已在本地保存为草稿，未外发。请核对原文、补充题目并审核素材；学生数据开关不能代替教案外发授权。")
             return got
@@ -1658,7 +1667,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         if not isinstance(data, dict) or not (str(data.get("title") or "").strip() or str(data.get("coreTarget") or "").strip() or _lines(data.get("examples"))):
             raise HTTPException(502, "AI 没能整理出教案，请再试一次，或在“审改”里手动填写")
         got = _apply_lesson_plan(db, u, subject, lessonNo, data, extracted["text"], slides_hint=extracted["slides"] or None, overwrite=force == "1",
-                                 source_materials=figures, source_file=source_file)
+                                 source_materials=figures, source_file=source_file, program_id=program_id)
         if figures and attached_figures < len(figures):
             unmatched = len(figures) - attached_figures
             got["figureWarning"] = f"有 {unmatched} 张原卷图未能与题目唯一核对，系统没有自动挂到题目上，请老师复核。"
@@ -1668,12 +1677,14 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
 
     @router.post("/teacher/weekend/lessons/import")
     def import_lesson(subject: str = Form(...), lessonNo: int = Form(...), force: str = Form("0"), text: str = Form(""), courseType: str = Form(""), file: UploadFile | None = File(None),
-                            u: Any = Depends(current_user), db: Any = Depends(get_db)):
+                            programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         """Import one lesson file; a JSON bundle can carry the plan, questions and courseware together."""
         need(u, "teacher")
         check_subject(subject)
         if not 1 <= lessonNo <= LESSONS:
             raise HTTPException(400, f"课次需要在 1–{LESSONS} 之间")
+        if programId is not None:
+            writable_program(db, int(u.school_id), programId)
         filename = (file.filename or "").strip() if file is not None else ""
         extension = ("." + filename.rsplit(".", 1)[-1]).lower() if "." in filename else ""
         # Read once, then rewind for the ordinary document extractor. The structured
@@ -1726,7 +1737,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                     {'title':package['title'],'teacherPlan':source,'courseType':'writing','writingPackage':package},
                     source,use_literal=False,overwrite=force=='1',source_file=filename,
                     courseware_pages=courseware_pages,
-                    courseware_replace_existing=courseware_replace_existing)
+                    courseware_replace_existing=courseware_replace_existing, program_id=programId)
             try:
                 payload = bundle_payload if bundle_payload is not None else json.loads(raw.decode("utf-8-sig"))
                 body = StructuredImportBody.model_validate(payload)
@@ -1742,7 +1753,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 raise HTTPException(422, f"整包必须只含当前第 {lessonNo} 次课；请在该课次行导入")
             body.dryRun = False
             body.onConflict = "overwrite" if force == "1" else "ask"
-            result = _import_structured_body(body, u, db)
+            result = _import_structured_body(body, u, db, program_id=programId)
             item = result["items"][0]
             if not item.get("ok"):
                 raise HTTPException(409, item.get("error") or result.get("message") or "整包导入失败")
@@ -1758,7 +1769,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         extracted = _extract_upload(file, text)
         selected_type = courseType
         if subject == "语文" and not selected_type:
-            p = program(db, int(u.school_id))
+            p = writable_program(db, int(u.school_id), programId)
             existing = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id,
                 Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo))
             selected_type = course_type_for(db, implementation, existing) if existing else ""
@@ -1771,7 +1782,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             plan = {"title": f"作文第{lessonNo}课", "teacherPlan": extracted["text"],
                     "courseType": "writing", "writingPackage": package, "questions": [], "writtenQuestions": []}
             result = _apply_lesson_plan(db, u, subject, lessonNo, plan, extracted["text"],
-                use_literal=False, overwrite=force == "1", source_file=filename)
+                use_literal=False, overwrite=force == "1", source_file=filename, program_id=programId)
             result.update(importMode="local", engine="local", message="作文素材已本地提取，未外发。请进入作文素材审核，核对范文、图片、方法与主题；缺项不能开课。")
             return result
         if courseType:
@@ -1779,7 +1790,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 raise HTTPException(422, "无效的语文课型")
             extracted["courseType"] = courseType
         try:
-            result = _apply_lesson_extract(db, u, subject, lessonNo, force, extracted, source_file=filename or "pasted-text")
+            result = _apply_lesson_extract(db, u, subject, lessonNo, force, extracted, source_file=filename or "pasted-text", program_id=programId)
             visible_images = len(extracted.get("images") or [])
             omitted_images = int(extracted.get("omittedImages") or 0)
             if omitted_images or (visible_images and result.get("engine") != "ai"):
@@ -1814,7 +1825,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             slides_hint=extracted.get("slides") or None,
             use_literal=False,
             overwrite=force == "1",
-            source_materials=extracted.get("images") or [], source_file=filename or "pasted-text",
+            source_materials=extracted.get("images") or [], source_file=filename or "pasted-text", program_id=programId,
         )
         result["importMode"] = "local"
         result["message"] = (
@@ -1844,7 +1855,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         figure_note = ""
         if figures:
             figure_note = f"材料里另外带了 {len(figures)} 张原图，以附图形式一并给你；图片由系统按原题文字匹配，不要猜图片属于哪道题，也不要输出 figureImage 字段。\n"
-        p = program(db, int(u.school_id))
+        p = program(db, int(u.school_id), lesson.program_id)
         prompt = (
             f"下面是一位小学{p.grade}年级{subject}老师单独发来的随堂练习材料（第4环节用）。请只整理材料里已有的题目，不要编造新题，也不要写成教案。\n"
             f"---练习材料开始---\n{extracted['text']}\n---练习材料结束---\n" + figure_note +
@@ -1994,14 +2005,14 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
 
     @router.post("/teacher/weekend/lessons/import/preview")
     def import_preview(subject: str = Form(""), files: list[UploadFile] = File(...),
-                            u: Any = Depends(current_user), db: Any = Depends(get_db)):
+                            programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         """Read every selected file and report what would be imported. No model call, no database write."""
         need(u, "teacher")
         if not files:
             raise HTTPException(400, "请至少选择一个文件")
         if len(files) > MAX_BATCH_FILES:
             raise HTTPException(400, f"一次最多 {MAX_BATCH_FILES} 个文件")
-        p = program(db, int(u.school_id)) if subject in SUBJECTS else None
+        p = writable_program(db, int(u.school_id), programId) if subject in SUBJECTS else None
         items: list[dict[str, Any]] = []
         for item in files:
             name = (item.filename or "").strip()
@@ -2023,11 +2034,13 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
 
     @router.post("/teacher/weekend/lessons/import/batch")
     def import_lessons(subject: str = Form(...), force: str = Form("0"), courseType: str = Form(""), files: list[UploadFile] = File(...),
-                            u: Any = Depends(current_user), db: Any = Depends(get_db)):
+                            programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         """Import several lesson plans in one go: each file's 课次 comes from its name (第03课 / lesson-03).
         One bad file never stops the others and every file reports its own result."""
         need(u, "teacher")
         check_subject(subject)
+        if programId is not None:
+            writable_program(db, int(u.school_id), programId)
         if subject == "语文" and courseType not in COURSE_TYPES:
             raise HTTPException(409, "语文批量导入请先选择课型；同一批次仅导入同一课型。")
         if not files:
@@ -2044,7 +2057,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 extracted = _extract_upload(item, "")
                 if courseType:
                     extracted["courseType"] = courseType
-                got = _apply_lesson_extract(db, u, subject, lesson_no, force, extracted, source_file=name)
+                got = _apply_lesson_extract(db, u, subject, lesson_no, force, extracted, source_file=name, program_id=programId)
                 items.append({"filename": name, "lessonNo": lesson_no, "ok": True, "lessonId": got["lessonId"],
                               "sourceChars": got["sourceChars"], "engine": got.get("engine", ""), "error": ""})
             except HTTPException as exc:
@@ -2212,10 +2225,12 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         return _import_plans(db, u, b.subject, jobs, dry_run=b.dryRun, on_conflict=b.onConflict, program_id=program_id)
 
     @router.post("/teacher/weekend/lessons/import/structured")
-    def import_structured(b: StructuredImportBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def import_structured(b: StructuredImportBody, programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         """Import already-structured lesson plans: no model call, deterministic fields."""
         need(u, "teacher")
-        return _import_structured_body(b, u, db)
+        if programId is not None:
+            writable_program(db, int(u.school_id), programId)
+        return _import_structured_body(b, u, db, program_id=programId)
 
     implementation._import_weekend_structured_bundle = (
         lambda raw_dict, u, db, *, program_id=None: _import_structured_body(
@@ -2392,9 +2407,14 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         return {"message": "教案、习题及本课互动课件已清除，课次和进度表保留，可重新导入", "status": lesson_status(db, u, lesson)}
 
     @router.put("/teacher/weekend/lessons/{lid}")
-    def edit_lesson(lid: int, b: LessonEditBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def edit_lesson(lid: int, b: LessonEditBody, programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher")
         lesson = my_lesson(db, u, lid)
+        if programId is not None:
+            p = writable_program(db, int(u.school_id), programId)
+            if int(lesson.program_id) != int(p.id):
+                raise HTTPException(409, "课次不属于当前备课计划")
+            _assert_lesson_not_in_use(db, lesson)
         if b.title.strip():
             lesson.title = b.title.strip()[:180]
         lesson.core_target, lesson.teacher_plan, lesson.closure_training = b.coreTarget[:1000], b.teacherPlan, b.closureTraining
