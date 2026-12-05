@@ -161,7 +161,7 @@ def _figure(value: Any) -> dict[str, Any]:
     url = str(value.get('data_url') or '')
     if len(url) > 700000 or not _FIGURE_URL.fullmatch(url):
         return {}
-    figure = {'type': 'uploaded_image', 'data_url': url, 'alt': str(value.get('alt') or '原卷插图')[:80]}
+    figure = {'type': 'uploaded_image', 'data_url': url, 'alt': str(value.get('alt') or '原卷插图')[:160]}
     # Keep PDF-verified provenance through written-question validation and storage.
     try:
         question_no = int(value.get('question_no'))

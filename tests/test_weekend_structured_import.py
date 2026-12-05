@@ -203,3 +203,54 @@ with TestClient(app) as client:
     assert len(written) == 1 and "三分之一" in written[0]["stem"]
 print('OK')
 ''', {"TEACHING_DOCUMENT_AI_EGRESS_APPROVED": "1"})
+
+def test_structured_course_pack_preserves_fields_and_keeps_writing_draft(tmp_path):
+    helpers.run_isolated(tmp_path, helpers.COMMON + r"""
+from copy import deepcopy
+
+url = "/teacher/weekend/lessons/import/structured"
+picture = "data:image/jpeg;base64,/9j/2Q=="
+alt = "原图标注" * 25
+item = {
+    "lessonNo": 13, "title": "作文课程包", "unit": "第五单元", "durationMin": 90,
+    "questions": [{"stem": "请选择正确答案", "options": ["甲", "乙"], "correctIndex": 0, "analysis": "原版解析"}],
+    "writtenQuestions": [{"stem": "看图写一句话", "figure": {"type": "uploaded_image", "url": picture, "alt": alt}}],
+    "writingPackage": {"title": "作文课程包", "approved": True, "nodes": [
+        {"id": "task", "kind": "text", "role": "task", "status": "confirmed", "text": "观察后写一段话"}
+    ]},
+}
+with TestClient(app) as client:
+    th, _sh, _sid, _school = setup(client)
+    payload = {"schemaVersion": 1, "subject": "语文", "items": [item]}
+    bad = deepcopy(payload)
+    bad["items"][0]["questions"][0]["explanation"] = "另一版本的解析"
+    response = client.post(url, headers=th, json=bad)
+    assert response.status_code == 422
+    bad = deepcopy(payload)
+    bad["items"][0]["writtenQuestions"][0]["figure"]["data_url"] = "data:image/jpeg;base64,AAAA"
+    assert client.post(url, headers=th, json=bad).status_code == 422
+    bad = deepcopy(payload)
+    bad["items"][0]["writingPackage"]["nodes"] = []
+    assert client.post(url, headers=th, json={**bad, "dryRun": True}).json()["failed"] == 1
+    response = client.post(url, headers=th, json={**payload, "dryRun": True})
+    assert response.json()["ready"] == 1, response.text
+    response = client.post(url, headers=th, json=payload)
+    assert response.json()["imported"] == 1, response.text
+    lid = response.json()["items"][0]["lessonId"]
+    written = client.get(f"/teacher/weekend/lessons/{lid}/written/questions", headers=th).json()["items"]
+    assert written[0]["figure"]["data_url"] == picture and written[0]["figure"]["alt"] == alt
+    choices = client.get(f"/teacher/weekend/lessons/{lid}/questions", headers=th).json()["items"]
+    assert choices[0]["explanation"] == "原版解析"
+    with legacy.SessionLocal() as db:
+        lesson = db.get(legacy.TeachingLesson, lid)
+        assert (lesson.unit, lesson.duration_min, lesson.published) == ("第五单元", 90, False)
+        pair = legacy.Base.metadata.tables["lesson_import_pairs"]
+        raw = db.scalar(select(pair.c.meta_json).where(pair.c.lesson_id == lid))
+        import json
+        writing = json.loads(raw)
+        assert not writing["approved"] and writing["nodes"][0]["status"] == "pending"
+        assert writing["nodes"][0]["text"] == "观察后写一段话"
+    assert client.post(url, headers=th, json={**payload, "onConflict": "skip"}).json()["blocked"] == 1
+    assert client.post(url, headers=th, json={**payload, "onConflict": "overwrite"}).json()["failed"] == 1
+print("OK")
+""")

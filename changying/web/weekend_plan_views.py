@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import Column, DateTime, Integer, String, Table, UniqueConstraint, delete, func, insert, select, update
 
 from changying.services import lesson_markdown, weekend_plan_history as history
@@ -339,6 +339,15 @@ class ParseBody(BaseModel):
     text: str
 
 
+def _import_legacy_alias(values: Any, main: str, legacy: str) -> Any:
+    if not isinstance(values, dict) or legacy not in values:
+        return values
+    value, old_value = values.get(main), values[legacy]
+    if value and old_value and value != old_value:
+        raise ValueError(f"{main} 与 {legacy} 不一致，请核对原包")
+    return {**values, main: value or old_value or ""}
+
+
 class PlanQuestionBody(BaseModel):
     """One choice question of a structured lesson plan (no model involved)."""
 
@@ -348,14 +357,24 @@ class PlanQuestionBody(BaseModel):
     explanation: str = Field(default="", max_length=300)
     knowledge: str = Field(default="", max_length=160)
 
+    @model_validator(mode="before")
+    @classmethod
+    def analysis_alias(cls, values: Any) -> Any:
+        return _import_legacy_alias(values, "explanation", "analysis")
+
 
 class PlanWrittenFigureBody(BaseModel):
     """An optional source picture attached to one written question."""
 
     type: Literal["uploaded_image"] = "uploaded_image"
     data_url: str = Field(default="", max_length=700000)
-    alt: str = Field(default="", max_length=80)
+    alt: str = Field(default="", max_length=160)
     question_no: int | None = Field(default=None, ge=1, le=999)
+
+    @model_validator(mode="before")
+    @classmethod
+    def figure_url_alias(cls, values: Any) -> Any:
+        return _import_legacy_alias(values, "data_url", "url")
 
 
 class PlanWrittenBody(BaseModel):
@@ -377,6 +396,9 @@ class PlanLessonBody(BaseModel):
     coreTarget: str = Field(default="", max_length=1000)
     teacherPlan: str = Field(default="", max_length=MAX_TEXT_CHARS)
     courseType: Literal["reading", "writing"] | None = None
+    durationMin: int | None = Field(default=None, ge=1, le=480)
+    unit: str | None = Field(default=None, max_length=120)
+    writingPackage: dict[str, Any] | None = None
     readingPlan: str = Field(default="", max_length=MAX_TEXT_CHARS)
     writingPlan: str = Field(default="", max_length=MAX_TEXT_CHARS)
     ppt: list[str] = Field(default_factory=list)
@@ -1486,13 +1508,16 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                       ppt_json=json.dumps(slides, ensure_ascii=False),
                       examples_json=json.dumps(original_examples or _content_lines(data.get("examples")), ensure_ascii=False),
                       closure_training=_homework_from_source(source_text, str(data.get("closureTraining") or "")),
-                      unit=(row.school_unit if row and row.school_unit else "")[:120] or "待配置单元", published=False, updated_at=now)
+                      unit=(data.get("unit") or (row.school_unit if row and row.school_unit else "")[:120]
+                            or "待配置单元"), published=False, updated_at=now)
+        if data.get("durationMin") is not None:
+            fields["duration_min"] = data["durationMin"]
         if not fields["core_target"].strip() and not _lines(data.get("examples")):
             fields["core_target"] = fields["title"]            # a real (non-placeholder) target, so the lesson counts as prepared
         before = None
         if lesson is None:
-            lesson = Lesson(school_id=u.school_id, program_id=p.id, subject=subject, lesson_no=lessonNo, duration_min=120,
-                            writing_plan=str(data.get("writingPlan") or ""), **fields)
+            lesson = Lesson(school_id=u.school_id, program_id=p.id, subject=subject, lesson_no=lessonNo,
+                            writing_plan=str(data.get("writingPlan") or ""), **({"duration_min": 120} | fields))
             db.add(lesson)
             db.flush()
         else:
@@ -2071,7 +2096,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         return {"items": items, "imported": imported, "failed": failed,
                 "message": f"成功导入 {imported} 节，失败 {failed} 节" + ("（失败的文件可以单独重试）" if failed else "")}
 
-    def _plan_from_body(item: PlanLessonBody) -> dict[str, Any]:
+    def _plan_from_body(item: PlanLessonBody, subject: str) -> dict[str, Any]:
         """Validate one structured lesson and convert it to the internal plan shape."""
         questions = []
         for index, q in enumerate(item.questions, start=1):
@@ -2092,13 +2117,35 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             hints = [str(h).strip() for h in w.hints if str(h).strip()]
             if hints and len(hints) != 3:
                 raise HTTPException(422, f"第 {index} 道简答题的 hints 要么不填，要么正好 3 条")
+            figure = w.figure.model_dump(exclude_none=True) if w.figure else {}
+            # Never fetch remote URLs or silently make a picture question text-only.
+            if figure.get("data_url") and not valid_written_questions([{"stem": "图", "figure": figure}])[0]["figure"]:
+                raise HTTPException(422, f"第 {index} 道书面题的配图须为内嵌 PNG/JPEG")
             written.append({"type": kind, "material": w.material.strip(), "stem": w.stem.strip(),
                             "reference": w.reference.strip(), "hints": hints,
-                            "figure": w.figure.model_dump(exclude_none=True) if w.figure else {}})
+                            "figure": figure})
         plan = {"title": item.title.strip(), "coreTarget": item.coreTarget.strip(), "teacherPlan": item.teacherPlan,
                 "courseType": item.courseType, "readingPlan": item.readingPlan, "writingPlan": item.writingPlan,
                 "ppt": [str(x) for x in item.ppt], "examples": [str(x) for x in item.examples],
                 "closureTraining": item.closureTraining, "questions": questions, "writtenQuestions": written}
+        if item.durationMin is not None:
+            plan["durationMin"] = item.durationMin
+        if item.unit is not None and item.unit.strip():
+            plan["unit"] = item.unit.strip()
+        if item.writingPackage is not None:
+            if subject != "语文" or item.courseType not in (None, "writing"):
+                raise HTTPException(422, "作文素材包仅可导入语文作文课")
+            from changying.services.writing_lesson import writing_inventory
+            raw = json.dumps({"items": [{"writingPackage": item.writingPackage}]}, ensure_ascii=False,
+                             sort_keys=True).encode("utf-8")
+            try:
+                nodes = item.writingPackage.get("nodes")
+                if not isinstance(nodes, list) or not nodes or any(not isinstance(n, dict) for n in nodes):
+                    raise ValueError("缺少有效作文素材")
+                plan["writingPackage"] = writing_inventory(raw, "writing.json")
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                raise HTTPException(422, "作文整包内容无效：" + str(exc)) from exc
+            plan["courseType"] = "writing"
         if not (plan["title"] or plan["coreTarget"] or plan["examples"] or plan["ppt"] or questions or written):
             raise HTTPException(422, "这一节没有任何内容（title / coreTarget / examples / ppt / 题目 全空）")
         return plan
@@ -2106,7 +2153,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
     def _plan_fingerprint(plan: dict[str, Any]) -> str:
         """Content hash of the payload only; the identity (subject / lessonNo) stays out of it."""
         payload = json.dumps({k: plan.get(k) for k in ("title", "coreTarget", "teacherPlan", "courseType", "readingPlan", "writingPlan", "ppt", "examples",
-                                                       "closureTraining", "questions", "writtenQuestions")},
+                                                       "closureTraining", "questions", "writtenQuestions", "durationMin", "unit", "writingPackage")},
                              ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(lesson_markdown.canonical(payload).encode("utf-8")).hexdigest()
 
@@ -2142,7 +2189,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         results: list[dict[str, Any]] = []
         imported = 0
         for job in jobs:
-            base = {"filename": job.get("filename") or "", "lessonNo": job.get("lessonNo")}
+            base = {"filename": job.get("filename") or "", "lessonNo": job.get("lessonNo"), "programId": p.id}
             plan = job.get("plan")
             if plan is None:
                 results.append({**base, "ok": False, "status": "invalid", "error": job.get("error") or "内容无法解析"})
@@ -2159,6 +2206,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                         results.append({**base, "ok": False, "status": "conflict", "contentHash": fingerprint,
                                         "error": "这节课已有教案；确认覆盖请把 onConflict 设为 overwrite"})
                         continue
+                    if plan.get("writingPackage"):
+                        raise HTTPException(409, "作文素材整包仅可导入新课；原课及其审核保留")
                     _assert_lesson_not_in_use(db, lesson)
                 if dry_run:
                     results.append({**base, "ok": True, "status": "ready", "contentHash": fingerprint})
@@ -2216,7 +2265,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             try:
                 jobs.append({
                     "lessonNo": item.lessonNo,
-                    "plan": _plan_from_body(item),
+                    "plan": _plan_from_body(item, b.subject),
                     "sourceText": "",
                     "coursewarePages": courseware_pages,
                 })
