@@ -156,15 +156,27 @@ def test_junior_sprints_battle_isolation_and_welcome_link():
 
 
 def test_primary_1_to_6_maps_and_sprints_expansion():
-    # 小学语文 1-6、英语 3-6 每节点扩容至 10 题
+    # 小学语文 1-6、英语 3-6 每节点保留原有 10 题。
     for g in range(1, 7):
         for n in cbm.NODES_BY_GRADE[g]:
             assert len(cbm.QUESTION_BANK[n["key"]]) == 10
         assert any("易错积累与阅读提分" in s["title"] for s in ces.list_sprints("语文", grade=g))
         assert any("易错辨析与思维压轴" in s["title"] for s in mes.list_sprints("数学", grade=g))
+    # 语法专项只给目标节点新增独立题，不替换原有题。
     for g in (3, 4, 5, 6):
+        prefix = "" if g == 5 else f"G{g}-"
+        extended = {f"{prefix}E{i}-1" for i in range(1, (3 if g <= 4 else 2) + 1)}
         for n in ebm.NODES_BY_GRADE[g]:
-            assert len(ebm.QUESTION_BANK[n["key"]]) == 10
+            key = n["key"]
+            pool = ebm.QUESTION_BANK[key]
+            bonus_id = f"{key}-grammar-extra-1"
+            original = [q for q in pool if q["id"] != bonus_id]
+            assert len({q["id"] for q in original}) == len(original) == 10
+            bonus = [q for q in pool if q["id"] == bonus_id]
+            assert len(bonus) == int(key in extended)
+            if bonus:
+                assert bonus[0]["questionType"] == "grammar_choice" and bonus[0]["grade"] == g
+                assert bonus[0]["text"] not in {q["text"] for q in original}
         assert any("语法纠错与语篇综合" in s["title"] for s in ees.list_sprints("英语", grade=g))
     # 小学数学 G1-G4, G6 单节点池扩容至 12 题
     for g in (1, 2, 3, 4, 6):
