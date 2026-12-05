@@ -44,6 +44,18 @@ def test_asset_folder_holds_exactly_the_compiled_manifest_scripts():
     assert not shipped - compiled, f'stale payloads no longer in manifest: {sorted(shipped - compiled)}'
 
 
+def test_knowledge_battle_route_has_current_safari_script_manifest_entry():
+    from app import app
+    from fastapi.testclient import TestClient
+
+    with TestClient(app) as client:
+        response = client.get('/v1/knowledge-battle', headers={'User-Agent': IPAD, 'Accept-Encoding': 'identity'})
+
+    assert response.status_code == 200
+    assert response.headers['x-changying-safari12'] == 'compiled-v1'
+    assert 'id="sceneBtn"' in response.text
+
+
 def test_actual_entry_cache_and_modern_representation(tmp_path):
     rendered = Path(tempfile.gettempdir()) / 'safari12-rendered.html'
     if isolated('test_actual_entry_cache_and_modern_representation', tmp_path): return
