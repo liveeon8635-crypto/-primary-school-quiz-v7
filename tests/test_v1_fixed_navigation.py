@@ -5,10 +5,11 @@ from changying.web.v1_classic_unified_top import V1_CLASSIC_UNIFIED_SNIPPET
 def test_v1_capsule_is_fixed_on_desktop_and_a_bottom_bar_on_mobile():
     # The capsule used to be position:sticky and drifted away on mobile when the page scrolled.
     html = v1_html()
-    assert ".cy-seg{position:fixed;left:clamp(8px,1.6vw,20px);top:113px;" in html
+    # Keep the simple Safari fallback before the responsive declaration.
+    assert ".cy-seg{position:fixed;left:12px;left:clamp(8px,1.6vw,20px);top:113px;" in html
     assert ".cy-seg{position:sticky" not in html
     # desktop: the layout reserves the capsule's width so content never sits underneath it
-    assert "padding-left:calc(84px + clamp(8px,1.6vw,20px) + 4px)" in html
+    assert "padding-left:102px;padding-left:calc(84px + clamp(8px,1.6vw,20px) + 4px)" in html
 
     mobile = html[html.index("@media(max-width:720px)"):]
     assert ".cy-seg{top:auto;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));" in mobile
