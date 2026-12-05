@@ -213,7 +213,7 @@ with TestClient(app) as client:
     with legacy.SessionLocal() as db:
         ledger = db.execute(select(legacy.PointLedger).where(
             legacy.PointLedger.idempotency_key == f"battle:{first_data['matchID']}:{sid}")).scalars().all()
-        assert len(ledger) == 1
+        assert len(ledger) == 0  # New explicit forfeits earn no completion points.
 
     for n in range(3, 11):
         started = client.post("/student/battle/start", headers=sh,
@@ -419,6 +419,7 @@ with TestClient(app) as client:
                 row = db.execute(select(matches).where(matches.c.id == mid)).first()
                 snapshot = json.loads(row.player_snapshot_json)
                 snapshot.pop("difficulty")
+                snapshot.pop("explicit_forfeit_no_points")
                 db.execute(update(matches).where(matches.c.id == mid).values(
                     player_snapshot_json=json.dumps(snapshot)))
                 db.commit()
@@ -438,3 +439,43 @@ print("GHOST_DIFFICULTY_OK")
 def test_battle_ghost_difficulty_route_and_trophy_rewards(tmp_path):
     out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_DIFFICULTY_FLOW)
     assert "GHOST_DIFFICULTY_OK" in out
+
+
+GHOST_FORFEIT_OVERTIME = r"""
+from datetime import datetime, timedelta
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from changying.web.battle_views import register_battle_tables, register_battle_profile_table
+with TestClient(app) as client:
+    _, sh, sid, _ = setup(client)
+    matches, _ = register_battle_tables(legacy)
+    profiles = register_battle_profile_table(legacy)
+    client.get("/student/battle/status", headers=sh)
+    with legacy.SessionLocal() as db:
+        db.execute(update(profiles).where(profiles.c.student_id==sid).values(trophies=105))
+        db.commit()
+    start = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"ghost-forfeit-in-overtime"})
+    assert start.status_code == 200, start.text
+    mid = start.json()["matchID"]
+    now = datetime.utcnow()
+    with legacy.SessionLocal() as db:
+        row = db.execute(select(matches).where(matches.c.id==mid)).first()
+        ext = json.loads(row.ext_json)
+        ext.update(inOvertime=True, overtimeStartedAt=now.isoformat(), overtimeStartCrowns={"p1":0,"p2":0})
+        db.execute(update(matches).where(matches.c.id==mid).values(started_at=now-timedelta(seconds=185),ext_json=json.dumps(ext)))
+        db.commit()
+    state = client.get("/student/battle/status", headers=sh).json()["activeMatch"]
+    assert state["matchID"]==mid and state["inOvertime"] is True and state["overtimeSeconds"]>0
+    for _ in range(2):
+        response = client.post(f"/student/battle/{mid}/finish", headers=sh, json={"forfeit":True})
+        assert response.status_code == 200, response.text
+        out=response.json()
+        assert (out["status"],out["reason"],out["newTrophies"],out["pointsAwarded"])==("finished","forfeit",100,0),out
+    assert client.get("/student/battle/status", headers=sh).json()["activeMatch"] is None
+print("GHOST_FORFEIT_OVERTIME_OK")
+"""
+
+
+def test_ghost_forfeit_resumes_overtime_and_settles_once(tmp_path):
+    out = helpers.run_isolated(tmp_path, helpers.COMMON + GHOST_FORFEIT_OVERTIME)
+    assert "GHOST_FORFEIT_OVERTIME_OK" in out

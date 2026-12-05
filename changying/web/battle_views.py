@@ -471,8 +471,13 @@ def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: dateti
     current_time = now or datetime.utcnow()
     config = _config_for_match(row.grade)
     payload["matchSeconds"] = max(0, ceil(config.match_duration - (current_time - row.started_at).total_seconds()))
+    if row.status == "active" and ext.get("inOvertime") and ext.get("overtimeStartedAt"):
+        overtime_start = datetime.fromisoformat(ext["overtimeStartedAt"])
+        payload["inOvertime"] = True
+        payload["overtimeSeconds"] = max(0, ceil(rules.OVERTIME_SECONDS - (current_time - overtime_start).total_seconds()))
     payload["questionSeconds"] = config.question_time_limit
     payload["pickSeconds"] = config.tower_pick_timeout
+    payload["forfeitLossCap"] = 10 if "difficulty" in player_snapshot else 0
     payload["towerTargets"] = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
     if row.status == "finished":
         payload["wrongItems"] = _get_match_wrong_items(db, rounds, int(row.id))
@@ -501,14 +506,14 @@ def _finish(
     if locked.status == "finished":
         return _summary(locked)
     db.execute(select(implementation.User.id).where(implementation.User.id == user.id).with_for_update()).first()
-    points = {"win": 10, "draw": 5, "loss": 3}[result]
+    snapshot = _load_json(locked.player_snapshot_json, {})
+    points = 0 if reason == "forfeit" and snapshot.get("explicit_forfeit_no_points") else {"win": 10, "draw": 5, "loss": 3}[result]
     awarded = pcore.award_once(POINTS_CONFIG, implementation, db, user, source="battle", raw_points=points,
                                reason=f"知识对战{ {'win':'获胜','draw':'平局','loss':'完成'}[result] }",
                                note=f"对局 #{int(row.id)} 结算奖励", idempotency_key=f"battle:{int(row.id)}:{int(user.id)}",
-                               related_id=int(row.id), now_utc=now)
+                               related_id=int(row.id), now_utc=now) if points else {"awarded": 0}
     profile = _get_or_create_profile(db, profiles, int(user.school_id), int(user.id), now=now, lock=True)
     old_trophies = int(profile.trophies or 0) if profile is not None else 0
-    snapshot = _load_json(locked.player_snapshot_json, {})
     difficulty = str(snapshot.get("difficulty", "medium"))
     if "difficulty" not in snapshot:
         # A match opened before this feature keeps the rules shown at kickoff.
@@ -747,6 +752,7 @@ def install_battle_views(implementation: Any) -> Any:
         rng.shuffle(sampled)
         selected = _pick_questions(sampled, counts, caps)
         snapshot["round_count"] = len(selected)
+        snapshot["explicit_forfeit_no_points"] = True
         snapshot["config"] = {"question_time_limit": config.question_time_limit,
                               "tower_pick_timeout": config.tower_pick_timeout,
                               "round_count": config.round_count}
@@ -997,7 +1003,9 @@ def install_battle_views(implementation: Any) -> Any:
         ensure(db)
         match = _row(db, matches, match_id, user, lock=True)
         if match.status == "finished":
-            return _summary(match)
+            result = _summary(match)
+            result["wrongItems"] = _get_match_wrong_items(db, rounds, match_id)
+            return result
         now = datetime.utcnow()
         boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
         elapsed = (now - match.started_at).total_seconds()
@@ -1013,7 +1021,11 @@ def install_battle_views(implementation: Any) -> Any:
             db.execute(update(matches).where(matches.c.id == match.id).values(ext_json=json.dumps(match_ext, ensure_ascii=False)))
             db.commit()
             return {"status": "active", "inOvertime": True, "overtimeSeconds": rules.OVERTIME_SECONDS, "crowns": crowns}
-        if body.forfeit and elapsed < config.match_duration:
+        ot_start = match_ext.get("overtimeStartedAt")
+        overtime_open = in_overtime and bool(ot_start) and (
+            now - datetime.fromisoformat(ot_start)
+        ).total_seconds() < rules.OVERTIME_SECONDS
+        if body.forfeit and (elapsed < config.match_duration or overtime_open):
             result, reason = "loss", "forfeit"
         elif in_overtime:
             ot_start_raw = match_ext.get("overtimeStartedAt")
