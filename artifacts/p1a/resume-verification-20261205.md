@@ -73,4 +73,4 @@
 - 最终 Safari 构建及漂移检查成功：54 routes、78 scripts、missing=[]、extra=[]，详见 `resume-safari-build-20261205.log` / `resume-safari-check-20261205.log`。
 - `git -c core.whitespace=cr-at-eol diff --check` 通过；22 个反馈相关 Python 函数与准确 main 的 AST 比较无差异。受保护路径未改。
 - 最终课堂截图已查看，按钮未越出移动视口；浏览器测试核对隐藏/收起按钮均至少 44×44px。Browser pane 最终重启后停留在 `/start` 未完成身份识别，普通初始化未观察到反馈/Freeman 请求；该轮不计为成功的真实账号问答验收。此前正常账号导航观察和最终 fixture 交互分别保留，不能互相替代。
-- 本轮不会以历史 CI 或定向测试替代当前 PR-head CI；PR 保持 Draft，交付后等待负责人审核。当前会话绑定 PR 1277 的自动审批被拒绝，因此未通过绑定工具读取新 head 的 CI，也不自行轮询。真实 iPad 仍为 `REAL_DEVICE_UNVERIFIED`。
+- 首次交付时绑定 PR 的自动审批被拒绝；用户随后明确授权，已绑定 PR 1277 并开启自动修复。应用报告 `e4eeb270` 远端 smoke 为 2050 passed / 24 failed / 27 skipped，guard passed。与准确 main 的 27 项失败对照，新增 1 项邀请测试 DOM fixture 失败、消除 4 项 Safari 编译漂移失败、保留 23 项基线失败。本次以 `5215771c` 补齐 fixture 的标准 `setAttribute`，未改生产代码或放宽原断言；详见 `autofix-smoke-20261205.md`。本地定向结果不能替代新 head 远端 CI，PR 保持 Draft，真实 iPad 仍为 `REAL_DEVICE_UNVERIFIED`。
