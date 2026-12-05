@@ -29,6 +29,7 @@ from changying.services.builtin_question_bank import built_in_question_specs
 from changying.services import chinese_builtin_map, english_builtin_map, math_builtin_map
 from changying.web.arena_wrongbook import record_arena_outcomes, register_arena_wrongbook_table
 from changying.web import battle_maps as bmaps
+from changying.web.battle_bgm import install_battle_bgm_routes
 from changying.web.math_arena_views import register_math_arena_tables
 from changying.web.chinese_arena_views import register_chinese_arena_tables
 from changying.web.english_arena_views import register_english_arena_tables
@@ -597,6 +598,7 @@ def install_battle_views(implementation: Any) -> Any:
     current_user, get_db, need = implementation.current_user, implementation.get_db, implementation.need
     router = APIRouter()
     bmaps.install_battle_map_routes(router)
+    install_battle_bgm_routes(router)
 
     def check_student(user: Any) -> None:
         need(user, "student")

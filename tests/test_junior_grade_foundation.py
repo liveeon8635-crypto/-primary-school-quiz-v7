@@ -156,8 +156,6 @@ def test_junior_sprints_battle_isolation_and_welcome_link():
     assert "mapId:'chentang'" in bp_src and "mapId:'jingwei'" in bp_src
     assert "mapId:'maliang'" in bp_src and "mapId:'wukong'" in bp_src
     assert "setGroundMap(map.imageUrl)" in bp_src
-    assert "else if(bgmOn){startBgm()}" in bp_src
-    assert "if(bgmOn){unlockAudio();startBgm()}else{stopBgm()}" in bp_src
 
 
 def test_primary_1_to_6_maps_and_sprints_expansion():
