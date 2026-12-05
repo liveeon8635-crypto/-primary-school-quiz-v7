@@ -17,7 +17,10 @@ from sqlalchemy import select
 
 from changying.services.builtin_question_bank_chinese import grade5_chinese_specs
 from changying.services.builtin_question_bank_english import grade5_english_specs
-from changying.services.language_question_quality import language_semantic_family_fields
+from changying.services.language_question_quality import (
+    language_judgement_source_stem,
+    language_semantic_family_fields,
+)
 from changying.services.textbook_registry import (
     CHINESE_G5_TEXTBOOK,
     ENGLISH_G5_TEXTBOOK,
@@ -639,11 +642,7 @@ def _rich_language_variants(
             ]
             use_correct = knowledge_index % 2 == 0 or not distractors
             claimed = judge_answer if use_correct else distractors[0]
-            stem = str(judge_source["text"]).strip().rstrip("?？")
-            for suffix in ("的一项是", "的一项", "的是"):
-                if stem.endswith(suffix) and len(stem) > len(suffix) + 2:
-                    stem = stem[: -len(suffix)]
-                    break
+            stem = language_judgement_source_stem(judge_source["text"])
             judge = dict(judge_source)
             if english:
                 judge_text = f"Is this answer correct? {stem} — {claimed}"

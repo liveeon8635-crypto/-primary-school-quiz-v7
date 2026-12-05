@@ -318,3 +318,34 @@ def test_objective_one_token_english_cloze_keeps_text_input_shape():
         answer="are",
     )
     assert language_choice_repair(question) is None
+
+
+def test_shortened_judgement_keeps_reviewed_source_and_does_not_guess(monkeypatch):
+    from changying.services import language_question_quality as quality
+
+    first = {"knowledge": "字形辨析", "text": "下列词语书写正确的一项是？",
+             "options": ["正确甲", "错误乙"], "correct_index": 0}
+    second = {"knowledge": "字形辨析", "text": "下列词语书写正确的是？",
+              "options": ["正确丙", "正确甲"], "correct_index": 0}
+    monkeypatch.setattr(quality, "_baseline_rows", lambda _: [first, second])
+
+    def family(row):
+        return quality.language_semantic_family_fields(subject="语文", **row)
+
+    item = SimpleNamespace(
+        subject="语文", knowledge=first["knowledge"],
+        text="判断下面的作答是否正确：下列词语书写正确 —— 正确甲",
+        options_json=json.dumps(["正确", "错误"], ensure_ascii=False),
+        question_type="true_false", correct_index=0,
+    )
+    assert quality.language_semantic_family(item) == family(first)
+    item.correct_index = 1
+    assert quality.language_semantic_family(item) == family(second)
+
+    item.correct_index = 0
+    monkeypatch.setattr(quality, "_baseline_rows", lambda _: [
+        first, {**second, "correct_index": 1},
+    ])
+    assert quality.language_semantic_family(item) not in {family(first), family(second)}
+    item.text = "判断下面的作答是否正确：下列词语书写正确的一项是 —— 正确甲"
+    assert quality.language_semantic_family(item) == family(first)
