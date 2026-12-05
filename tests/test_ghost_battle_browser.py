@@ -178,3 +178,68 @@ def test_ghost_submit_explains_unavailable_and_restores_primary_action(kind, wai
         else:
             assert answers[0]["selected_index"] == 0
         browser.close()
+
+
+@pytest.mark.parametrize("state", ["ready", "daily_limit", "resume", "curfew"])
+def test_ghost_start_button_keeps_readable_style_under_production_theme(state):
+    active = {"matchID": 42, "roundCount": 12, "roundIndex": 0, "matchSeconds": 100,
+              "questionSeconds": 20, "secondsRemaining": 20,
+              "question": {"subject": "数学", "text": "测试题", "options": ["一", "二"]}}
+    status = {"grade": 5, "usedToday": 0, "remainingToday": 5,
+              "dailyLimit": 5, "supported": True}
+    if state == "daily_limit":
+        status.update(usedToday=5, remainingToday=0)
+    elif state == "resume":
+        status["activeMatch"] = active
+    elif state == "curfew":
+        status["curfew"] = {"active": True, "message": "夜间休息保护中"}
+    starts = []
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        page.add_init_script("localStorage.setItem('v717Token','synthetic-test-token')")
+
+        def route(r):
+            url = r.request.url
+            if url.endswith("/v1/knowledge-battle"):
+                r.fulfill(content_type="text/html; charset=utf-8", body=battle_page_html())
+            elif url.endswith("/student/battle/status"):
+                r.fulfill(json=status)
+            elif url.endswith("/student/battle/start"):
+                starts.append(r.request.post_data_json)
+                r.fulfill(json=active)
+            else:
+                r.fulfill(status=404, body="")
+
+        page.route("**/*", route)
+        page.goto("http://battle.test/v1/knowledge-battle")
+        expect = playwright.expect
+        start = page.locator("#start")
+        # Ensure this is the real server-rendered theme that used to override the button.
+        assert "--cy-tactile-hi" in page.locator("#cy-mythology-ui-css").text_content()
+        if state == "ready":
+            expect(start).to_have_text("开始对战")
+            expect(start).to_be_enabled()
+            expect(start).to_have_css("background-color", "rgb(65, 104, 220)")
+            assert "rgb(118, 88, 216)" in start.evaluate("el => getComputedStyle(el).backgroundImage")
+            start.click()
+            expect(page.locator("#gamebox")).to_be_visible()
+            page.locator(".option").first.click()
+            submit = page.locator("#submit")
+            expect(submit).to_be_enabled()
+            expect(submit).to_have_css("background-color", "rgb(65, 104, 220)")
+            assert "rgb(118, 88, 216)" in submit.evaluate("el => getComputedStyle(el).backgroundImage")
+            assert len(starts) == 1
+        else:
+            if state == "daily_limit":
+                expect(start).to_have_text("今日场次已用完")
+            elif state == "resume":
+                expect(page.locator("#ghostContinue")).to_be_visible()
+            else:
+                expect(start).to_contain_text("夜间休息保护中")
+            expect(start).to_be_disabled()
+            expect(start).to_have_css("opacity", "1")
+            expect(start).to_have_css("background-color", "rgb(233, 239, 255)")
+            expect(start).to_have_css("color", "rgb(36, 69, 157)")
+            assert not starts
+        browser.close()

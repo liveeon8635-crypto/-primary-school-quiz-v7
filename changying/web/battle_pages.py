@@ -168,9 +168,9 @@ button{font:inherit;cursor:pointer}
 .pvp-code-big{font-size:20px;font-weight:900;letter-spacing:4px;color:#2b4fc4;margin:4px 0}
 .king-choice{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0;color:#182653;font-size:12px;font-weight:800}
 .king-choice select{font:inherit;padding:4px 8px;border-radius:9px;border:1px solid #ccd5ea;background:#fff;color:#182653}
-.primary{width:100%;height:40px;border:0;border-radius:12px;background:linear-gradient(90deg,#4168dc,#7658d8);color:#fff;font-weight:900;font-size:13px;margin-top:6px;box-shadow:0 5px 14px rgba(66,83,191,.28)}
-.primary:disabled{opacity:.45}
-.primary.ghost-submit:disabled{opacity:1;background:#e9efff;color:#24459d;box-shadow:inset 0 0 0 1px #bdccf4;cursor:not-allowed}
+/* Keep arena controls separate from the shared button.primary mythology skin. */
+.battle-primary{-webkit-appearance:none;appearance:none;width:100%;height:40px;border:0;border-radius:12px;background:#4168dc linear-gradient(90deg,#4168dc,#7658d8);color:#fff;font-weight:900;font-size:13px;margin-top:6px;box-shadow:0 5px 14px rgba(66,83,191,.28)}
+.battle-primary:disabled{opacity:1;background:#e9efff;color:#24459d;box-shadow:inset 0 0 0 1px #bdccf4;cursor:not-allowed}
 .meter{display:flex;justify-content:space-between;align-items:center;color:#5c6882;font-size:11px;margin-bottom:5px}
 .timer{color:#d24d45;font-weight:900}
 .q-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
@@ -261,7 +261,7 @@ button{font:inherit;cursor:pointer}
     <div id="skillGrid" class="skill-grid"></div>
     <label class="king-choice">幽灵难度<select id="ghostDifficulty"><option value="beginner">初级 · 胜利 +20 杯</option><option value="medium" selected>中级 · 胜利 +30 杯</option><option value="advanced">高级 · 胜利 +40 杯</option></select></label><div class="hint">平局 +5 杯；失败 −10 杯，当前段位有保护线。</div>
     <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
-    <button id="start" class="primary" disabled>⚔️ 开始幽灵对战</button>
+    <button id="start" class="battle-primary" disabled>⚔️ 开始幽灵对战</button>
      <div id="ghostResume" class="pvp-panel hidden">
        <p>还有一场未结束的幽灵对战，计时仍在继续。</p>
        <button id="ghostContinue" type="button" class="tts-btn">继续本局</button>
@@ -308,7 +308,7 @@ button{font:inherit;cursor:pointer}
       <div id="targetTitle" class="target-title">答对了！选择目标 <span id="targetTimer">5</span> 秒</div>
       <div class="target-grid"><button class="target" data-target="guard:0">左守卫</button><button class="target" data-target="king">王塔</button><button class="target" data-target="guard:1">右守卫</button></div>
     </div>
-    <button id="submit" class="primary" disabled>提交答案</button>
+    <button id="submit" class="battle-primary" disabled>提交答案</button>
     <div id="hint" class="hint"></div>
   </div>
   <div id="resultbox" class="resultbox hidden">
@@ -322,7 +322,7 @@ button{font:inherit;cursor:pointer}
       <a class="wrong-book-btn" href="/classic?page=wrongbook">查看我的错题本</a>
     </div>
     <button id="posterBtn" type="button" class="tts-btn" style="margin-bottom:8px;width:100%;justify-content:center;padding:8px 0;font-weight:800">📸 生成专属战报海报（可保存转发）</button>
-    <button id="again" class="primary">再来一场</button>
+    <button id="again" class="battle-primary">再来一场</button>
   </div>
   <div id="error" class="error"></div>
 </section>
@@ -354,7 +354,7 @@ button{font:inherit;cursor:pointer}
       <b>4. 段位解锁地图与三种模式</b>
       青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。幽灵对战按初/中/高级结算：胜分别 +20/+30/+40 杯，平 +5 杯，负 −10 杯（当前段位保护线生效）；真人排位保持原规则，4 位房间码好友约战为友谊切磋、不掉杯且照常收录错题本。
     </div>
-    <button id="rulesClose" type="button" class="primary">我知道了，开始挑战！</button>
+    <button id="rulesClose" type="button" class="battle-primary">我知道了，开始挑战！</button>
   </div>
 </div></main>
 <script>
