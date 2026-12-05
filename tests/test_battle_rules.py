@@ -354,19 +354,19 @@ def test_battle_maps_tiers_and_trophy_protection():
     assert tier_for_trophies(260)["tier"] == "gold"
     assert tier_for_trophies(500)["tier"] == "king"
 
-    # 胜 +30, 平 +5, 负 -10
+    # 胜 +30，平 +5；失败不扣奖杯。
     assert apply_trophy_delta(80, "win") == (110, 30)
     assert apply_trophy_delta(80, "draw") == (85, 5)
-    assert apply_trophy_delta(80, "loss") == (70, -10)
+    assert apply_trophy_delta(80, "loss") == (80, 0)
 
-    # 大段保护：白银 105 输一局最多扣到 100，不掉回青铜
-    assert apply_trophy_delta(105, "loss") == (100, -5)
+    # 不同段位失败时均保留原有奖杯。
+    assert apply_trophy_delta(105, "loss") == (105, 0)
     assert apply_trophy_delta(100, "loss") == (100, 0)
     assert apply_trophy_delta(0, "loss") == (0, 0)
 
     maps_bronze = maps_for_trophies(0)
     assert len(maps_bronze) == 4
-    assert [m["unlocked"] for m in maps_bronze] == [True, False, False, False]
+    assert [m["unlocked"] for m in maps_bronze] == [True, True, True, True]
     assert all(m["imageUrl"].startswith("/v1/battle-maps/") for m in maps_bronze)
 
     unlocked = newly_unlocked_map(80, 110)
