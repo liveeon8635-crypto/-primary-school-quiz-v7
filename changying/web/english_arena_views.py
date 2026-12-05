@@ -820,7 +820,7 @@ def install_english_arena_views(implementation: Any) -> APIRouter:
             "role": u.role,
             "subject": "英语",
             "totalNodes": len(ebm.ENGLISH_G5_NODES),
-            "totalSprints": len(ees.ENGLISH_G5_SPRINTS),
+            "totalSprints": len(ees.list_sprints()),
             "items": items,
         }
 
@@ -846,7 +846,7 @@ def install_english_arena_views(implementation: Any) -> APIRouter:
             "role": "parent",
             "subject": "英语",
             "totalNodes": len(ebm.ENGLISH_G5_NODES),
-            "totalSprints": len(ees.ENGLISH_G5_SPRINTS),
+            "totalSprints": len(ees.list_sprints()),
             "items": items,
         }
 

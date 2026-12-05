@@ -102,17 +102,24 @@ def test_all_english_grades_3_4_5_6_maps_and_sprints_with_age_assists():
                 if qt in ("word_spell", "sentence_fill"):
                     assert pub.get("firstLetterHint"), f"English G{g} {q['id']} missing firstLetterHint"
                     assert pub.get("assistChunks"), f"English G{g} {q['id']} missing assistChunks"
-                if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+                if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
                     assert ebm.grade_answer(q, selected_index=q["correctIndex"]) is True
                 elif qt == "speak_read":
                     assert ebm.grade_answer(q, text_answer=q["speakTarget"]) is True
                 else:
                     assert ebm.grade_answer(q, text_answer=q["answer"]) is True
-        assert len(seen_types) == 10, f"English G{g} should cover all 10 question types"
+        assert seen_types == {
+            "listen_choice", "listen_tf", "phonics_choice", "speak_read",
+            "word_tiles", "word_spell", "sentence_bank", "sentence_fill",
+            "sentence_order", "reading_choice", "grammar_choice",
+        }, f"English G{g} should cover all supported question types"
 
         sprints = ees.list_sprints("英语", grade=g)
-        assert len(sprints) == 4
-        by_ab = {s["ability"]: s for s in sprints}
+        assert len(sprints) == 5
+        assert sprints[-1]["slug"] == f"g{g}-english-grammar-reading-sprint"
+        assert sprints[-1]["timingMode"] == "overall"
+        by_ab = {s["ability"]: s for s in sprints if "ability" in s}
+        assert set(by_ab) == {"listening", "speaking", "reading", "writing"}
         expected_sec = {3: 25, 4: 22, 5: 20, 6: 20}[g]
         assert by_ab["listening"]["perQuestionSec"] == expected_sec
         for sp in sprints:

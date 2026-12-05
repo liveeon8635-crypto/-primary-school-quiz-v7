@@ -910,7 +910,7 @@ def grade_answer(
     selected_index: int | None = None,
     text_answer: str = "",
 ) -> bool:
-    """精确判分 10 类英语题型（含跟读词级命中率与老设备辨音降级）."""
+    """精确判分英语题型（含跟读词级命中率与老设备辨音降级）."""
     qt = question.get("questionType", "")
     ans = str(question.get("answer", ""))
 
@@ -919,6 +919,12 @@ def grade_answer(
         if selected_index is None:
             return False
         return int(selected_index) == int(question.get("correctIndex", -1))
+
+    # New pages use the grammar-choice index. Open pages from before the
+    # upgrade can still submit the old, exact-text answer format.
+    if qt == "grammar_choice" and selected_index is not None:
+        correct = int(question.get("correctIndex", -1))
+        return 0 <= correct < len(question.get("options") or []) and int(selected_index) == correct
 
     # 2. 跟读题：优先支持语音识别文本比对（词命中率 >= 75%），老设备支持降级辨音选项
     if qt == "speak_read":
