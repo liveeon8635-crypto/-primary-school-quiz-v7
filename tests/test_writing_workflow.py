@@ -216,7 +216,7 @@ import hashlib
 from pathlib import Path
 source=Path(os.environ['WRITING_LESSON13_DOCX']);raw=source.read_bytes();before=hashlib.sha256(raw).hexdigest()
 with TestClient(app) as client:
-    th,sh,student,school=setup(client)
+    th,sh,student,school=setup(client, weekend=True)
     result=client.post('/teacher/weekend/lessons/import',headers=th,
         data={'subject':'语文','lessonNo':13,'courseType':'writing'},
         files={'file':('第13次语文教案原版.docx',raw,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
@@ -246,7 +246,7 @@ def test_lesson13_bundle_import_retains_sources_tables_and_review_gate(tmp_path)
 from pathlib import Path
 file=Path(os.environ['WRITING_LESSON13_BUNDLE'])
 with TestClient(app) as client:
-    th,sh,student,school=setup(client)
+    th,sh,student,school=setup(client, weekend=True)
     result=client.post('/teacher/weekend/lessons/import',headers=th,
         data={'subject':'语文','lessonNo':13,'courseType':'writing'},
         files={'file':(file.name,file.read_bytes(),'application/json')})
@@ -290,7 +290,7 @@ doc=Path(os.environ['WRITING_LESSON13_DOCX'])
 assets=Path('assets/writing_lesson13')
 original_hash=hashlib.sha256(doc.read_bytes()).hexdigest()
 with TestClient(app) as client:
-    th,sh,student,school=setup(client)
+    th,sh,student,school=setup(client, weekend=True)
     result=client.post('/teacher/weekend/lessons/import',headers=th,
         data={'subject':'语文','lessonNo':13,'courseType':'writing'},
         files={'file':(doc.name,doc.read_bytes(),'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
@@ -391,7 +391,7 @@ def test_writing_import_review_freeze_photo_feedback(tmp_path):
 import io, base64
 from PIL import Image
 with TestClient(app) as client:
-    th,sh,student,school=setup(client)
+    th,sh,student,school=setup(client, weekend=True)
     assert client.put('/teacher/weekend/schedule/语文/13/course-type',headers=th,
         json={'courseType':'writing','expectedRevision':0}).status_code==200
     imported=client.post('/teacher/weekend/lessons/import',headers=th,
@@ -492,7 +492,7 @@ nodes=[
 ]
 bundle={'schemaVersion':1,'subject':'语文','items':[{'lessonNo':13,'writingPackage':{'title':'我最喜欢的季节','nodes':nodes}}]}
 with TestClient(app) as client:
- th,sh,student,school=setup(client)
+ th,sh,student,school=setup(client, weekend=True)
  imported=client.post('/teacher/weekend/lessons/import',headers=th,data={'subject':'语文','lessonNo':'13','courseType':'writing'},files={'file':('writing.json',json.dumps(bundle,ensure_ascii=False).encode(),'application/json')})
  assert imported.status_code==200,imported.text
  lid=imported.json()['lessonId'];url=f'/teacher/weekend/lessons/{lid}/writing';data=client.get(url,headers=th).json()

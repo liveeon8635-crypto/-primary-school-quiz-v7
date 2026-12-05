@@ -16,7 +16,7 @@ def test_delete_misimported_plan_clears_approved_questions_and_keeps_progress(tm
     monkeypatch.setenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", "1")
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''
 with TestClient(app) as client:
-    th,sh,sid,school_id=setup(client)
+    th,sh,sid,school_id=setup(client, weekend=True)
     source='这份语文阅读教案误导入到了数学课，需清除文章以及已审核的题目。'
     replies.append(json.dumps({'title':'误导入的语文教案','coreTarget':'理解故事','teacherPlan':'阅读文章','ppt':['阅读'], 'examples':['例题'], 'closureTraining':'课后题',
         'questions':[{'stem':'选出人物','options':['阿木','鲁班'],'correctIndex':0}],

@@ -27,6 +27,7 @@ const stems=[
 ];
 let gets=0,posts=0;
 function api(path,opts){
+ if(path==='/teacher/weekend/programs')return Promise.resolve({programs:[{id:5,grade:5,academicYear:2026,term:'fall',title:'Test plan',active:true}]});
  if(path==='/teacher/weekend/next')return Promise.resolve({items:[]});
  if(path.startsWith('/teacher/weekend/schedule'))return Promise.resolve({items:[row]});
  if(path==='/teacher/weekend/lessons/11')return Promise.resolve({

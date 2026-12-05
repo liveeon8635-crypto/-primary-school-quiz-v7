@@ -26,6 +26,7 @@ rows[0].coursewareStatus='draft';rows[1].coursewareApproved=true;
 rows[3].coursewareGenerated=true;rows[4].taught=true;rows[4].coursewareStatus='approved';rows[4].coursewareApproved=true;
 let savedRows=null,deleted=false;
 function api(path,opts){
+ if(path==='/teacher/weekend/programs')return Promise.resolve({programs:[{id:5,grade:5,academicYear:2026,term:'fall',title:'Test plan',active:true}]});
  if(path==='/teacher/weekend/next')return Promise.resolve({items:[{subject:'数学',lessonNo:7,done:false,schoolUnit:'当前进度',plannedDate:'',weakKnowledge:[],tips:['备课提示']}]});
  if(path.startsWith('/teacher/weekend/schedule')){
   if(opts&&opts.method==='PUT'){savedRows=opts.json.rows;return Promise.resolve({})}

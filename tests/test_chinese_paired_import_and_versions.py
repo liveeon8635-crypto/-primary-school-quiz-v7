@@ -82,7 +82,7 @@ def test_paired_import_bindings_errata_and_versioned_annotations(tmp_path):
         + f"T_DOCX = {t_docx!r}\nS_DOCX = {s_docx!r}\nPLAIN_DOCX = {s_docx_plain!r}\nPNG = {png!r}\n"
         + r"""
 with TestClient(app) as client:
-    th, sh, student, school = setup(client)
+    th, sh, student, school = setup(client, weekend=True)
     __import__("sys").path.insert(0, "tests")
     from test_chinese_readiness import prepare_reviewed_lesson
     with legacy.SessionLocal() as db:

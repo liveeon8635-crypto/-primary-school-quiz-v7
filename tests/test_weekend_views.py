@@ -40,7 +40,7 @@ def test_chinese_course_type_persists_and_freezes_per_classroom(tmp_path):
         + r'''
 with TestClient(app) as client:
     from changying.services.weekend_answers import count_practice_ready
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     def approve_courseware_gate(lid):
         __import__('sys').path.insert(0, 'tests'); from test_chinese_readiness import prepare_reviewed_lesson
         prepare_reviewed_lesson(client, th, legacy, lid)
@@ -128,7 +128,7 @@ def test_session_flow_timer_cover_and_isolation(tmp_path):
         helpers.COMMON
         + r'''
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=99, title="分数初步",
@@ -188,7 +188,7 @@ def test_practice_hints_answers_and_progress(tmp_path):
         + r'''
 HINTS = json.dumps({"levels": ["想想分母表示什么", "先把两个分数通分", "通分后相加得 3/4，选 B"]}, ensure_ascii=False)
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=98, title="通分")
@@ -304,7 +304,7 @@ def test_peer_help_followup_and_settlement(tmp_path):
         + r'''
 FOLLOW = json.dumps({"stem": "2/4 约分后是？", "options": ["1/2", "1/3", "2/3"], "correctIndex": 0, "explanation": "同除 2"}, ensure_ascii=False)
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=97, title="约分")
@@ -400,7 +400,7 @@ def test_unanswered_questions_count_as_not_done(tmp_path):
 from datetime import datetime
 from sqlalchemy import insert
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=96, title="三题")
@@ -439,7 +439,7 @@ def test_archive_briefs_parent_and_term_summary(tmp_path):
 from datetime import datetime
 from sqlalchemy import insert
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=95, title="通分")
@@ -512,7 +512,7 @@ DRAFT = json.dumps({
         {"stem": "8/12 约分后是？", "options": ["2/3", "1/2", "3/4"], "correctIndex": 0, "explanation": "同除 4", "knowledge": "约分"},
     ]}, ensure_ascii=False)
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     assert client.get("/v1/weekend-plan").status_code == 200
     assert client.get("/teacher/weekend/schedule", headers=sh).status_code == 403
     assert client.get("/teacher/weekend/schedule?subject=%20", headers=th).status_code == 400
@@ -614,7 +614,7 @@ AI = json.dumps({"title": "分数的约分", "coreTarget": "会约分", "teacher
                                {"stem": "坏题", "options": ["a"], "correctIndex": 9}]}, ensure_ascii=False)
 
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     def imp(name, data, no=17, force="0", subject="数学", text=""):
         files = {"file": (name, data, "application/octet-stream")} if data is not None else None
         return client.post("/teacher/weekend/lessons/import", headers=th, data={"subject": subject, "lessonNo": str(no), "force": force, "text": text}, files=files)
@@ -659,7 +659,7 @@ def test_big_screen_pages_through_the_teachers_own_slides(tmp_path):
         helpers.COMMON
         + r'''
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=94, title="翻页", core_target="目标",
@@ -701,7 +701,7 @@ from datetime import datetime
 from sqlalchemy import insert
 FOLLOW = json.dumps({"stem": "类似小题？", "options": ["x", "y"], "correctIndex": 1, "explanation": "e"}, ensure_ascii=False)
 with TestClient(app) as client:
-    th, sh, sid, school_id = setup(client)
+    th, sh, sid, school_id = setup(client, weekend=True)
     with legacy.SessionLocal() as db:
         p = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
         l = legacy.TeachingLesson(school_id=school_id, program_id=p.id, subject="数学", lesson_no=93, title="讲解", core_target="目标")

@@ -22,6 +22,7 @@ with TestClient(app) as client:
         db.add(lesson); db.flush(); lid = lesson.id
         cls = db.scalar(select(legacy.SchoolClass).where(legacy.SchoolClass.school_id == teacher.school_id))
         cls.teacher_id = teacher.id
+        cls.grade = program.grade
         link = db.scalar(select(legacy.ClassStudent).where(legacy.ClassStudent.student_id == student.id))
         if link:
             link.class_id = cls.id
