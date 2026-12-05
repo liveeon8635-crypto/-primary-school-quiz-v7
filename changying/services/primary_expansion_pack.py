@@ -244,6 +244,61 @@ def augment_primary_english_bank(bank: dict[str, list[dict[str, Any]]], nodes_by
                 })
 
 
+    # The four grammar/reading sprints need five distinct grammar stems.
+    # Keep existing IDs stable and add only the missing reviewed questions.
+    grammar_additions = {
+        3: [
+            ('I ___ a red bag.', ['have', 'has', 'am', 'is'], '主语 I 搭配 have。'),
+            ('___ you like apples?', ['Do', 'Does', 'Is', 'Are'], '一般现在时，主语 you 用 Do 提问。'),
+            ('This ___ my pencil.', ['is', 'are', 'am', 'be'], 'This 指单个事物，后接 is。'),
+        ],
+        4: [
+            ('These ___ my new shoes.', ['are', 'is', 'am', 'be'], 'These 指复数，后接 are。'),
+            ('___ she have a science book?', ['Does', 'Do', 'Is', 'Are'], '一般现在时，主语 she 用 Does 提问。'),
+            (
+                'The cat is ___ the box. You can see it through the open lid.',
+                ['in', 'at', 'from', 'to'],
+                '表示在盒子里面用 in。',
+            ),
+        ],
+        5: [
+            (
+                'There ___ a river beside our village.',
+                ['is', 'are', 'am', 'be'],
+                'a river 是单数，用 There is。',
+            ),
+            (
+                'Mike ___ TV every Saturday evening.',
+                ['watches', 'watch', 'watching', 'to watch'],
+                '一般现在时，Mike 是第三人称单数，用 watches。',
+            ),
+        ],
+        6: [
+            (
+                'I ___ my grandparents yesterday.',
+                ['visited', 'visit', 'visits', 'visiting'],
+                'yesterday 表示过去，用 visited。',
+            ),
+            (
+                'This pencil is 10 cm long. That one is 15 cm long. That pencil is ___.',
+                ['longer', 'long', 'longest', 'the long'],
+                '两支铅笔比较长度，用比较级 longer。',
+            ),
+        ],
+    }
+    for grade, extra_items in grammar_additions.items():
+        for domain, (stem, options, explanation) in enumerate(extra_items, start=1):
+            key = ("" if grade == 5 else f"G{grade}-") + f"E{domain}-1"
+            if key in bank:
+                bank[key].append({
+                    "id": f"{key}-grammar-extra-1", "nodeKey": key, "grade": grade,
+                    "questionType": "grammar_choice", "level": "hard",
+                    "text": stem, "options": options, "correctIndex": 0,
+                    "answer": options[0], "acceptableAnswers": [options[0]],
+                    "explanation": explanation, "marks": 2,
+                })
+
+
 PRIMARY_EXTRA_ENGLISH_SPRINTS: dict[int, list[dict[str, Any]]] = {
     g: [{
         "slug": f"g{g}-english-grammar-reading-sprint",
@@ -254,7 +309,13 @@ PRIMARY_EXTRA_ENGLISH_SPRINTS: dict[int, list[dict[str, Any]]] = {
         "icon": "🔥",
         "timeLimitSec": 600,
         "questionCount": 10,
-        "nodeKeys": [f"G{g}-E1-1", f"G{g}-E2-1", f"G{g}-E3-1", f"G{g}-E4-1"] if g != 5 else ["E1-1", "E2-1", "E3-1", "E4-1"],
+        "timingMode": "overall",
+        "perQuestionSec": 0,
+        "maxPlays": 0,
+        "nodeKeys": [
+            ("" if g == 5 else f"G{g}-") + key
+            for key in ("E1-1", "E2-1", "E3-1", "E4-1", "E4-3", "E4-4")
+        ],
         "typeMix": {"grammar_choice": 5, "reading_choice": 5},
     }]
     for g in (3, 4, 5, 6)

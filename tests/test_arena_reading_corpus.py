@@ -1,5 +1,6 @@
 """Exercise every built-in arena stem through the shipped speech code."""
 import json
+from collections import Counter
 import shutil
 import subprocess
 
@@ -33,11 +34,16 @@ def test_every_builtin_question_has_readable_speech_without_raw_math_symbols():
         for questions in english_builtin_map.QUESTION_BANK.values() for question in questions
     ]
     assert {q["grade"] for q in math_questions} >= set(range(1, 7))
-    assert {q["grade"] for q in chinese_questions} >= set(range(1, 7))
-    assert {q["grade"] for q in english_questions} == {3, 4, 5, 6}
+    # Cover the approved primary expansion and all junior questions, not
+    # merely the old primary-only subset.
+    assert Counter(q["grade"] for q in chinese_questions) == {
+        **{g: 160 for g in range(1, 7)}, **{g: 96 for g in range(7, 10)},
+    }
+    assert Counter(q["grade"] for q in english_questions) == {
+        3: 163, 4: 163, 5: 162, 6: 162, **{g: 96 for g in range(7, 10)},
+    }
     for grade in range(1, 7):
         assert get_age_interaction_profile(grade)["stemReadAloud"] is (grade <= 4)
-    assert len(chinese_questions) == 576 and len(english_questions) == 384
     assert len(math_questions) >= 3500
 
     harness = r"""
@@ -121,7 +127,9 @@ console.log(JSON.stringify(checked));
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert json.loads(result.stdout) == {
-        "math": len(math_questions), "chinese": 576, "english": 384,
+        "math": len(math_questions),
+        "chinese": len(chinese_questions),
+        "english": len(english_questions),
     }
 
 
