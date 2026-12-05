@@ -81,6 +81,43 @@ with TestClient(app) as client:
     next_state = client.get(f"/student/battle/pvp/{room_id}/state", headers=sh1)
     assert next_state.status_code == 200 and next_state.json()["question"]["text"] == "第3题", next_state.text
 
+    # The last question can also end with both players answering incorrectly.
+    # Exercise both settlement modes and reject repeated answers after settlement.
+    for room_type in ("friend", "ranked"):
+        created = client.post("/student/battle/pvp/create", headers=sh1,
+            json={"room_type": "friend", "king_subject": "数学"})
+        assert created.status_code == 200, created.text
+        joined = client.post("/student/battle/pvp/join", headers=sh2,
+            json={"room_code": created.json()["roomCode"], "king_subject": "数学"})
+        assert joined.status_code == 200, joined.text
+        final_id = created.json()["roomId"]
+        with impl.SessionLocal() as db:
+            room = db.execute(select(pvp_tbl).where(pvp_tbl.c.id == final_id)).first()
+            final_state = json.loads(room.match_state_json)
+            final_state["questions"] = [{"id": "last", "subject": "数学", "knowledge": "测试", "text": "最后一题", "options": ["A", "B"], "correctIndex": 0}]
+            final_state["currentRound"] = 0
+            db.execute(update(pvp_tbl).where(pvp_tbl.c.id == final_id).values(
+                room_type=room_type, match_state_json=json.dumps(final_state, ensure_ascii=False)))
+            db.commit()
+        for headers in (sh1, sh2):
+            answer = client.post(f"/student/battle/pvp/{final_id}/answer", headers=headers,
+                json={"round_index": 0, "selected_index": 1})
+            assert answer.status_code == 200, answer.text
+        for headers in (sh1, sh2):
+            finished = client.get(f"/student/battle/pvp/{final_id}/state", headers=headers)
+            assert finished.status_code == 200, finished.text
+            assert finished.json()["status"] == "finished" and finished.json()["question"] is None, finished.text
+            assert finished.json()["result"] == "draw", finished.text
+            if room_type == "friend":
+                assert finished.json()["trophyDelta"] == 0
+        with impl.SessionLocal() as db:
+            settled = db.execute(select(pvp_tbl).where(pvp_tbl.c.id == final_id)).first().match_state_json
+        again = client.post(f"/student/battle/pvp/{final_id}/answer", headers=sh2,
+            json={"round_index": 0, "selected_index": 1})
+        assert again.status_code == 409
+        with impl.SessionLocal() as db:
+            assert db.execute(select(pvp_tbl).where(pvp_tbl.c.id == final_id)).first().match_state_json == settled
+
     # 6. Ranked room auto-falls back to ghost after 10s timeout
     rk = client.post("/student/battle/pvp/create", headers=sh1, json={"room_type": "ranked", "king_subject": "数学"})
     assert rk.status_code == 200, rk.text

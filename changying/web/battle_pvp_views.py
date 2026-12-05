@@ -430,6 +430,32 @@ def install_battle_pvp_routes(
         if q is None:
             raise HTTPException(409, "题目已结束")
 
+        def finish_if_needed() -> str:
+            started_at = datetime.fromisoformat(state["startedAt"])
+            elapsed = (now - started_at).total_seconds()
+            exhausted = state["currentRound"] >= len(questions)
+            judg = rules.judge_winner(state["boards"], elapsed if not exhausted else 180)
+            if not exhausted and judg["result"] == "ongoing":
+                return "active"
+            winner = judg["winner"] if judg["result"] != "ongoing" else None
+            state["resultBySide"] = {
+                "host": "draw" if winner is None else ("win" if winner == "host" else "loss"),
+                "guest": "draw" if winner is None else ("win" if winner == "guest" else "loss"),
+            }
+            if room.room_type == "ranked":
+                deltas = {}
+                for side_k, sid in (("host", int(room.host_student_id)), ("guest", int(room.guest_student_id))):
+                    prof = get_profile_fn(db, profiles, int(room.school_id), sid, now=now, lock=True)
+                    old_t = int(prof.trophies or 0) if prof is not None else 0
+                    new_t, d_t = bmaps.apply_trophy_delta(old_t, state["resultBySide"][side_k])
+                    deltas[side_k] = d_t
+                    if prof is not None:
+                        db.execute(update(profiles).where(profiles.c.id == int(prof.id)).values(trophies=new_t, updated_at=now))
+                state["trophyDeltaBySide"] = deltas
+            else:
+                state["trophyDeltaBySide"] = {"host": 0, "guest": 0}
+            return "finished"
+
         # 阶段 2：先答对者提交攻防/大招目标
         if state.get("pendingPicker") == my_key and body.target is not None:
             snaps = state.get("snapshots") or {}
@@ -456,30 +482,7 @@ def install_battle_pvp_routes(
             state["eventSeq"] = int(state.get("eventSeq") or 0) + 1
             state["lastEvent"] = {k: v for k, v in res.items() if k != "boards"}
             state["currentRound"] = r_idx + 1
-            started_at = datetime.fromisoformat(state["startedAt"])
-            elapsed = (now - started_at).total_seconds()
-            round_limit_reached = state["currentRound"] >= len(questions)
-            judg = rules.judge_winner(state["boards"], elapsed if not round_limit_reached else 180)
-            new_status = "active"
-            if round_limit_reached or judg["result"] != "ongoing":
-                new_status = "finished"
-                winner = judg["winner"] if judg["result"] != "ongoing" else None
-                state["resultBySide"] = {
-                    "host": "draw" if winner is None else ("win" if winner == "host" else "loss"),
-                    "guest": "draw" if winner is None else ("win" if winner == "guest" else "loss"),
-                }
-                if room.room_type == "ranked":
-                    deltas = {}
-                    for side_k, sid in (("host", int(room.host_student_id)), ("guest", int(room.guest_student_id))):
-                        prof = get_profile_fn(db, profiles, int(room.school_id), sid, now=now, lock=True)
-                        old_t = int(prof.trophies or 0) if prof is not None else 0
-                        new_t, d_t = bmaps.apply_trophy_delta(old_t, state["resultBySide"][side_k])
-                        deltas[side_k] = d_t
-                        if prof is not None:
-                            db.execute(update(profiles).where(profiles.c.id == int(prof.id)).values(trophies=new_t, updated_at=now))
-                    state["trophyDeltaBySide"] = deltas
-                else:
-                    state["trophyDeltaBySide"] = {"host": 0, "guest": 0}
+            new_status = finish_if_needed()
             db.execute(
                 update(rooms)
                 .where(rooms.c.id == room_id)
@@ -505,12 +508,15 @@ def install_battle_pvp_routes(
             ra = state.get("roundAnswers") or {}
             ra[my_key] = False
             state["roundAnswers"] = ra
+            new_status = "active"
             if ra.get("host") is False and ra.get("guest") is False:
                 state["roundAnswers"] = {}
                 state["currentRound"] = r_idx + 1
                 state["eventSeq"] = int(state.get("eventSeq") or 0) + 1
                 state["lastEvent"] = {"voided": True}
-            db.execute(update(rooms).where(rooms.c.id == room_id).values(match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now))
+                if state["currentRound"] >= len(questions):
+                    new_status = finish_if_needed()
+            db.execute(update(rooms).where(rooms.c.id == room_id).values(status=new_status, match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now))
             db.commit()
         fresh = db.execute(select(rooms).where(rooms.c.id == room_id)).first()
         return _viewer_state(fresh, int(user.id), now)
