@@ -915,7 +915,7 @@ def grade_answer(
     ans = str(question.get("answer", ""))
 
     # 1. 客观选择题（含听音选、听音判断、辨音选、阅读交际单选）
-    if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+    if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
         if selected_index is None:
             return False
         return int(selected_index) == int(question.get("correctIndex", -1))

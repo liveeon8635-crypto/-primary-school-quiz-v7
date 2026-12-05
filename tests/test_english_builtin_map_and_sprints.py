@@ -34,7 +34,7 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
             pub = ebm.public_question(q)
             assert "answer" not in pub and "correctIndex" not in pub
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
                 assert ebm.grade_answer(q, selected_index=q["correctIndex"]) is True
                 wrong_idx = (int(q["correctIndex"]) + 1) % len(q["options"])
                 assert ebm.grade_answer(q, selected_index=wrong_idx) is False
@@ -54,7 +54,7 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
     assert seen_types == {
         "listen_choice", "listen_tf", "phonics_choice", "speak_read",
         "word_tiles", "word_spell", "sentence_bank", "sentence_fill",
-        "sentence_order", "reading_choice",
+        "sentence_order", "reading_choice", "grammar_choice",
     }
 
 
@@ -86,7 +86,7 @@ def test_english_sprints_abilities_and_mixed_timing():
         all_right = {}
         for q in qs:
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
                 all_right[q["id"]] = {"selected_index": q["correctIndex"]}
             elif qt == "speak_read":
                 all_right[q["id"]] = {"text_answer": q["speakTarget"]}
@@ -229,3 +229,30 @@ print("OK")
 
 def test_english_arena_end_to_end_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {})
+
+
+def test_grammar_choice_submit_via_student_route(tmp_path):
+    script = r'''
+from changying.services import english_builtin_map as ebm
+from changying.web.english_arena_pages import ENGLISH_MAP_JS
+
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client)
+    questions = [q for n in ebm.get_map_blueprint()["nodes"]
+                 for q in ebm.generate_node_questions(n["key"], count=100, seed=2)
+                 if q["questionType"] == "grammar_choice"]
+    assert questions
+    question = questions[0]
+    assert "qt==='grammar_choice'" in ENGLISH_MAP_JS
+    ebm.generate_node_questions = lambda *args, **kwargs: [question]
+    for selected, expected in [(question["correctIndex"], True),
+                               ((question["correctIndex"] + 1) % len(question["options"]), False)]:
+        quiz = client.post("/student/english-star-map/nodes/E1-1/quiz", headers=sh)
+        assert quiz.status_code == 200, quiz.text
+        result = client.post("/student/english-star-map/nodes/E1-1/quiz/submit", headers=sh,
+            json={"quiz_id": quiz.json()["quizId"], "answers": [{"question_id": question["id"], "selected_index": selected}]})
+        assert result.status_code == 200, result.text
+        assert result.json()["details"][0]["correct"] is expected
+print("OK")
+'''
+    helpers.run_isolated(tmp_path, helpers.COMMON + script, {})
