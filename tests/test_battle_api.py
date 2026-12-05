@@ -276,7 +276,7 @@ with TestClient(app) as client:
     assert resolved.json()["event"]["lane"] == "center"
     assert "blockedByShield" in resolved.json()["event"]
     assert "healed" in resolved.json()["event"]
-    assert finish.json()["trophyDelta"] == 0  # 认输不扣杯
+    assert finish.json()["trophyDelta"] == 0  # 幽灵局认输，但 0 杯受段位保底
     assert finish.json()["newTrophies"] == 0
     assert finish.json()["tier"]["tier"] == "bronze"
     assert finish.json()["crowns"] == {"p1": 0, "p2": 0}
@@ -312,7 +312,7 @@ with TestClient(app) as client:
         q0 = json.loads(r0.question_json)
         db.execute(update(rounds).where(rounds.c.id == r0.id).values(
             ghost_answer_json=json.dumps({"correct": False, "elapsed": 5})))
-        # 预设 80 杯，高级幽灵胜利 +40 后升到 120 杯并升到白银段位
+        # 预设 80 杯，高级幽灵胜利 +40 后以 120 杯升到白银段位
         db.execute(update(profiles).where(profiles.c.student_id == stu2_id).values(trophies=80))
         db.commit()
     p1_ans = client.post(f"/student/battle/{v4_mid}/answer", headers=sh2,
@@ -327,7 +327,7 @@ with TestClient(app) as client:
     assert def_data["event"]["lane"] == "left"
     assert def_data["event"]["healed"] == 80
     assert def_data["boards"]["p1"]["guards_shield"][0] is True
-    # 3) 让对方王塔归零并 finish，验证高级胜利 +40 杯升至 120 并升到白银段位
+    # 3) 让对方王塔归零并 finish，验证高级胜利 +40 杯，以 120 杯升到白银段位
     with legacy.SessionLocal() as db:
         m_row = db.execute(select(matches).where(matches.c.id == v4_mid)).first()
         p2b = json.loads(m_row.opponent_board_json)
@@ -360,7 +360,7 @@ def test_battle_real_routes_and_student_flow(tmp_path):
 GHOST_DIFFICULTY_FLOW = r'''
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
-from changying.web.battle_views import register_battle_tables
+from changying.web.battle_views import register_battle_profile_table, register_battle_tables
 
 with TestClient(app) as client:
     _, sh, sid, _ = setup(client)
@@ -388,6 +388,33 @@ with TestClient(app) as client:
         result = finished.json()
         assert result["result"] == "win" and result["trophyDelta"] == delta, result
         assert result["difficulty"] == difficulty
+    profiles = register_battle_profile_table(legacy)
+    for index, (before, delta, after) in enumerate(((80, -10, 70), (105, -5, 100), (100, 0, 100), (116, 0, 116))):
+        with legacy.SessionLocal() as db:
+            db.execute(update(profiles).where(profiles.c.student_id == sid).values(trophies=before))
+            db.commit()
+        started = client.post("/student/battle/start", headers=sh, json={
+            "idempotency_key": f"ghost-tested-loss-{index}", "difficulty": "medium",
+        })
+        assert started.status_code == 200, started.text
+        mid = started.json()["matchID"]
+        if index == 3:  # simulate a match that started before difficulty existed
+            with legacy.SessionLocal() as db:
+                row = db.execute(select(matches).where(matches.c.id == mid)).first()
+                snapshot = json.loads(row.player_snapshot_json)
+                snapshot.pop("difficulty")
+                db.execute(update(matches).where(matches.c.id == mid).values(
+                    player_snapshot_json=json.dumps(snapshot)))
+                db.commit()
+        path = f"/student/battle/{mid}/finish"
+        for attempt in range(2):
+            finished = client.post(path, headers=sh, json={"forfeit": True})
+            assert finished.status_code == 200, finished.text
+            result = finished.json()
+            assert (result["result"], result["trophyDelta"], result["newTrophies"]) == ("loss", delta, after)
+        with legacy.SessionLocal() as db:
+            persisted = db.execute(select(profiles.c.trophies).where(profiles.c.student_id == sid)).scalar_one()
+            assert persisted == after
 print("GHOST_DIFFICULTY_OK")
 '''
 

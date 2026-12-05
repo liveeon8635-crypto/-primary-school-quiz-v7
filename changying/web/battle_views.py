@@ -510,7 +510,10 @@ def _finish(
     old_trophies = int(profile.trophies or 0) if profile is not None else 0
     snapshot = _load_json(locked.player_snapshot_json, {})
     difficulty = str(snapshot.get("difficulty", "medium"))
-    if result == "win":
+    if "difficulty" not in snapshot:
+        # A match opened before this feature keeps the rules shown at kickoff.
+        new_trophies, trophy_delta = bmaps.apply_trophy_delta(old_trophies, result)
+    elif result == "win":
         trophy_delta = matchmaking.ghost_trophy_delta(result, difficulty)
         new_trophies = old_trophies + trophy_delta
     else:
