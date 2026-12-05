@@ -1,4 +1,4 @@
-"""Tests for Chinese Star Map (4 domains, 16 nodes), 4 Exam Sprints (mixed timing),
+"""Tests for Chinese Star Map (4 domains, 16 nodes), 5 Exam Sprints (mixed timing),
 static Mandarin MP3 audio, AI + rule-fallback subjective grading, independent daily 30-pt cap, and role views."""
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ def test_builtin_chinese_map_nodes_and_all_10_question_types():
 
     seen_types: set[str] = set()
     for node in bp["nodes"]:
-        qs = cbm.generate_node_questions(node["key"], count=6, seed=2)
+        assert len(cbm.generate_node_questions(node["key"], count=5, seed=2)) == 5
+        qs = cbm.generate_node_questions(node["key"], count=len(cbm.QUESTION_BANK[node["key"]]), seed=2)
         assert len(qs) >= 5
         for q in qs:
             qt = q["questionType"]
@@ -92,12 +93,17 @@ def test_chinese_ai_grader_uses_ai_when_available_and_falls_back_gracefully():
 
 def test_chinese_sprints_sections_and_mixed_timing():
     sprints = ces.list_sprints("语文")
-    assert [s["section"] for s in sprints] == ["foundation", "poetry", "reading", "writing"]
+    assert [s["section"] for s in sprints] == ["foundation", "poetry", "reading", "writing", "comprehensive"]
     by_sec = {s["section"]: s for s in sprints}
     assert by_sec["foundation"]["timingMode"] == "per_question" and by_sec["foundation"]["perQuestionSec"] == 20
     assert by_sec["poetry"]["timingMode"] == "overall"
     assert by_sec["reading"]["timingMode"] == "overall"
     assert by_sec["writing"]["timingMode"] == "overall"
+
+    comprehensive = by_sec["comprehensive"]
+    assert comprehensive["slug"] == "g5-chinese-error-reading-sprint"
+    assert comprehensive["timingMode"] == "overall" and comprehensive["perQuestionSec"] == 0
+    assert comprehensive["timeLimitSec"] == 600
 
     for sp in sprints:
         qs = ces.compose_sprint_questions(sp["slug"], seed=3)
@@ -227,7 +233,7 @@ with TestClient(app) as client:
     t_ov = client.get("/teacher/chinese-arena/overview", headers=th)
     assert t_ov.status_code == 200
     td = t_ov.json()
-    assert td["subject"] == "语文" and td["totalNodes"] == 16 and td["totalSprints"] == 4
+    assert td["subject"] == "语文" and td["totalNodes"] == 16 and td["totalSprints"] == 5
     assert any(it["studentId"] == sid and it["litNodes"] >= 1 for it in td["items"])
 print("OK")
 '''

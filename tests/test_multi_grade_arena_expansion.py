@@ -133,7 +133,8 @@ def test_all_chinese_grades_3_4_5_6_maps_and_sprints_with_age_assists():
         assert bp["grade"] == g and len(bp["domains"]) == 4 and len(bp["nodes"]) == 16
         seen_types: set[str] = set()
         for node in bp["nodes"]:
-            qs = cbm.generate_node_questions(node["key"], count=6, seed=1)
+            assert len(cbm.generate_node_questions(node["key"], count=5, seed=1)) == 5
+            qs = cbm.generate_node_questions(node["key"], count=len(cbm.QUESTION_BANK[node["key"]]), seed=1)
             assert len(qs) >= 5
             for q in qs:
                 qt = q["questionType"]
@@ -157,15 +158,23 @@ def test_all_chinese_grades_3_4_5_6_maps_and_sprints_with_age_assists():
         assert len(seen_types) == 10, f"Chinese G{g} should cover all 10 question types"
 
         sprints = ces.list_sprints("语文", grade=g)
-        assert len(sprints) == 4
+        assert [sp["section"] for sp in sprints] == ["foundation", "poetry", "reading", "writing", "comprehensive"]
         by_sec = {s["section"]: s for s in sprints}
         expected_sec = {1: 30, 2: 30, 3: 25, 4: 22, 5: 20, 6: 20}[g]
         assert by_sec["foundation"]["perQuestionSec"] == expected_sec
         for sp in sprints:
             if g in (1, 2):
                 assert sp["questionCount"] == 8
-            sqs = ces.compose_sprint_questions(sp["slug"], seed=2)
-            assert len(sqs) == sp["questionCount"]
+            for seed in (0, 2, 31):
+                sqs = ces.compose_sprint_questions(sp["slug"], seed=seed)
+                assert len(sqs) == len({q["text"] for q in sqs}) == sp["questionCount"]
+                if sp["section"] == "comprehensive":
+                    assert sp["timingMode"] == "overall"
+                    assert sp["slug"] == f"g{g}-chinese-error-reading-sprint"
+                    half = 4 if g <= 2 else 5
+                    assert {t: sum(q["questionType"] == t for q in sqs) for t in {q["questionType"] for q in sqs}} == {
+                        "sentence_choice": half, "reading_choice": half,
+                    }
 
 
 FLOW = r'''
@@ -209,7 +218,8 @@ with TestClient(app) as client:
 
     # 3. English G4 and Chinese G6 sprints & maps work seamlessly
     e4_sp = client.get("/student/english-sprints?grade=4", headers=sh).json()
-    assert e4_sp["grade"] == 4 and len(e4_sp["sprints"]) == 4
+    assert e4_sp["grade"] == 4 and len(e4_sp["sprints"]) == 5
+    assert "g4-english-grammar-reading-sprint" in {s["slug"] for s in e4_sp["sprints"]}
     assert e4_sp["sprints"][0]["slug"].startswith("g4-")
 
     c6_map = client.get("/student/chinese-star-map?grade=6", headers=sh).json()
@@ -222,7 +232,14 @@ with TestClient(app) as client:
     assert m1_map["ageProfile"]["tier"] == "g12_playful" and m1_map["ageProfile"]["perQuestionSec"] == 30
 
     c2_sp = client.get("/student/chinese-sprints?grade=2", headers=sh).json()
-    assert c2_sp["grade"] == 2 and len(c2_sp["sprints"]) == 4 and c2_sp["sprints"][0]["questionCount"] == 8
+    assert c2_sp["grade"] == 2 and len(c2_sp["sprints"]) == 5 and c2_sp["sprints"][0]["questionCount"] == 8
+    slug = "g2-chinese-error-reading-sprint"
+    assert slug in {s["slug"] for s in c2_sp["sprints"]}
+    c2_start = client.post(f"/student/chinese-sprints/{slug}/start", headers=sh)
+    assert c2_start.status_code == 200
+    c2_attempt = c2_start.json()
+    assert c2_attempt["timingMode"] == "overall" and len(c2_attempt["questions"]) == 8
+    assert all(q["grade"] == 2 and "answer" not in q and "correctIndex" not in q for q in c2_attempt["questions"])
 
     e_from_g1 = client.get("/student/english-star-map?grade=1", headers=sh).json()
     assert e_from_g1["grade"] == 3 and len(e_from_g1["availableGrades"]) == 4
