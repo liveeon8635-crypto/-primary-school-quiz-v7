@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import io
 import sys
@@ -55,7 +56,9 @@ def test_real_lesson12_docx_inventory_if_present():
 
 
 def test_paired_import_bindings_errata_and_versioned_annotations(tmp_path):
-    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32 + b"IEND\xaeB`\x82"
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5WQAAAAASUVORK5CYII="
+    )
     t_docx = _make_docx(
         [
             "第12课：阅读——舐犊情深",

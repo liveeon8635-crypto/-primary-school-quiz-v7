@@ -807,7 +807,7 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
         return {
             "role": u.role,
             "totalNodes": len(mbm.MATH_G5_CORE_MAP["nodes"]),
-            "totalSprints": len(es.MATH_G5_SPRINTS),
+            "totalSprints": len(es.list_sprints()),
             "items": items,
         }
 
@@ -832,7 +832,7 @@ def install_math_arena_views(implementation: Any) -> APIRouter:
         return {
             "role": "parent",
             "totalNodes": len(mbm.MATH_G5_CORE_MAP["nodes"]),
-            "totalSprints": len(es.MATH_G5_SPRINTS),
+            "totalSprints": len(es.list_sprints()),
             "items": items,
         }
 

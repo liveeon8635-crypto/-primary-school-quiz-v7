@@ -69,3 +69,63 @@ def test_newer_actions_that_previously_fell_back_to_english_are_localized():
     }
     for action, label in expected.items():
         assert names[action] == label
+
+
+def test_teacher_audit_route_localizes_grade_and_wrong_question_exports(monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from changying.production import app
+    import app_v924 as legacy
+
+    school_id, teacher_id = 1, 2
+    expected = {
+        "student.grade.update": ("更新学生年级", "3:测试学生:4->5"),
+        "wrong_question.export_docx": ("导出错题本（Word）", "student=3:count=2"),
+        "wrong_question.export_xlsx": ("导出错题本（Excel）", "student=3:count=2"),
+    }
+    engine = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    try:
+        legacy.AuditLog.__table__.create(engine)
+        with Session(engine) as db:
+            db.add_all(
+                legacy.AuditLog(
+                    school_id=school_id,
+                    user_id=teacher_id,
+                    action=action,
+                    detail=detail,
+                    created_at=datetime(2026, 1, 1),
+                )
+                for action, (_, detail) in expected.items()
+            )
+            db.commit()
+
+        def get_test_db():
+            with Session(engine) as db:
+                yield db
+
+        teacher = SimpleNamespace(id=teacher_id, school_id=school_id, role="teacher")
+        monkeypatch.setitem(app.dependency_overrides, legacy.current_user, lambda: teacher)
+        monkeypatch.setitem(app.dependency_overrides, legacy.get_db, get_test_db)
+
+        client = TestClient(app)
+        try:
+            response = client.get("/teacher/audit-logs")
+        finally:
+            client.close()
+        assert response.status_code == 200
+        rows = {entry["action"]: entry for entry in response.json()}
+        assert rows.keys() == expected.keys()
+        for action, (label, detail) in expected.items():
+            assert rows[action]["actionName"] == label
+            assert rows[action]["summary"] == label
+            assert rows[action]["detail"] == detail
+    finally:
+        engine.dispose()

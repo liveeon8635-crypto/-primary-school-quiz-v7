@@ -16,9 +16,26 @@ from changying.services.battle_rules import (
     round_seconds,
     tower_hp,
 )
+from changying.services import battle_matchmaking
 
 
 # ---------------------------------------------------------------- tower_hp
+def test_ghost_difficulty_changes_script_and_trophy_delta_only_by_tier():
+    snapshot = {"student_id": 91, "grade": 5, "accuracy": 0.6, "avg_time": 8.0}
+    scripts = {
+        level: battle_matchmaking.ghost_script(snapshot, 5000, seed="difficulty-test", difficulty=level)
+        for level in ("beginner", "medium", "advanced")
+    }
+    correct_counts = {level: sum(answer["correct"] for answer in script) for level, script in scripts.items()}
+    assert correct_counts["beginner"] < correct_counts["medium"] < correct_counts["advanced"]
+    avg_times = {level: sum(answer["elapsed"] for answer in script) / len(script) for level, script in scripts.items()}
+    assert avg_times["beginner"] > avg_times["medium"] > avg_times["advanced"]
+    assert [battle_matchmaking.ghost_trophy_delta("win", level) for level in ("beginner", "medium", "advanced")] == [20, 30, 40]
+    assert [battle_matchmaking.ghost_trophy_delta("draw", level) for level in ("beginner", "medium", "advanced")] == [5, 5, 5]
+    assert [battle_matchmaking.ghost_trophy_delta("loss", level) for level in ("beginner", "medium", "advanced")] == [-10, -10, -10]
+    assert battle_matchmaking.ghost_difficulty("unknown")["label"] == "中级"
+
+
 def test_guard_tower_hp_scales_only_with_completion():
     assert tower_hp(1000, 0.0) == 1000
     assert tower_hp(1000, 0.5) == 1500
@@ -343,6 +360,7 @@ def test_resolve_round_defend_action():
 
 def test_battle_maps_tiers_and_trophy_protection():
     from changying.web.battle_maps import (
+        apply_ghost_trophy_delta,
         apply_trophy_delta,
         maps_for_trophies,
         newly_unlocked_map,
@@ -354,19 +372,25 @@ def test_battle_maps_tiers_and_trophy_protection():
     assert tier_for_trophies(260)["tier"] == "gold"
     assert tier_for_trophies(500)["tier"] == "king"
 
-    # 胜 +30, 平 +5, 负 -10
+    # 真人排位沿用原结算：胜 +30、平 +5，失败不扣杯
     assert apply_trophy_delta(80, "win") == (110, 30)
     assert apply_trophy_delta(80, "draw") == (85, 5)
-    assert apply_trophy_delta(80, "loss") == (70, -10)
+    assert apply_trophy_delta(80, "loss") == (80, 0)
 
-    # 大段保护：白银 105 输一局最多扣到 100，不掉回青铜
-    assert apply_trophy_delta(105, "loss") == (100, -5)
+    # 真人排位失败仍不扣杯。
+    assert apply_trophy_delta(105, "loss") == (105, 0)
     assert apply_trophy_delta(100, "loss") == (100, 0)
     assert apply_trophy_delta(0, "loss") == (0, 0)
 
+    # 幽灵失败扣 10 杯，并受当前段位保护线约束
+    assert apply_ghost_trophy_delta(80, "loss") == (70, -10)
+    assert apply_ghost_trophy_delta(105, "loss") == (100, -5)
+    assert apply_ghost_trophy_delta(100, "loss") == (100, 0)
+    assert apply_ghost_trophy_delta(0, "loss") == (0, 0)
+
     maps_bronze = maps_for_trophies(0)
     assert len(maps_bronze) == 4
-    assert [m["unlocked"] for m in maps_bronze] == [True, False, False, False]
+    assert [m["unlocked"] for m in maps_bronze] == [True, True, True, True]
     assert all(m["imageUrl"].startswith("/v1/battle-maps/") for m in maps_bronze)
 
     unlocked = newly_unlocked_map(80, 110)

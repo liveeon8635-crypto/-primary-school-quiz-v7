@@ -821,7 +821,7 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             "role": u.role,
             "subject": "语文",
             "totalNodes": len(cbm.CHINESE_G5_NODES),
-            "totalSprints": len(ces.CHINESE_G5_SPRINTS),
+            "totalSprints": len(ces.list_sprints()),
             "items": items,
         }
 
@@ -847,7 +847,7 @@ def install_chinese_arena_views(implementation: Any) -> APIRouter:
             "role": "parent",
             "subject": "语文",
             "totalNodes": len(cbm.CHINESE_G5_NODES),
-            "totalSprints": len(ces.CHINESE_G5_SPRINTS),
+            "totalSprints": len(ces.list_sprints()),
             "items": items,
         }
 

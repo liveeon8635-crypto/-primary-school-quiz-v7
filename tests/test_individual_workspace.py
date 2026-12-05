@@ -164,11 +164,19 @@ def test_personal_workspace_is_one_account_that_owns_its_own_student_list(client
     assert profile.status_code == 200, profile.text[:300]
     assert profile.json()["student"]["name"] == "小明"
 
-    # Re-stating the list never creates a second class nor hits the plan cap.
+    # A named class is separate from the default roster and starts empty.
     r = client.post("/teacher/classes", headers=headers, json={"name": "周末班", "grade": 5})
     assert r.status_code == 200, r.text[:300]
-    assert r.json()["id"] == classes[0]["id"]
-    assert len(client.get("/teacher/classes", headers=headers).json()) == 1
+    named_id = r.json()["id"]
+    default_id = classes[0]["id"]
+    assert named_id != default_id
+    by_id = {c["id"]: c for c in client.get("/teacher/classes", headers=headers).json()}
+    assert set(by_id) == {default_id, named_id}
+    assert by_id[named_id]["name"] == "周末班" and by_id[named_id]["studentCount"] == 0
+    assert by_id[default_id]["studentCount"] == 2
+    original = client.get(f"/teacher/classes/{default_id}/students", headers=headers)
+    assert original.status_code == 200
+    assert {row["name"] for row in original.json()} == {"小明", "小红"}
 
     # Parents are still created and bound by the same account.
     parent_username = f"parent-{_suffix()}"

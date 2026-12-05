@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import importlib.util
 import sys
 from pathlib import Path
@@ -11,11 +12,12 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 SETUP = r'''
+import base64
 import io, zipfile
 from datetime import datetime, timedelta
 from sqlalchemy import insert, func
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32 + b"IEND\xaeB`\x82"
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5WQAAAAASUVORK5CYII=")
 
 def token_for(user_id):
     with legacy.SessionLocal() as db:

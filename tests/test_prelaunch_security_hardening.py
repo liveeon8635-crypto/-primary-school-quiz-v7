@@ -59,13 +59,15 @@ def test_production_ai_base_requires_operator_host_allowlist(monkeypatch):
     monkeypatch.setattr(legacy, "raw_url", "postgresql+psycopg://production")
     monkeypatch.delenv("AI_ALLOWED_HOSTS", raising=False)
 
-    assert legacy._validate_ai_base_url("https://api.openai.com/v1") == "https://api.openai.com/v1"
-    assert legacy._validate_ai_base_url("https://api.deepseek.com/v1") == "https://api.deepseek.com/v1"
+    for host in ("api.deepseek.com", "dashscope.aliyuncs.com", "ark.cn-beijing.volces.com", "open.bigmodel.cn"):
+        base = f"https://{host}/v1"
+        assert legacy._validate_ai_base_url(base) == base
 
-    with pytest.raises(HTTPException) as exc:
-        legacy._validate_ai_base_url("https://customer-controlled.example/v1")
-    assert exc.value.status_code == 400
-    assert "允许清单" in str(exc.value.detail)
+    for host in ("api.openai.com", "customer-controlled.example"):
+        with pytest.raises(HTTPException) as exc:
+            legacy._validate_ai_base_url(f"https://{host}/v1")
+        assert exc.value.status_code == 400
+        assert "允许清单" in str(exc.value.detail)
 
     monkeypatch.setenv("AI_ALLOWED_HOSTS", "api.openrouter.ai")
     assert legacy._validate_ai_base_url("https://api.openrouter.ai/v1") == "https://api.openrouter.ai/v1"
