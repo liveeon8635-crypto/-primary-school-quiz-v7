@@ -450,17 +450,20 @@ def install_battle_pvp_routes(
             )
             state["boards"] = res["boards"]
             state["pendingPicker"] = None
+            # A wrong answer submitted before the opponent wins the race belongs only
+            # to this round. Never let it leak into the next question's void check.
             state["roundAnswers"] = {}
             state["eventSeq"] = int(state.get("eventSeq") or 0) + 1
             state["lastEvent"] = {k: v for k, v in res.items() if k != "boards"}
             state["currentRound"] = r_idx + 1
             started_at = datetime.fromisoformat(state["startedAt"])
             elapsed = (now - started_at).total_seconds()
-            judg = rules.judge_winner(state["boards"], elapsed if state["currentRound"] < len(questions) else 180)
+            round_limit_reached = state["currentRound"] >= len(questions)
+            judg = rules.judge_winner(state["boards"], elapsed if not round_limit_reached else 180)
             new_status = "active"
-            if judg["result"] != "ongoing":
+            if round_limit_reached or judg["result"] != "ongoing":
                 new_status = "finished"
-                winner = judg["winner"]
+                winner = judg["winner"] if judg["result"] != "ongoing" else None
                 state["resultBySide"] = {
                     "host": "draw" if winner is None else ("win" if winner == "host" else "loss"),
                     "guest": "draw" if winner is None else ("win" if winner == "guest" else "loss"),

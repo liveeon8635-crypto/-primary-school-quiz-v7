@@ -349,12 +349,12 @@ button{font:inherit;cursor:pointer}
  var MAP_ROUTES={'数学':'/v1/math-star-map','语文':'/v1/chinese-star-map','英语':'/v1/english-star-map'};
  var API='/student/battle',tokenKey='v717Token',selected=null,current=null,matchId=null,roundIndex=0,answerKey='',remaining=0,targetRemaining=0,timerHandle=null,targetHandle=null,lastBoards=null,lastMaxBoards=null,towerSubjects={},roundCount=0,matchHandle=null,busy=false,userGrade=null,questionSeconds=20,pickSeconds=5,streak=0,warned30=false,refFadeHandle=null,ttsMuted=false,guideOpen=true,currentAction='attack',selectedMapId='chentang',availableMaps=[],heroSkills={},heroRelics={},usedSkills=[],audioCtx=null,matchDeadline=0,matchInOvertime=false,bgmOn=true,bgmTimer=null,bgmStep=0;
  var BATTLE_SCENES=[
-  {id:'kunlun',name:'昆仑云巅',stage:'primary',bg:'linear-gradient(180deg,rgba(14,32,68,.52),rgba(18,52,98,.38))',tempoMs:440,wave:'triangle',bassWave:'sine',notes:[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33]},
-  {id:'donghai',name:'东海龙宫',stage:'primary',bg:'linear-gradient(180deg,rgba(6,58,84,.58),rgba(12,92,118,.38))',tempoMs:400,wave:'sine',bassWave:'triangle',notes:[587.33,659.25,783.99,880.0,783.99,659.25,587.33,523.25,659.25,783.99,659.25,587.33]},
-  {id:'penglai',name:'蓬莱书院',stage:'primary',bg:'linear-gradient(180deg,rgba(24,62,48,.54),rgba(42,88,62,.36))',tempoMs:480,wave:'triangle',bassWave:'sine',notes:[440.0,523.25,587.33,659.25,587.33,523.25,440.0,392.0,440.0,523.25,587.33,440.0]},
-  {id:'bronze',name:'墨韵青铜殿',stage:'junior',bg:'linear-gradient(180deg,rgba(28,24,38,.66),rgba(58,42,26,.46))',tempoMs:420,wave:'triangle',bassWave:'triangle',notes:[392.0,440.0,523.25,587.33,523.25,440.0,392.0,329.63,392.0,440.0,523.25,440.0]},
-  {id:'observatory',name:'星海天文台',stage:'junior',bg:'linear-gradient(180deg,rgba(12,18,46,.72),rgba(34,24,78,.48))',tempoMs:360,wave:'sine',bassWave:'sawtooth',notes:[440.0,554.37,659.25,880.0,659.25,554.37,493.88,659.25,739.99,659.25,554.37,440.0]},
-  {id:'zhongkao',name:'中考决战擂台',stage:'junior',bg:'linear-gradient(180deg,rgba(64,14,22,.68),rgba(28,18,44,.52))',tempoMs:320,wave:'sawtooth',bassWave:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880.0,783.99,659.25,523.25]}
+  {id:'kunlun',name:'昆仑云巅',mapId:'chentang',stage:'primary',bg:'linear-gradient(180deg,rgba(14,32,68,.52),rgba(18,52,98,.38))',tempoMs:440,wave:'triangle',bassWave:'sine',notes:[523.25,587.33,659.25,783.99,659.25,587.33,523.25,392.0,440.0,523.25,659.25,587.33]},
+  {id:'donghai',name:'东海龙宫',mapId:'jingwei',stage:'primary',bg:'linear-gradient(180deg,rgba(6,58,84,.58),rgba(12,92,118,.38))',tempoMs:400,wave:'sine',bassWave:'triangle',notes:[587.33,659.25,783.99,880.0,783.99,659.25,587.33,523.25,659.25,783.99,659.25,587.33]},
+  {id:'penglai',name:'蓬莱书院',mapId:'maliang',stage:'primary',bg:'linear-gradient(180deg,rgba(24,62,48,.54),rgba(42,88,62,.36))',tempoMs:480,wave:'triangle',bassWave:'sine',notes:[440.0,523.25,587.33,659.25,587.33,523.25,440.0,392.0,440.0,523.25,587.33,440.0]},
+  {id:'bronze',name:'墨韵青铜殿',mapId:'wukong',stage:'junior',bg:'linear-gradient(180deg,rgba(28,24,38,.66),rgba(58,42,26,.46))',tempoMs:420,wave:'triangle',bassWave:'triangle',notes:[392.0,440.0,523.25,587.33,523.25,440.0,392.0,329.63,392.0,440.0,523.25,440.0]},
+  {id:'observatory',name:'星海天文台',mapId:'jingwei',stage:'junior',bg:'linear-gradient(180deg,rgba(12,18,46,.72),rgba(34,24,78,.48))',tempoMs:360,wave:'sine',bassWave:'sawtooth',notes:[440.0,554.37,659.25,880.0,659.25,554.37,493.88,659.25,739.99,659.25,554.37,440.0]},
+  {id:'zhongkao',name:'中考决战擂台',mapId:'wukong',stage:'junior',bg:'linear-gradient(180deg,rgba(64,14,22,.68),rgba(28,18,44,.52))',tempoMs:320,wave:'sawtooth',bassWave:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880.0,783.99,659.25,523.25]}
  ];
  var currentSceneIdx=0;
  try{var savedSc=localStorage.getItem('cy_battle_scene');if(savedSc){for(var si=0;si<BATTLE_SCENES.length;si++){if(BATTLE_SCENES[si].id===savedSc){currentSceneIdx=si;break}}}}catch(_e){}
@@ -365,14 +365,19 @@ button{font:inherit;cursor:pointer}
   try{localStorage.setItem('cy_battle_scene',sc.id)}catch(_e){}
   var btn=document.getElementById('sceneBtn');if(btn){btn.textContent='🏞️'+sc.name}
   var ar=document.querySelector('.arena');if(ar){ar.style.backgroundImage=sc.bg}
+  var map=null;
+  for(var mi=0;mi<availableMaps.length;mi++){if(availableMaps[mi].id===sc.mapId){map=availableMaps[mi];break}}
+  if(map&&map.unlocked){selectedMapId=map.id;setGroundMap(map.imageUrl);renderMapCards(availableMaps)}
   if(bgmTimer){stopBgm();startBgm()}
+  else if(bgmOn){startBgm()}
  }
  function startBgm(){
-  if(!bgmOn||ttsMuted||bgmTimer){return}
+  if(!bgmOn||bgmTimer){return}
   unlockAudio();
   var sc=activeScene();
+  bgmStep=0;
   bgmTimer=setInterval(function(){
-   if(!bgmOn||ttsMuted){return}
+   if(!bgmOn){return}
    var cur=activeScene();
    var n=cur.notes[bgmStep%cur.notes.length];bgmStep++;
    playTone(n,0.32,cur.wave,0.024,0);
@@ -482,6 +487,9 @@ button{font:inherit;cursor:pointer}
   });
   if(!chosen){chosen=availableMaps[0];selectedMapId=chosen.id}
   setGroundMap(chosen.imageUrl);
+  var sceneForMap=null;
+  for(var si=0;si<BATTLE_SCENES.length;si++){if(BATTLE_SCENES[si].mapId===chosen.id){sceneForMap=si;break}}
+  if(sceneForMap!==null&&sceneForMap!==currentSceneIdx){applyBattleScene(sceneForMap)}
  }
  function renderSkillGrid(){
   var g=el('skillGrid');if(!g){return}
@@ -908,7 +916,7 @@ button{font:inherit;cursor:pointer}
  if(el('rulesBtn')){el('rulesBtn').onclick=function(){unlockAudio();sfx('tap');show('rulesOverlay',true)}}
  if(el('rulesClose')){el('rulesClose').onclick=function(){sfx('tap');show('rulesOverlay',false)}}
  if(el('rulesOverlay')){el('rulesOverlay').onclick=function(e){if(e&&e.target===el('rulesOverlay')){show('rulesOverlay',false)}}}
- if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){startBgm()}else{stopBgm()}}}
+ if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){unlockAudio();startBgm()}else{stopBgm()}}}
  if(el('demoBtn')){el('demoBtn').onclick=runDemo}
  var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0;
  function stopPvp(){
