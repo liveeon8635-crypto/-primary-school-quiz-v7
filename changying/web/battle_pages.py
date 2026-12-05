@@ -847,7 +847,7 @@ button{font:inherit;cursor:pointer}
   }
   var outcomeMatch=matchId;
   if(data.match&&data.match.status==='finished'){setTimeout(function(){if(matchId===outcomeMatch&&current){finishScreen(data.match)}},760);return}
-  if(data.nextQuestion){matchId=data.match?data.match.matchID:matchId;outcomeMatch=matchId;setTimeout(function(){if(matchId===outcomeMatch&&current){renderQuestion(data.nextQuestion)}},760);return}
+  if(data.nextQuestion){if(data.match&&data.match.roundCount){roundCount=data.match.roundCount}matchId=data.match?data.match.matchID:matchId;outcomeMatch=matchId;setTimeout(function(){if(matchId===outcomeMatch&&current){renderQuestion(data.nextQuestion)}},760);return}
   if(data.match){setTimeout(function(){loadStatus()},800)}
  }
  function finishScreen(summary){

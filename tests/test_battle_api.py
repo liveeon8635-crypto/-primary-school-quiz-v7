@@ -222,8 +222,13 @@ with TestClient(app) as client:
         if n == 3:
             timed_match_id = started.json()["matchID"]
             with legacy.SessionLocal() as db:
+                timed_match = db.execute(select(matches).where(matches.c.id == timed_match_id)).one()
+                opponent_board = json.loads(timed_match.opponent_board_json)
+                # A crown lead still ends at regulation; ties are verified separately.
+                opponent_board["guards_hp"][0] = 0
                 db.execute(update(matches).where(matches.c.id == timed_match_id).values(
-                    started_at=datetime.utcnow() - timedelta(seconds=181)))
+                    started_at=datetime.utcnow() - timedelta(seconds=181),
+                    opponent_board_json=json.dumps(opponent_board)))
                 db.commit()
             late = client.post(f"/student/battle/{timed_match_id}/answer", headers=sh,
                 json={"round_index":0, "selected_index":0, "idempotency_key":"battle-timeout-answer-0003"})
@@ -611,3 +616,78 @@ print("GHOST_CHEST_PROGRESS_OK")
 def test_ghost_forfeit_cannot_unlock_daily_chest(tmp_path):
     out=helpers.run_isolated(tmp_path, helpers.COMMON+GHOST_CHEST_PROGRESS, {"BATTLE_DAILY_LIMIT":"10"})
     assert "GHOST_CHEST_PROGRESS_OK" in out
+
+GHOST_OVERTIME_DEADLINE = r"""
+from datetime import datetime, timedelta
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from changying.web.battle_views import register_battle_tables
+with TestClient(app) as client:
+    _, sh, sid, _=setup(client)
+    with legacy.SessionLocal() as db:
+        db.get(legacy.User, sid).grade=5
+        db.commit()
+    matches, rounds=register_battle_tables(legacy)
+    for answer_first in (False, True):
+        start=client.post("/student/battle/start",headers=sh,json={"idempotency_key":f"ghost-ot-deadline-{answer_first}","difficulty":"advanced"})
+        assert start.status_code==200,start.text
+        mid=start.json()["matchID"]
+        finish_path=f"/student/battle/{mid}/finish"
+        answer_path=f"/student/battle/{mid}/answer"
+        last=start.json()["roundCount"]-1
+        now=datetime.utcnow()
+        with legacy.SessionLocal() as db:
+            m=db.execute(select(matches).where(matches.c.id==mid)).one()
+            player=json.loads(m.player_board_json)
+            player["king_hp"]=100
+            db.execute(update(matches).where(matches.c.id==mid).values(
+                started_at=now-timedelta(seconds=181),current_round=last,player_board_json=json.dumps(player)))
+            db.execute(update(rounds).where(rounds.c.match_id==mid,rounds.c.round_index==last).values(
+                issued_at=now-timedelta(seconds=6),ghost_answer_json='{"correct":false,"elapsed":4}'))
+            db.commit()
+        if answer_first:
+            late=client.post(answer_path,headers=sh,json={"round_index":last,"idempotency_key":f"overtime-transition-{mid}"})
+            assert late.status_code==200,late.text
+            transition=late.json()
+            assert transition["timedOut"] and transition["match"]["status"]=="active",transition
+            assert transition["nextQuestion"]["roundIndex"]==last and transition["nextQuestion"]["overtimeSeconds"]==120,transition
+            with legacy.SessionLocal() as db:
+                db.execute(update(rounds).where(rounds.c.match_id==mid,rounds.c.round_index==last).values(
+                    issued_at=datetime.utcnow()-timedelta(seconds=6)))
+                db.commit()
+        else:
+            open_ot=client.post(finish_path,headers=sh,json={"forfeit":False})
+            assert open_ot.status_code==200 and open_ot.json()["inOvertime"] and open_ot.json()["overtimeSeconds"]==120,open_ot.text
+        req={"round_index":last,"idempotency_key":f"overtime-final-deck-{mid}"}
+        playing=client.post(answer_path,headers=sh,json=req)
+        assert playing.status_code==200,playing.text
+        out=playing.json()
+        assert out["match"]["status"]=="active" and out["crowns"]=={"p1":0,"p2":0},out
+        assert out["nextQuestion"]["roundIndex"]==last+1 and out["nextQuestion"]["inOvertime"] is True,out
+        status=client.get("/student/battle/status",headers=sh).json()["activeMatch"]
+        assert status["roundIndex"]==last+1 and status["roundCount"]==last+2 and status["overtimeSeconds"]>110,status
+        still_live=client.post(finish_path,headers=sh,json={"forfeit":False}).json()
+        assert still_live["status"]=="active" and still_live["overtimeSeconds"]>110,still_live
+        with legacy.SessionLocal() as db:
+            db.execute(update(rounds).where(rounds.c.match_id==mid,rounds.c.round_index==last+1).values(
+                issued_at=datetime.utcnow()-timedelta(seconds=6),ghost_answer_json='{"correct":false,"elapsed":4}'))
+            db.commit()
+        extended=client.post(answer_path,headers=sh,json={"round_index":last+1,"idempotency_key":f"overtime-extended-deck-{mid}"})
+        assert extended.status_code==200 and extended.json()["nextQuestion"]["roundIndex"]==last+2,extended.text
+        with legacy.SessionLocal() as db:
+            m=db.execute(select(matches).where(matches.c.id==mid)).one()
+            ext=json.loads(m.ext_json)
+            ext["overtimeStartedAt"]=(datetime.utcnow()-timedelta(seconds=121)).isoformat()
+            db.execute(update(matches).where(matches.c.id==mid).values(ext_json=json.dumps(ext)))
+            db.commit()
+        expired=client.post(answer_path,headers=sh,json={"round_index":last+2,"idempotency_key":f"overtime-really-ended-{mid}"})
+        assert expired.status_code==200,expired.text
+        ended=expired.json()["match"]
+        assert ended["status"]=="finished" and ended["reason"]=="tiebreaker_weakest_tower" and ended["result"]=="loss",ended
+print("GHOST_OVERTIME_DEADLINE_OK")
+"""
+
+
+def test_ghost_overtime_keeps_playing_after_regular_clock_and_deck_end(tmp_path):
+    out=helpers.run_isolated(tmp_path,helpers.COMMON+GHOST_OVERTIME_DEADLINE,{"BATTLE_GHOST_G5_STUDY":"1"})
+    assert "GHOST_OVERTIME_DEADLINE_OK" in out
