@@ -120,7 +120,7 @@ with TestClient(app) as client:
     assert r_map_html.status_code == 200 and "英语知识地图" in r_map_html.text
     assert r_sp_html.status_code == 200 and "英语应试专项" in r_sp_html.text
 
-    from changying.services import english_builtin_map as ebm
+    from changying.services import english_builtin_map as ebm, english_exam_sprints as ees
     first_audio_id = ebm.collect_audio_specs()[0]["audioId"]
     r_mp3 = client.get(f"/assets/english-audio/{first_audio_id}.mp3")
     assert r_mp3.status_code == 200 and r_mp3.headers["content-type"].startswith("audio/mpeg")
@@ -189,7 +189,7 @@ with TestClient(app) as client:
     # 3. 听力专项（单题限时）全对达 L4 -> 反哺点亮地图 + 每日上限严格截断在 30 分
     sp_list = client.get("/student/english-sprints", headers=sh)
     assert sp_list.status_code == 200
-    assert len(sp_list.json()["sprints"]) == 4
+    assert len(sp_list.json()["sprints"]) == len(ees.list_sprints("英语", grade=5))
 
     sp_start = client.post("/student/english-sprints/listening-sprint/start", headers=sh)
     assert sp_start.status_code == 200
@@ -222,7 +222,7 @@ with TestClient(app) as client:
     t_ov = client.get("/teacher/english-arena/overview", headers=th)
     assert t_ov.status_code == 200
     td = t_ov.json()
-    assert td["subject"] == "英语" and td["totalNodes"] == 16 and td["totalSprints"] == 4
+    assert td["subject"] == "英语" and td["totalNodes"] == 16 and td["totalSprints"] == len(ees.list_sprints("英语", grade=5))
     assert any(it["studentId"] == sid and it["litNodes"] >= 1 for it in td["items"])
 print("OK")
 '''
