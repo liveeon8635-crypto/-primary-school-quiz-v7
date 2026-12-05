@@ -140,7 +140,14 @@ with TestClient(app) as client:
 
     # 2. Exam Sprint works independently without finishing map first
     sprints = client.get("/student/math-sprints", headers=sh).json()
-    assert len(sprints["items"]) == 6
+    assert len(sprints["items"]) == 7
+    assert "g5-math-error-boss-sprint" in {s["slug"] for s in sprints["items"]}
+    boss = client.post("/student/math-sprints/g5-math-error-boss-sprint/start", headers=sh)
+    assert boss.status_code == 200
+    boss_attempt = boss.json()
+    assert boss_attempt["questionCount"] == len(boss_attempt["questions"]) == 12
+    assert boss_attempt["timeLimitSec"] == 720
+    assert all("answer" not in q and "correctIndex" not in q for q in boss_attempt["questions"])
     vis_started = client.post("/student/math-sprints/visual-geometry-boss/start", headers=sh).json()
     assert vis_started["questionCount"] == 10
     assert sum(1 for q in vis_started["questions"] if q.get("figure")) >= 5
@@ -193,7 +200,7 @@ with TestClient(app) as client:
     # Teacher overview returns consistent student litNodes, tier, and pointsBalance; student gets 403
     assert client.get("/teacher/math-arena/overview", headers=sh).status_code == 403
     t_ov = client.get("/teacher/math-arena/overview", headers=th).json()
-    assert t_ov["totalNodes"] == 24 and t_ov["totalSprints"] == 6
+    assert t_ov["totalNodes"] == 24 and t_ov["totalSprints"] == len(sprints["items"])
     stu_row = next(x for x in t_ov["items"] if x["studentId"] == sid)
     assert stu_row["litNodes"] == m_after_win["summary"]["litNodes"]
     assert stu_row["pointsBalance"] == res_win["points"]["balance"]

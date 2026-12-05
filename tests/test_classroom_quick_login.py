@@ -31,7 +31,7 @@ def run_isolated(tmp_path, script: str, *, flag: bool) -> None:
 
 SETUP = r'''
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi.testclient import TestClient
@@ -153,7 +153,9 @@ with TestClient(app) as client:
     assert client.get("/student/classroom-quick-checks", headers=auth).status_code == 200
     # It expires with the code, not 12 hours later.
     claims = jwt.decode(data["token"], legacy.JWT_SECRET, algorithms=[legacy.JWT_ALG])
-    assert abs(claims["exp"] - (datetime.utcnow() + timedelta(minutes=180)).timestamp()) < 120
+    code_expiry = datetime.fromisoformat(info["expiresAt"]).replace(tzinfo=timezone.utc)
+    assert claims["exp"] == int(code_expiry.timestamp())
+    assert 119 * 60 <= info["expiresInSec"] <= 120 * 60
 
     # (c) the seat is taken: a second device is refused, the same device may resume.
     busy = client.post("/classroom-join/login", json={"code": code, "seat": 1, "device_id": Bdev})
@@ -171,6 +173,10 @@ with TestClient(app) as client:
     # Students who still have an initial password are not let in (existing gate is not bypassed).
     locked = client.post("/classroom-join/login", json={"code": code, "seat": 5, "device_id": "device-cccccccc"})
     assert locked.status_code == 403 and "密码" in locked.text
+    assert "token" not in locked.json()
+    assert client.post("/classroom-join/lookup", json={"code": code}).json()["seats"][4] == {
+        "seat": 5, "taken": False, "needsPassword": True,
+    }
     assert client.post("/classroom-join/login", json={"code": code, "seat": 99, "device_id": A}).status_code == 404
 
     # Logout releases the seat; then device B can take it.
@@ -225,6 +231,11 @@ with TestClient(app) as client:
     assert live_login.status_code == 200
     live_auth = {"Authorization": "Bearer " + live_login.json()["token"]}
     assert client.get("/session", headers=live_auth).status_code == 200
+    # If first-password setup becomes required again, an existing seat claim is no longer valid.
+    with legacy.SessionLocal() as db:
+        db.get(legacy.UserSecurity, ids[1]).must_change_password = True
+        db.commit()
+    assert client.get("/session", headers=live_auth).status_code == 401
     assert client.post(f"/teacher/classroom-sessions/{sid}/state", headers=th, json={"status": "completed"}).status_code == 200
     assert client.post("/classroom-join/lookup", json={"code": code3}).status_code == 404
     # Finishing the class also kills tokens that were already issued.

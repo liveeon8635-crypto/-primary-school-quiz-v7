@@ -286,12 +286,12 @@ def install_classroom_quick_login(implementation: Any) -> bool:
             ).all()
         }
         ids = [int(x["studentID"]) for x in snapshot]
-        locked: set[int] = set()
+        locked = set(ids)
         if ids:
             sec_model = implementation.UserSecurity
             for sec in db.scalars(select(sec_model).where(sec_model.user_id.in_(ids))).all():
-                if sec.must_change_password:
-                    locked.add(int(sec.user_id))
+                if not sec.must_change_password:
+                    locked.discard(int(sec.user_id))
         return [
             {
                 "seat": int(x["seat"]),
@@ -489,8 +489,9 @@ def install_classroom_quick_login(implementation: Any) -> bool:
         ):
             raise HTTPException(403, "这个座号现在不能登录，请问老师")
         sec = implementation.security_for(db, student)
-        # 课堂 2 小时短时 Token 允许初始密码学生在公用平板凭班级码+座号免密上机作答本节课堂任务；
-        # 常规 /login 仍严格执行首次改密门禁。
+        # Match the seat picker and keep the normal first-password boundary.
+        if sec.must_change_password:
+            raise HTTPException(403, "请先设置自己的密码，再用座号登录")
 
         now = _utcnow()
         nonce = secrets.token_hex(8)
@@ -641,6 +642,9 @@ def install_classroom_quick_login(implementation: Any) -> bool:
             if seat["released_at"] is not None or not secrets.compare_digest(
                 str(seat["claim_nonce"] or ""), str(nonce or "")
             ):
+                return False
+            security = db.get(implementation.UserSecurity, int(seat["student_id"]))
+            if not security or security.must_change_password:
                 return False
             code_raw = db.execute(select(codes).where(codes.c.id == seat["code_id"])).first()
             if not code_raw:

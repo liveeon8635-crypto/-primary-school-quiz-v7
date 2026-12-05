@@ -34,7 +34,7 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
             pub = ebm.public_question(q)
             assert "answer" not in pub and "correctIndex" not in pub
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
                 assert ebm.grade_answer(q, selected_index=q["correctIndex"]) is True
                 wrong_idx = (int(q["correctIndex"]) + 1) % len(q["options"])
                 assert ebm.grade_answer(q, selected_index=wrong_idx) is False
@@ -50,11 +50,11 @@ def test_builtin_english_map_nodes_and_all_10_question_types():
                 assert ebm.grade_answer(q, text_answer=q["answer"]) is True
                 assert ebm.grade_answer(q, text_answer="") is False
 
-    # 验证 10 类英语核心题型全覆盖
+    # 保留原十类题型，并覆盖新增的语法选择题。
     assert seen_types == {
         "listen_choice", "listen_tf", "phonics_choice", "speak_read",
         "word_tiles", "word_spell", "sentence_bank", "sentence_fill",
-        "sentence_order", "reading_choice",
+        "sentence_order", "reading_choice", "grammar_choice",
     }
 
 
@@ -73,8 +73,10 @@ def test_static_english_audio_manifest_and_mp3_files_exist():
 
 def test_english_sprints_abilities_and_mixed_timing():
     sprints = ees.list_sprints("英语")
-    assert [s["ability"] for s in sprints] == ["listening", "speaking", "reading", "writing"]
-    by_ab = {s["ability"]: s for s in sprints}
+    assert [s.get("ability") for s in sprints] == ["listening", "speaking", "reading", "writing", None]
+    assert sprints[-1]["slug"] == "g5-english-grammar-reading-sprint"
+    assert sprints[-1]["timingMode"] == "overall"
+    by_ab = {s["ability"]: s for s in sprints if "ability" in s}
     assert by_ab["listening"]["timingMode"] == "per_question" and by_ab["listening"]["perQuestionSec"] == 20
     assert by_ab["speaking"]["timingMode"] == "per_question" and by_ab["speaking"]["perQuestionSec"] == 20
     assert by_ab["reading"]["timingMode"] == "overall"
@@ -86,7 +88,7 @@ def test_english_sprints_abilities_and_mixed_timing():
         all_right = {}
         for q in qs:
             qt = q["questionType"]
-            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+            if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
                 all_right[q["id"]] = {"selected_index": q["correctIndex"]}
             elif qt == "speak_read":
                 all_right[q["id"]] = {"text_answer": q["speakTarget"]}
@@ -146,7 +148,7 @@ with TestClient(app) as client:
     ans_list = []
     for rq in real_qs:
         qt = rq["questionType"]
-        if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice"):
+        if qt in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice"):
             ans_list.append({"question_id": rq["id"], "selected_index": rq["correctIndex"]})
         elif qt == "speak_read":
             ans_list.append({"question_id": rq["id"], "text_answer": rq["speakTarget"]})
@@ -173,7 +175,7 @@ with TestClient(app) as client:
         real_qs2 = json.loads(row2.items_json)
     ans2 = [
         {"question_id": rq["id"], "selected_index": rq["correctIndex"]}
-        if rq["questionType"] in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice")
+        if rq["questionType"] in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice")
         else {"question_id": rq["id"], "text_answer": rq.get("speakTarget") or rq["answer"]}
         for rq in real_qs2
     ]
@@ -188,7 +190,18 @@ with TestClient(app) as client:
     # 3. 听力专项（单题限时）全对达 L4 -> 反哺点亮地图 + 每日上限严格截断在 30 分
     sp_list = client.get("/student/english-sprints", headers=sh)
     assert sp_list.status_code == 200
-    assert len(sp_list.json()["sprints"]) == 4
+    assert [s["slug"] for s in sp_list.json()["sprints"]] == [
+        "listening-sprint", "speaking-phonics-sprint", "reading-sprint",
+        "writing-sprint", "g5-english-grammar-reading-sprint",
+    ]
+
+    grammar_start = client.post("/student/english-sprints/g5-english-grammar-reading-sprint/start", headers=sh)
+    assert grammar_start.status_code == 200, grammar_start.text
+    grammar = grammar_start.json()
+    assert grammar["timingMode"] == "overall" and grammar["timeLimitSec"] == 600
+    assert grammar["sprint"]["questionCount"] == len(grammar["questions"]) == 10
+    assert sum(q["questionType"] == "grammar_choice" for q in grammar["questions"]) == 5
+    assert all("correctIndex" not in q and "answer" not in q for q in grammar["questions"])
 
     sp_start = client.post("/student/english-sprints/listening-sprint/start", headers=sh)
     assert sp_start.status_code == 200
@@ -202,7 +215,7 @@ with TestClient(app) as client:
 
     sp_ans = [
         {"question_id": rq["id"], "selected_index": rq["correctIndex"]}
-        if rq["questionType"] in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice")
+        if rq["questionType"] in ("listen_choice", "listen_tf", "phonics_choice", "reading_choice", "grammar_choice")
         else {"question_id": rq["id"], "text_answer": rq.get("speakTarget") or rq["answer"]}
         for rq in s_qs
     ]
@@ -217,11 +230,27 @@ with TestClient(app) as client:
     assert sr["points"]["todayEarned"] <= 30
     assert sr["points"]["todayEarned"] == 30  # 专项 L2+L3+L4(25) + 地图节点反哺 -> 严格截断在 30
 
+    # Run the added mode through the real submit route with objective indices.
+    with legacy.SessionLocal() as db:
+        grammar_row = db.execute(select(t_sprints).where(t_sprints.c.id == grammar["attemptId"])).first()
+        grammar_items = json.loads(grammar_row.items_json)
+    grammar_submit = client.post(
+        f"/student/english-sprints/attempts/{grammar['attemptId']}/submit",
+        headers=sh,
+        json={"answers": [
+            {"question_id": q["id"], "selected_index": q["correctIndex"]}
+            for q in grammar_items
+        ]},
+    )
+    assert grammar_submit.status_code == 200, grammar_submit.text
+    assert grammar_submit.json()["scoreRate"] == 100
+
     # 4. 教师学情概览接口正常返回英语进度
     t_ov = client.get("/teacher/english-arena/overview", headers=th)
     assert t_ov.status_code == 200
     td = t_ov.json()
-    assert td["subject"] == "英语" and td["totalNodes"] == 16 and td["totalSprints"] == 4
+    assert td["subject"] == "英语" and td["totalNodes"] == 16
+    assert td["totalSprints"] == len(sp_list.json()["sprints"]) == 5
     assert any(it["studentId"] == sid and it["litNodes"] >= 1 for it in td["items"])
 print("OK")
 '''
@@ -229,3 +258,59 @@ print("OK")
 
 def test_english_arena_end_to_end_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {})
+
+
+def test_primary_grammar_sprints_keep_distinct_items_and_choice_grading():
+    from collections import Counter
+
+    for grade in range(3, 7):
+        slug = f"g{grade}-english-grammar-reading-sprint"
+        for seed in (0, 1, 4, 17):
+            questions = ees.compose_sprint_questions(slug, seed=seed)
+            assert len({q["text"] for q in questions}) == len(questions) == 10
+            assert Counter(q["questionType"] for q in questions) == {
+                "grammar_choice": 5, "reading_choice": 5,
+            }
+            for question in questions:
+                assert question["grade"] == grade
+                i = question["correctIndex"]
+                assert ebm.grade_answer(question, selected_index=i)
+                assert not ebm.grade_answer(question, selected_index=(i + 1) % len(question["options"]))
+
+
+def test_grammar_choice_renderer_uses_tappable_options_and_submits_index():
+    import shutil
+    import subprocess
+
+    import pytest
+    from changying.web.english_arena_pages import COMMON_ENGLISH_JS
+
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+
+    harness = """
+const assert = require('assert/strict');
+const source = require('fs').readFileSync(0, 'utf8');
+const start = source.indexOf('function eaRenderQuestionBody(');
+const close = source.indexOf('\\n}', start); const end = close + 2;
+assert(start >= 0 && end > start, 'question renderer not found');
+const el = (tag, attrs, ...children) => ({
+    tag, attrs, children, appendChild(child) { this.children.push(child); }
+});
+const render = new Function('el', source.slice(start, end) + ';return eaRenderQuestionBody;')(el);
+const question = {questionType:'grammar_choice',text:'She ___ a book.',options:['has','have','having','to have']};
+const answer = {};
+let changes = 0;
+const body = render(question, answer, () => { changes++; }, {});
+const buttons = body.children.find(node => node.attrs.class === 'ma-opts').children;
+assert.equal(buttons.length, 4);
+assert(buttons.every(button => button.tag === 'button'));
+buttons[0].onclick();
+assert.deepEqual(answer, {selected_index:0});
+assert.equal(changes, 1);
+"""
+    result = subprocess.run(
+        ["node", "-e", harness], input=COMMON_ENGLISH_JS,
+        capture_output=True, text=True, encoding="utf-8", timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
