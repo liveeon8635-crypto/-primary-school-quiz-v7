@@ -386,7 +386,7 @@
       "43922258a188215c025a04099463470b44da2d41e4e7bf77739a98afa18d50ff"
     ],
     "/v1/knowledge-battle": [
-      "b114185b7393eaad7ddcf39d1985334461716d9103908eb0ceb65c52cb32b982",
+      "bfff427c31d9f2b6600312d2f2d755f591ffc28f4df80eeb646d07151d4fefda",
       "aedbe5d56ac8c6b0c076fca14572f927c52e49f81eb801acde950b2202ee8fe8",
       "208d4c1983449f18498f60b6d83fa9a074848aa585adca41cb10c26707d27f4f",
       "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
@@ -461,7 +461,7 @@
       "c4b6c0b359e217419735a0fb2b9d533e623f75a537d21e4aee4c8dca6b1a3574"
     ],
     "/v1/training": [
-      "33a5b1defc2f8433cb48425040fbaa2169e38d1262cf5ffa66ce06aa4dadb319",
+      "595b9729a8decbe540efefaefe16b34d2cb932ed23e263ab8e20c1f7581c4a18",
       "e29b0faa2d3696f4ccb3891be283e55f770bcffd8992996cf0b3519c89b01943"
     ],
     "/v1/transition": [
@@ -647,11 +647,6 @@
       "sourceBytes": 16346,
       "unchanged": false
     },
-    "33a5b1defc2f8433cb48425040fbaa2169e38d1262cf5ffa66ce06aa4dadb319": {
-      "unchanged": false,
-      "sourceBytes": 77755,
-      "compiledBytes": 81467
-    },
     "3690d2dd0b63ef136739a3bcac94bd4e201e6eea05ce1384981bfcac6df6f814": {
       "compiledBytes": 1166,
       "sourceBytes": 1166,
@@ -726,6 +721,11 @@
       "compiledBytes": 4847,
       "sourceBytes": 4847,
       "unchanged": true
+    },
+    "595b9729a8decbe540efefaefe16b34d2cb932ed23e263ab8e20c1f7581c4a18": {
+      "unchanged": false,
+      "sourceBytes": 77935,
+      "compiledBytes": 81647
     },
     "59fa2927bc969e305f877c142e827d54422a82727fa3c22e98b8881086c78d77": {
       "compiledBytes": 71889,
@@ -842,11 +842,6 @@
       "sourceBytes": 1426,
       "compiledBytes": 1426
     },
-    "b114185b7393eaad7ddcf39d1985334461716d9103908eb0ceb65c52cb32b982": {
-      "compiledBytes": 53556,
-      "sourceBytes": 53556,
-      "unchanged": true
-    },
     "b407a159690937cae55ab2f9b9ab08d614efc508be21863bb934241f792f36d1": {
       "compiledBytes": 266906,
       "sourceBytes": 266906,
@@ -856,6 +851,11 @@
       "compiledBytes": 1691,
       "sourceBytes": 1670,
       "unchanged": false
+    },
+    "bfff427c31d9f2b6600312d2f2d755f591ffc28f4df80eeb646d07151d4fefda": {
+      "unchanged": true,
+      "sourceBytes": 56582,
+      "compiledBytes": 56582
     },
     "c146e6936703d170fa42958caa0775f6b28faec9ec3987ee70837331a1a8eafe": {
       "compiledBytes": 25026,

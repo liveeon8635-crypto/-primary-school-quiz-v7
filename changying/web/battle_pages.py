@@ -261,6 +261,11 @@ button{font:inherit;cursor:pointer}
     <label class="king-choice">幽灵难度<select id="ghostDifficulty"><option value="beginner">初级 · 胜利 +20 杯</option><option value="medium" selected>中级 · 胜利 +30 杯</option><option value="advanced">高级 · 胜利 +40 杯</option></select></label><div class="hint">平局 +5 杯；失败 −10 杯，当前段位有保护线。</div>
     <label class="king-choice">选择王塔<select id="kingSubject"><option value="数学">数学 · 哪吒</option><option value="语文">语文 · 马良</option><option value="英语">英语 · 精卫</option></select></label>
     <button id="start" class="primary" disabled>⚔️ 开始幽灵对战</button>
+     <div id="ghostResume" class="pvp-panel hidden">
+       <p>还有一场未结束的幽灵对战，计时仍在继续。</p>
+       <button id="ghostContinue" type="button" class="tts-btn">继续本局</button>
+       <button id="ghostResumeQuit" type="button" class="tts-btn">认输退出</button>
+     </div>
     <div class="pvp-row">
       <button id="pvpRankedBtn" type="button" class="pvp-btn ranked">🌐 真人排位</button>
       <button id="pvpFriendBtn" type="button" class="pvp-btn">🤝 好友约战</button>
@@ -284,6 +289,7 @@ button{font:inherit;cursor:pointer}
     <button id="demoBtn" type="button" class="tts-btn" style="margin-top:6px;width:100%;justify-content:center;padding:6px 0;font-weight:800">🎬 演示对战动效（过桥暴击 / 筑盾 / 觉醒大招）</button>
   </div>
   <div id="gamebox" class="hidden">
+     <button id="ghostQuit" type="button" class="tts-btn hidden" style="min-height:44px">认输退出</button>
     <div class="meter"><span id="round">第 1 题</span><span class="timer">剩余 <b id="timer">20</b> 秒</span></div>
     <div class="q-head">
       <span id="subject" class="subject">题目</span>
@@ -319,6 +325,14 @@ button{font:inherit;cursor:pointer}
   </div>
   <div id="error" class="error"></div>
 </section>
+<div id="ghostQuitDialog" class="rules-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ghostQuitTitle">
+  <div class="rules-box">
+    <h3 id="ghostQuitTitle">认输退出幽灵对战？</h3>
+    <p id="ghostQuitText" aria-live="polite"></p>
+    <button id="ghostQuitCancel" type="button" class="tts-btn" style="min-height:44px">继续这局</button>
+    <button id="ghostQuitConfirm" type="button" class="tts-btn" style="min-height:44px">确认认输</button>
+  </div>
+</div>
 <div id="rulesOverlay" class="rules-overlay hidden" role="dialog" aria-label="知识对战规则">
   <div class="rules-box">
     <h3>📜 知识对战完全指南</h3>
@@ -640,7 +654,13 @@ button{font:inherit;cursor:pointer}
   el('modeSkill').className='mode-tab'+(mode==='skill'?' active-skill':'');
   refreshTargetButtons();
  }
+ var pendingGhost=null, ghostTrophies=0, ghostTierFloor=0, quitMatchId=null, quitFocus=null;
+ function rememberGhostStatus(data){
+  ghostTrophies=Number(data.trophies||0);
+  ghostTierFloor=Number((data.tier||{}).minTrophies||0);
+ }
  function beginMatch(data){
+   pendingGhost=null;show('ghostResume',false);show('ghostQuit',!pvpRoomId);
   matchId=data.matchID;roundCount=data.roundCount;towerSubjects=data.towerSubjects||{};usedSkills=[];streak=0;warned30=false;
   if(data.questionSeconds){questionSeconds=data.questionSeconds}
   if(data.pickSeconds){pickSeconds=data.pickSeconds}
@@ -673,11 +693,13 @@ button{font:inherit;cursor:pointer}
     }).catch(function(err){setError(err.message)}).then(function(){busy=false});
    }
   }
+  if(data.inOvertime){enterOvertimeClock(data.overtimeSeconds||120);if(data.overtimeSeconds===0){matchDeadline=Date.now()}}
   matchHandle=setInterval(tick,1000);
   renderQuestion(data);tick();
   if(data.needsTarget){targetPhase(data.targetSeconds)}
  }
  function renderQuestion(payload){
+  if(payload.forfeitLossCap==null&&current){payload.forfeitLossCap=current.forfeitLossCap}
   current=payload;
   if(payload.boards){paintBoards(payload.boards,payload.maxBoards,payload.crowns)}
   roundIndex=payload.roundIndex;selected=null;
@@ -779,16 +801,18 @@ button{font:inherit;cursor:pointer}
    animate(data.event,data.boards);
    if(data.boards){paintBoards(data.boards,data.maxBoards||(current&&current.maxBoards)||lastMaxBoards,data.crowns)}
   }
-  if(data.match&&data.match.status==='finished'){setTimeout(function(){finishScreen(data.match)},760);return}
-  if(data.nextQuestion){matchId=data.match?data.match.matchID:matchId;setTimeout(function(){renderQuestion(data.nextQuestion)},760);return}
+  var outcomeMatch=matchId;
+  if(data.match&&data.match.status==='finished'){setTimeout(function(){if(matchId===outcomeMatch&&current){finishScreen(data.match)}},760);return}
+  if(data.nextQuestion){matchId=data.match?data.match.matchID:matchId;outcomeMatch=matchId;setTimeout(function(){if(matchId===outcomeMatch&&current){renderQuestion(data.nextQuestion)}},760);return}
   if(data.match){setTimeout(function(){loadStatus()},800)}
  }
  function finishScreen(summary){
-  stopTimers();current=null;
+  stopTimers();current=null;matchId=null;pendingGhost=null;quitMatchId=null;
+   show('ghostResume',false);show('ghostQuit',false);show('ghostQuitDialog',false);
   show('startbox',false);show('gamebox',false);show('resultbox',true);
   var result=summary.result||'draw';
   if(result==='win'){sfx('win');fireConfetti()}
-  text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
+  text('resultTitle',summary.reason==='forfeit'?'已认输退出':result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
   if(summary.newTrophies!=null){setRankBadge(summary.newTrophies,summary.tier)}
   if(summary.crowns){paintCrowns(summary.crowns)}
   var stats=el('resultStats');
@@ -828,7 +852,7 @@ button{font:inherit;cursor:pointer}
   request(API+'/status').then(function(data){
    userGrade=data.grade;
    setDaily(data.usedToday,data.dailyLimit);
-   var usedCnt=Number(data.usedToday||0);
+   var usedCnt=Number(data.chestProgress||0);
    text('chestText',usedCnt>=3?'🎁 每日皇冠宝箱已就绪！（+15 积分）':'🎁 每日宝箱：今日 '+usedCnt+'/3 场解锁 +15 积分');
    if(el('chestBtn')){el('chestBtn').disabled=usedCnt<3}
    setRankBadge(data.trophies||0,data.tier);
@@ -849,8 +873,15 @@ button{font:inherit;cursor:pointer}
    if(curfewActive&&el('chestBtn')){el('chestBtn').disabled=true}
    el('start').disabled=curfewActive||!data.supported||data.remainingToday<=0;
    text('start',curfewActive?'🌙 夜间休息保护中（08:00 开启）':!data.supported?'本年级公共题量不足':data.remainingToday<=0?'今日场次已用完':'开始对战');
-   if(data.activeMatch&&data.activeMatch.question){beginMatch(data.activeMatch)}
-   else{previewDefaultBoards()}
+   rememberGhostStatus(data);
+   pendingGhost=data.activeMatch&&data.activeMatch.question?data.activeMatch:null;
+   if(pendingGhost&&current&&matchId===pendingGhost.matchID){
+    beginMatch(pendingGhost);
+   }else{
+    show('ghostResume',!!pendingGhost);
+    if(pendingGhost){el('start').disabled=true}
+    else{previewDefaultBoards()}
+   }
   }).catch(function(err){setError(err.message+'；请先登录学生账号。');renderMapCards([]);renderSkillGrid()});
  }
  initCompanions();
@@ -869,6 +900,43 @@ button{font:inherit;cursor:pointer}
    beginMatch(data);
   }).catch(function(err){setError(err.message);el('start').disabled=false});
  }
+ el('ghostContinue').onclick=function(){
+  if(busy||!pendingGhost){return}
+  unlockAudio();startBgm();busy=true;
+  request(API+'/status').then(function(data){
+   rememberGhostStatus(data);
+   if(data.activeMatch&&data.activeMatch.question){beginMatch(data.activeMatch)}
+   else{pendingGhost=null;show('ghostResume',false);loadStatus()}
+  }).catch(function(err){setError(err.message)}).then(function(){busy=false});
+ };
+ function openGhostQuit(e){
+  var id=matchId||(pendingGhost&&pendingGhost.matchID);
+  if(!id||pvpRoomId){return}
+  quitMatchId=id;quitFocus=e.currentTarget;
+  var state=current||pendingGhost||{};
+  var cap=state.forfeitLossCap==null?10:Number(state.forfeitLossCap);
+  var cups=Math.max(0,Math.min(cap,ghostTrophies-ghostTierFloor));
+  text('ghostQuitText','认输按负局结算。按当前段位预计扣 '+cups+' 杯；比赛计时不会暂停。');
+  show('ghostQuitDialog',true);el('ghostQuitCancel').focus();
+ }
+ el('ghostQuit').onclick=openGhostQuit;
+ el('ghostResumeQuit').onclick=openGhostQuit;
+ el('ghostQuitCancel').onclick=function(){
+  if(el('ghostQuitConfirm').disabled){return}
+  quitMatchId=null;show('ghostQuitDialog',false);if(quitFocus){quitFocus.focus()}
+ };
+ el('ghostQuitDialog').onkeydown=function(e){if(e.key==='Escape'){el('ghostQuitCancel').click()}};
+ el('ghostQuitConfirm').onclick=function(){
+  if(!quitMatchId||pvpRoomId||this.disabled){return}
+  if(busy){text('ghostQuitText','上一项操作正在结算，请稍后再确认。');return}
+  var id=quitMatchId;
+  this.disabled=true;busy=true;
+  request(API+'/'+id+'/finish','POST',{forfeit:true}).then(function(res){
+   if(!res||res.status!=='finished'){throw new Error('对战尚未结束，请重试。')}
+   stopBgm();finishScreen(res);
+  }).catch(function(err){text('ghostQuitText',err.message+'。未确认退出，可重试。')})
+    .then(function(){busy=false;el('ghostQuitConfirm').disabled=false});
+ };
  el('start').onclick=startGhostBattle;
  el('submit').onclick=function(){submitAnswer(false)};
  if(el('ttsBtn')){el('ttsBtn').onclick=function(){if(current&&current.question){var old=ttsMuted;ttsMuted=false;speakQuestion(current.question);ttsMuted=old}}}
@@ -926,6 +994,7 @@ button{font:inherit;cursor:pointer}
  }
  function applyPvpState(st){
   if(!st){return}
+  show('ghostQuit',false);show('ghostQuitDialog',false);
   if(st.fallbackToGhost){
    stopPvp();show('pvpPanel',false);show('pvpCancelBtn',false);
    sayReferee('当前暂无同校在线对手，已自动匹配同级幽灵开战！');
