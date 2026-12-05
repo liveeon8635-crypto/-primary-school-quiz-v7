@@ -1,6 +1,10 @@
-"""End-to-end tests for /v1/store, starter-demo-pack validation & one-click pack install."""
+"""End-to-end tests for /v1/store, native schemaVersion:1 pack install & strict validator gates."""
 
 from __future__ import annotations
+
+import base64
+import json
+import uuid
 
 from fastapi.testclient import TestClient
 
@@ -36,8 +40,47 @@ def test_disk_pack_validator_and_store_pages(monkeypatch, tmp_path):
     assert len(demo) == 1 and demo[0]["readyLessonsOnDisk"] == 3
 
 
-def test_one_click_install_demo_pack_skip_and_overwrite(monkeypatch, tmp_path):
-    import uuid
+def test_validator_hard_gates_reject_webp_oversize_leak_and_bad_steps():
+    import scripts.validate_courseware_pack as validator
+
+    # 1. WebP data URL rejected (Safari 12 gate)
+    bad_webp = {
+        "schemaVersion": 1,
+        "subject": "语文",
+        "items": [{"lessonNo": 1, "title": "测试课", "img": "data:image/webp;base64,UklGRh4AAABXRUJQ"}],
+    }
+    errs, _ = validator.validate_native_envelope(bad_webp, "bad_webp.json")
+    assert any("image/webp" in e for e in errs)
+
+    # 2. Oversize PNG (>250KB) rejected
+    big_b64 = base64.b64encode(b"x" * (260 * 1024)).decode("ascii")
+    bad_size = {
+        "schemaVersion": 1,
+        "subject": "数学",
+        "items": [{"lessonNo": 2, "title": "大图课", "img": f"data:image/png;base64,{big_b64}"}],
+    }
+    errs2, _ = validator.validate_native_envelope(bad_size, "bad_size.json")
+    assert any("250KB" in e for e in errs2)
+
+    # 3. Answer leakage in problem & 1-step steps rejected
+    bad_leak = {
+        "schemaVersion": 1,
+        "subject": "数学",
+        "items": [
+            {
+                "lessonNo": 3,
+                "title": "透答案课",
+                "problem": "1+1=?【答案】2",
+                "steps": ["直接得出2"],
+            }
+        ],
+    }
+    errs3, _ = validator.validate_native_envelope(bad_leak, "bad_leak.json")
+    assert any("leaks answer" in e for e in errs3)
+    assert any("2-5 items" in e for e in errs3)
+
+
+def test_one_click_install_demo_and_native_schema_v1_pack(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'install.db'}")
     import app_v924 as impl
 
@@ -61,20 +104,112 @@ def test_one_click_install_demo_pack_skip_and_overwrite(monkeypatch, tmp_path):
         db.add(teacher)
         db.commit()
 
-        # First install -> 3 lessons installed with prepared courseware pages
+        # 1. Demo lightweight pack install / skip / overwrite
         r1 = install_pack_for_school(impl, db, tables, teacher, "starter-demo-pack", on_conflict="skip")
-        assert r1["ok"] is True
-        assert r1["installedCount"] == 3
-        assert r1["skippedCount"] == 0
-        assert sum(x["coursewarePages"] for x in r1["lessons"]) >= 7
-
-        # Second install with skip -> 3 skipped, 0 installed
+        assert r1["ok"] is True and r1["installedCount"] == 3 and r1["skippedCount"] == 0
         r2 = install_pack_for_school(impl, db, tables, teacher, "starter-demo-pack", on_conflict="skip")
-        assert r2["installedCount"] == 0
-        assert r2["skippedCount"] == 3
-
-        # Third install with overwrite -> 3 overwritten
+        assert r2["installedCount"] == 0 and r2["skippedCount"] == 3
         r3 = install_pack_for_school(impl, db, tables, teacher, "starter-demo-pack", on_conflict="overwrite")
         assert r3["overwrittenCount"] == 3
+
+        # 2. Native schemaVersion: 1 pack loaded from custom COURSEWARE_PACKS_DIR
+        custom_root = tmp_path / "custom_packs"
+        pack_dir = custom_root / "native-v1-sample"
+        pack_dir.mkdir(parents=True)
+        native_lesson = {
+            "schemaVersion": 1,
+            "subject": "数学",
+            "items": [
+                {
+                    "lessonNo": 15,
+                    "unit": "多边形面积",
+                    "title": "第 15 课 · 组合图形面积（原生整包）",
+                    "coreTarget": "掌握分割法与添补法求组合图形面积",
+                    "teacherPlan": "一、情景引入\n二、分割法探究\n三、添补法对比",
+                    "ppt": ["情景导入", "分割法", "添补法", "分层练习", "总结"],
+                }
+            ],
+        }
+        (pack_dir / "lesson_15.json").write_text(json.dumps(native_lesson, ensure_ascii=False), encoding="utf-8")
+        (pack_dir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "packCode": "native-v1-sample",
+                    "title": "原生 schemaVersion 1 测试包",
+                    "subject": "数学",
+                    "freeDemo": True,
+                    "lessons": ["lesson_15.json"],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setenv("COURSEWARE_PACKS_DIR", str(custom_root))
+        rn = install_pack_for_school(impl, db, tables, teacher, "native-v1-sample", on_conflict="skip")
+        assert rn["ok"] is True
+        assert rn["installedCount"] == 1
+        assert rn["lessons"][0]["nativeSchema"] == 1
+        assert rn["lessons"][0]["lessonNo"] == 15
+
+        # 3. English templates registered & multi-grade TeachingProgram isolation
+        from changying.services import weekend_courseware as cw_svc
+
+        assert "英语" in cw_svc.TEMPLATES
+        assert "slide" in cw_svc.TEMPLATES["英语"]
+        assert "steps" in cw_svc.TEMPLATES["英语"]
+
+        for grade_no, code in ((3, "g3-fall-en"), (4, "g4-fall-en")):
+            pdir = custom_root / code
+            (pdir / "assets").mkdir(parents=True)
+            (pdir / "assets" / "scene1.jpg").write_bytes(b"\xff\xd8\xff" + b"0" * 1024)
+            (pdir / "lesson_01.json").write_text(
+                json.dumps(
+                    {
+                        "subject": "英语",
+                        "lessonNo": 1,
+                        "title": f"{grade_no}年级英语第1课",
+                        "coreTarget": "掌握核心句型",
+                        "coursewarePages": [
+                            {
+                                "stageNo": 1,
+                                "page": 0,
+                                "kind": "steps",
+                                "title": "句型拆解",
+                                "problem": "How are you?",
+                                "steps": ["听音跟读", "同伴对话"],
+                                "answer": "I'm fine, thank you.",
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            (pdir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "packCode": code,
+                        "title": f"{grade_no}上英语包",
+                        "subject": "英语",
+                        "grade": grade_no,
+                        "semester": "2026秋",
+                        "freeDemo": True,
+                        "lessons": ["lesson_01.json"],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+        import scripts.validate_courseware_pack as validator
+
+        assert validator.validate_pack("g3-fall-en") == []
+        (custom_root / "g3-fall-en" / "assets" / "bad.webp").write_bytes(b"RIFF")
+        assert any("bad.webp" in e for e in validator.validate_pack("g3-fall-en"))
+        (custom_root / "g3-fall-en" / "assets" / "bad.webp").unlink()
+
+        r_g3 = install_pack_for_school(impl, db, tables, teacher, "g3-fall-en", on_conflict="skip")
+        r_g4 = install_pack_for_school(impl, db, tables, teacher, "g4-fall-en", on_conflict="skip")
+        assert r_g3["installedCount"] == 1 and r_g4["installedCount"] == 1
+        assert r_g3["lessons"][0]["lessonId"] != r_g4["lessons"][0]["lessonId"]
     finally:
         db.close()

@@ -2197,6 +2197,10 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         need(u, "teacher")
         return _import_structured_body(b, u, db)
 
+    implementation._import_weekend_structured_bundle = (
+        lambda raw_dict, u, db: _import_structured_body(StructuredImportBody.model_validate(raw_dict), u, db)
+    )
+
     @router.post("/teacher/weekend/lessons/import/markdown")
     def import_markdown(subject: str = Form(...), dryRun: str = Form("0"), onConflict: str = Form("ask"),
                         files: list[UploadFile] = File(...), u: Any = Depends(current_user), db: Any = Depends(get_db)):

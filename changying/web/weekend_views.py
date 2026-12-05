@@ -179,7 +179,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         db.execute(update(sessions).where(sessions.c.id == row.id).values(current_stage=stage_no))
 
     def deck_for(lesson: dict[str, Any], stage_no: int, course_type: str = "math") -> list[str]:
-        if course_type == "reading":
+        if course_type in ("reading", "english"):
             key = {2: "reading_plan", 3: "ppt_json", 5: "closure_training"}.get(stage_no)
             raw = lesson.get(key) if key else ""
             if isinstance(raw, str):
@@ -248,7 +248,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
             "courseRevision": int(course["revision"]),
             "content": stage_content(no, lesson, course_type) if stage and row.status == "running" else [],
         }
-        media_stages = (2, 3) if course_type in ("math", "legacy", "reading") else (2, 3, 4)
+        media_stages = (2, 3) if course_type in ("math", "legacy", "reading", "english") else (2, 3, 4)
         if no in media_stages and row.status == "running":
             deck = deck_for(lesson, no, course_type)
             if deck:
@@ -438,7 +438,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         lesson = lesson_dict(db, int(u.school_id), b.lessonId)
         lesson_row = db.get(Lesson, b.lessonId)
         workflow = workflow_for(db, implementation, lesson_row)
-        course_type = "math" if lesson_row.subject == "数学" else (str(workflow.course_type) if workflow else "")
+        course_type = course_type_for(db, implementation, lesson_row) or ""
         if lesson_row.subject == "语文" and course_type not in ("reading", "writing"):
             raise HTTPException(409, "这节语文课还未选择课型；请先在备课工作栏选择“阅读课”或“作文课”并保存。")
         if course_type in ("reading", "writing") and db.execute(select(imported_materials.c.id).where(
@@ -446,7 +446,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
             imported_materials.c.status == "pending",
         ).limit(1)).first():
             raise HTTPException(409, "\u672c\u8bfe\u8fd8\u6709\u5bfc\u5165\u7d20\u6750\u5f85\u786e\u8ba4\uff0c\u8bf7\u5b8c\u6210\u7d20\u6750\u5ba1\u6838\u540e\u518d\u521b\u5efa\u8bfe\u5802\u3002")
-        if b.requireReady and course_type not in ("reading", "writing") and lesson_row.subject != "语文":
+        if b.requireReady and course_type not in ("reading", "writing", "english") and lesson_row.subject not in ("语文", "英语"):
             if count_practice_ready(db, implementation, int(u.school_id), int(u.id), lesson_row) == 0:
                 raise HTTPException(
                     409,
@@ -463,7 +463,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         sid = int(db.execute(insert(sessions).values(
             school_id=u.school_id, teacher_id=u.id, lesson_id=b.lessonId, status="planned", current_stage=0, covered=False,
             title=f"{lesson['subject']} 第{lesson['lesson_no']}课 {lesson['title']}"[:220], created_at=now)).inserted_primary_key[0])
-        if course_type in ("reading", "writing"):
+        if course_type in ("reading", "writing", "english"):
             revision = int(workflow.revision) if workflow else 0
             db.execute(insert(session_workflows).values(
                 session_id=sid, school_id=u.school_id, lesson_id=b.lessonId, course_type=course_type,
@@ -664,7 +664,7 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         no = int(row.current_stage)
         course_type = session_course(db, row)["courseType"]
         practice_no = practice_stage(course_type)
-        media_stages = (2, 3) if course_type in ("math", "legacy", "reading") else (2, 3, 4)
+        media_stages = (2, 3) if course_type in ("math", "legacy", "reading", "english") else (2, 3, 4)
         deck = practice_deck(implementation, db, row)[0] if no == practice_no else deck_for(session_course(db, row)["lesson"], no, course_type) if no in media_stages else []
         if not deck:
             raise HTTPException(409, "这个环节没有可翻页的内容")
