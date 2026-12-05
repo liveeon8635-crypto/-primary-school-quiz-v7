@@ -1073,7 +1073,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                               "term": p.term, "title": p.title, "active": bool(p.active)} for p in rows]}
 
     @router.get("/teacher/weekend/schedule")
-    def get_schedule(subject: str = "数学", programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+    def get_schedule(subject: str = "数学", *, programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "teacher")
         subject = check_subject(subject)
         p = program(db, int(u.school_id), programId)
@@ -1161,7 +1161,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             else:
                 db.execute(insert(sched).values(school_id=u.school_id, teacher_id=u.id, subject=b.subject, lesson_no=r.lessonNo, **vals))
         db.commit()
-        return get_schedule(b.subject, u, db)
+        return get_schedule(subject=b.subject, u=u, db=db)
 
     @router.post("/teacher/weekend/schedule/shift")
     def shift(b: ShiftBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
