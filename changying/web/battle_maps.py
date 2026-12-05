@@ -113,10 +113,19 @@ def tier_for_trophies(trophies: int) -> dict[str, Any]:
 
 
 def apply_trophy_delta(trophies: int, result: str) -> tuple[int, int]:
-    """Apply win/draw/loss trophy delta without negative loss penalty."""
+    """Apply the ranked PvP trophy delta, preserving its existing no-loss-penalty rule."""
     current = max(0, int(trophies))
     raw_delta = max(0, int(TROPHY_DELTAS.get(str(result or "").strip().lower(), 0)))
     new_trophies = current + raw_delta
+    return new_trophies, new_trophies - current
+
+
+def apply_ghost_trophy_delta(trophies: int, result: str) -> tuple[int, int]:
+    """Apply ghost-match results with a loss penalty protected by the current tier floor."""
+    current = max(0, int(trophies))
+    raw_delta = int(TROPHY_DELTAS.get(str(result or "").strip().lower(), 0))
+    floor = int(tier_for_trophies(current)["minTrophies"]) if raw_delta < 0 else 0
+    new_trophies = max(floor, current + raw_delta)
     return new_trophies, new_trophies - current
 
 
@@ -201,6 +210,7 @@ __all__ = [
     "DEFAULT_MAP_ID",
     "STATIC_MAPS_DIR",
     "TROPHY_DELTAS",
+    "apply_ghost_trophy_delta",
     "apply_trophy_delta",
     "battle_map_url",
     "format_map_entry",

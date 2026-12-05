@@ -118,6 +118,7 @@ class StartBody(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=120)
     king_subject: Literal["语文", "数学", "英语"] = "数学"
     map_id: str | None = Field(default=None, max_length=32)
+    difficulty: Literal["beginner", "medium", "advanced"] = "medium"
 
 
 class AnswerBody(BaseModel):
@@ -429,8 +430,10 @@ def _summary(row: Any) -> dict[str, Any]:
         "p1": rules.count_crowns(p2_board),
         "p2": rules.count_crowns(p1_board),
     }
+    difficulty = str(snapshot.get("difficulty", "medium"))
     data: dict[str, Any] = {
         "matchID": int(row.id), "grade": int(row.grade), "status": row.status,
+        "difficulty": difficulty, "difficultyLabel": matchmaking.ghost_difficulty(difficulty)["label"],
         "opponent": {"nickname": opponent.get("nickname", "系统幽灵"), "power": int(opponent.get("power", 0))},
         "result": row.result, "reason": row.result_reason, "pointsAwarded": int(row.points_awarded or 0),
         "roundCount": int(snapshot.get("round_count", LEGACY_ROUNDS)),
@@ -505,7 +508,13 @@ def _finish(
                                related_id=int(row.id), now_utc=now)
     profile = _get_or_create_profile(db, profiles, int(user.school_id), int(user.id), now=now, lock=True)
     old_trophies = int(profile.trophies or 0) if profile is not None else 0
-    new_trophies, trophy_delta = bmaps.apply_trophy_delta(old_trophies, result)
+    snapshot = _load_json(locked.player_snapshot_json, {})
+    difficulty = str(snapshot.get("difficulty", "medium"))
+    if result == "win":
+        trophy_delta = matchmaking.ghost_trophy_delta(result, difficulty)
+        new_trophies = old_trophies + trophy_delta
+    else:
+        new_trophies, trophy_delta = bmaps.apply_ghost_trophy_delta(old_trophies, result)
     tier_info = bmaps.tier_for_trophies(new_trophies)
     unlocked_map = bmaps.newly_unlocked_map(old_trophies, new_trophies)
     if profile is not None:
@@ -685,6 +694,7 @@ def install_battle_views(implementation: Any) -> Any:
         snapshot.update(power.arena_snapshot(db, user, grade, arena_tables, body.king_subject))
         snapshot["power"] += round(snapshot["overall_completion"] * power.COMPLETION_POWER_WEIGHT)
         snapshot["seed"] = secrets.token_hex(16)
+        snapshot["difficulty"] = body.difficulty
         snapshot["rules_version"] = 2
         seed = snapshot["seed"]
         users = implementation.User
@@ -737,7 +747,10 @@ def install_battle_views(implementation: Any) -> Any:
         snapshot["config"] = {"question_time_limit": config.question_time_limit,
                               "tower_pick_timeout": config.tower_pick_timeout,
                               "round_count": config.round_count}
-        script = matchmaking.ghost_script(opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected])
+        script = matchmaking.ghost_script(
+            opponent, len(selected), seed=seed, subjects=[item["subject"] for item in selected],
+            difficulty=body.difficulty, config=config,
+        )
         player_board = _normalize_board_shields(snapshot["towers"])
         ghost_board = _normalize_board_shields(opponent["towers"])
         ext_payload = {"mapId": chosen_map_id}
