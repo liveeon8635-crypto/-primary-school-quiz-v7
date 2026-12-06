@@ -2,11 +2,38 @@
 
 from __future__ import annotations
 
+import json
+
 from changying.web.weekend_pages import _page
 
 
+_CSS = (
+    "#rehearsal{max-width:1000px;margin:0 auto}"
+    "#rehearsal .top,#rehearsal .stages,#rehearsal .chat,#rehearsal .input,#rehearsal #report{"
+    "margin:14px 0;padding:16px;background:#fff;border:1px solid #e3e8f0;border-radius:14px}"
+    "#rehearsal .top{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap}"
+    "#rehearsal .notice,#rehearsal .mock{padding:12px;background:#fff3d6;border-radius:10px;color:#815100;font-weight:bold;margin:10px 0}"
+    "#rehearsal .stages{display:flex;gap:8px;overflow-x:auto;flex-wrap:wrap}"
+    "#rehearsal .stage,#rehearsal button{padding:9px 13px;border:1px solid #ccd5e2;border-radius:9px;background:#fff;cursor:pointer;color:#172033}"
+    "#rehearsal .stage.active{background:#2458a6;color:#fff;border-color:#2458a6}"
+    "#rehearsal .chat article,#rehearsal .script{margin:10px 0;padding:14px;border-radius:10px;background:#f1f5fa}"
+    "#rehearsal .chat .teacher{background:#eaf5ee}"
+    "#rehearsal .chat p{white-space:pre-wrap;margin:6px 0}"
+    "#rehearsal .chat aside{color:#526b46;margin:6px 0;font-size:13px}"
+    "#rehearsal .input{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;bottom:10px;box-shadow:0 4px 16px rgba(23,32,51,.08)}"
+    "#rehearsal .input input[type=text],#rehearsal .input input:not([type]){flex:1;min-width:180px;padding:11px 12px;border:1px solid #ccd5e2;border-radius:9px}"
+    "#rehearsal .script{background:#f5f1ff}"
+    "#rehearsal #feedback{color:#815100;margin:8px 4px;min-height:20px;font-size:14px}"
+    "@media(max-width:640px){#rehearsal .top{align-items:flex-start;flex-direction:column}}"
+)
+
+
 _JS = r"""
+(function(){
 var lessonId=__LESSON_ID__,token='',session=null,autoSpeak=true,audio=null,spokenCount=0,busy=false;
+var styleEl=document.createElement('style');styleEl.textContent=__CSS_JSON__;document.head.appendChild(styleEl);
+var root=document.getElementById('app')||document.querySelector('main')||document.body;
+root.innerHTML='<div id="rehearsal"><p id="feedback">正在准备模拟课堂…</p></div>';
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function getToken(){var keys=['v717Token','v6Token'],stores=[sessionStorage,localStorage],i,j,v='';for(i=0;i<stores.length&&!v;i++){for(j=0;j<keys.length&&!v;j++){try{v=stores[i].getItem(keys[j])||''}catch(e){}}}return v}
 function req(path,method,data){var headers={Authorization:'Bearer '+token};if(data!==undefined)headers['Content-Type']='application/json';return fetch(path,{method:method||'GET',headers:headers,body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok)throw new Error(d.detail||'请求失败（'+r.status+'）');return d})})}
@@ -14,7 +41,7 @@ function say(text){if(audio){audio.pause();audio=null}fetch('/api/weekend/rehear
 function browserSay(text){if(window.speechSynthesis&&window.SpeechSynthesisUtterance){var u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';window.speechSynthesis.speak(u)}}
 function arr(items){return (items||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')}
 function setFeedback(msg){var el=document.getElementById('feedback');if(el)el.textContent=msg||''}
-function paint(){var stages=session.stages||[],messages=session.messages||[],html='<header class="top"><div><div class="notice">备选辅助演练 · 不影响正式开课</div><h1>'+esc(session.lesson_title)+'</h1><span>'+esc(session.grade)+'年级 · '+esc(session.subject)+'</span></div><div>学生人设 <select id="persona"><option value="curious">基础薄弱爱追问</option><option value="careless">思维跳跃易粗心</option></select> <button id="finish">结束演练并生成报告</button></div></header><nav class="stages">';
+function paint(){var stages=session.stages||[],messages=session.messages||[],html='<section class="top"><div><div class="notice">备选辅助演练 · 不影响正式开课</div><h2 style="margin:6px 0">'+esc(session.lesson_title)+'</h2><span>'+esc(session.grade)+'年级 · '+esc(session.subject)+'</span></div><div>学生人设 <select id="persona"><option value="curious">基础薄弱爱追问</option><option value="careless">思维跳跃易粗心</option></select> <button id="finish">结束演练并生成报告</button></div></section><nav class="stages">';
 stages.forEach(function(s){html+='<button class="stage '+(session.current_stage===s.no?'active':'')+'" data-stage="'+s.no+'">'+s.no+'. '+esc(s.name)+'</button>'});
 html+='</nav><section id="mock"></section><section class="chat" id="chat"></section><p id="feedback"></p><section class="input"><label><input type="checkbox" id="auto" checked>自动播报</label><button id="voice">🎙️ 语音输入</button><input id="answer" placeholder="输入课堂回答，回车发送"><button id="send">发送回答</button></section><section id="report"></section>';
 document.getElementById('rehearsal').innerHTML=html;document.getElementById('persona').value=session.persona;
@@ -35,17 +62,13 @@ var again=document.getElementById('again');if(again)again.onclick=function(){sta
 }
 function start(persona){if(busy)return;busy=true;spokenCount=0;setFeedback('正在准备模拟课堂…');req('/api/weekend/rehearsal/start','POST',{lessonId:lessonId,persona:persona}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
 token=getToken();if(token)start('curious');else setFeedback('请先在教师端登录后再打开此页面。');
+})();
 """
 
 
 def rehearsal_page_html(lesson_id: int) -> str:
-    body = """
-<main id="rehearsal"><p id="feedback">正在准备演练…</p></main>
-<style>
-body{background:#f5f7fb;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.top,.stages,.chat,.input,#report{max-width:1000px;margin:16px auto;padding:16px;background:#fff;border:1px solid #e3e8f0;border-radius:14px}.top{display:flex;justify-content:space-between;gap:14px;align-items:center}.notice,.mock{padding:12px;background:#fff3d6;border-radius:10px;color:#815100;font-weight:bold}.stages{display:flex;gap:8px;overflow-x:auto}.stage,button{padding:10px 13px;border:1px solid #ccd5e2;border-radius:9px;background:white;cursor:pointer}.stage.active{background:#2458a6;color:white}.chat article,.mock,.script{margin:10px 0;padding:14px;border-radius:10px;background:#f1f5fa}.chat .teacher{background:#eaf5ee}.chat p{white-space:pre-wrap}.chat aside{color:#526b46}.input{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0}.input input[type=text],.input input:not([type]){flex:1;min-width:180px;padding:12px;border:1px solid #ccd5e2;border-radius:9px}.script{background:#f5f1ff}@media(max-width:640px){.top{align-items:flex-start;flex-direction:column}.stages{margin:8px}.chat,.input,#report{margin:8px;padding:12px}}
-</style>
-"""
-    return _page("AI 模拟课堂语音演练", body + "<script>" + _JS.replace("__LESSON_ID__", str(int(lesson_id))) + "</script>", True, ("/v1/weekend-plan", "返回备课"))
+    js = _JS.replace("__LESSON_ID__", str(int(lesson_id))).replace("__CSS_JSON__", json.dumps(_CSS, ensure_ascii=False))
+    return _page("AI 模拟课堂语音演练", js, True, ("/v1/weekend-plan", "返回备课"))
 
 
 __all__ = ["rehearsal_page_html"]
