@@ -2047,11 +2047,13 @@ def report_page_html() -> str:
 
 
 def control_page_html() -> str:
-    return _page("周末课", OPEN_WINDOW_JS + WRITTEN_JS + COURSEWARE_JS + CONTROL_JS, True, ("/v1/workspace", "返回"))
+    from changying.web.classroom_copilot_board_js import COPILOT_BOARD_JS
+    return _page("周末课", OPEN_WINDOW_JS + WRITTEN_JS + COURSEWARE_JS + CONTROL_JS + COPILOT_BOARD_JS, True, ("/v1/workspace", "返回"))
 
 
 def board_page_html() -> str:
-    return _page("课堂大屏", COURSEWARE_JS + BOARD_LAYOUT_JS + BOARD_JS, False)
+    from changying.web.classroom_copilot_board_js import COPILOT_BOARD_JS
+    return _page("课堂大屏", COURSEWARE_JS + BOARD_LAYOUT_JS + BOARD_JS + COPILOT_BOARD_JS, False)
 
 
 __all__ = ["board_page_html", "brief_page_html", "control_page_html", "plan_page_html", "practice_page_html", "report_page_html"]

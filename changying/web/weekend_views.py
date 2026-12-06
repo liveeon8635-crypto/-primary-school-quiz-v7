@@ -776,6 +776,8 @@ def install_weekend_views(implementation: Any) -> APIRouter:
     app.include_router(router)
     from changying.web.weekend_rehearsal_views import install_weekend_rehearsal_views
     install_weekend_rehearsal_views(implementation)
+    from changying.web.classroom_copilot_views import install_classroom_copilot_views
+    install_classroom_copilot_views(implementation)
     app.state.weekend_installed = True
     app.state.weekend_router = router
     from changying.web.weekend_backup import install_weekend_backup
