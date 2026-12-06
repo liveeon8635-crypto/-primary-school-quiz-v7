@@ -2208,7 +2208,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                         continue
                     if plan.get("writingPackage"):
                         raise HTTPException(409, "作文素材整包仅可导入新课；原课及其审核保留")
-                    _assert_lesson_not_in_use(db, lesson)
+                    if on_conflict != "overwrite":
+                        _assert_lesson_not_in_use(db, lesson)
                 if dry_run:
                     results.append({**base, "ok": True, "status": "ready", "contentHash": fingerprint})
                     continue
