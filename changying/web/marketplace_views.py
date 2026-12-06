@@ -262,14 +262,17 @@ def install_marketplace_views(implementation: Any) -> Any:
         """Reclaim Postgres/SQLite disk space occupied by historical import undo snapshots."""
         need(user, "teacher", "admin")
         from sqlalchemy import text
-        engine = db.get_bind()
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        engine = getattr(implementation, "engine", None) or db.get_bind()
         dialect = str(getattr(engine.dialect, "name", "") or "").lower()
         before_mb = None
         after_mb = None
         cleared_rows = 0
+        top_tables: list[dict[str, Any]] = []
         try:
-            # Close any open transaction on the request session before running TRUNCATE/VACUUM
-            db.commit()
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 if dialect.startswith("postgres"):
                     before_bytes = conn.execute(text("SELECT pg_database_size(current_database())")).scalar()
@@ -286,6 +289,14 @@ def install_marketplace_views(implementation: Any) -> Any:
                             pass
                     after_bytes = conn.execute(text("SELECT pg_database_size(current_database())")).scalar()
                     after_mb = round((after_bytes or 0) / (1024 * 1024), 1)
+                    try:
+                        rows = conn.execute(text(
+                            "SELECT relname, pg_total_relation_size(relid) AS sz "
+                            "FROM pg_catalog.pg_statio_user_tables ORDER BY sz DESC LIMIT 5"
+                        )).all()
+                        top_tables = [{"table": str(r[0]), "mb": round((r[1] or 0) / (1024 * 1024), 1)} for r in rows]
+                    except Exception:
+                        pass
                 else:
                     try:
                         cleared_rows = int(conn.execute(text("SELECT COUNT(*) FROM weekend_plan_import_history")).scalar() or 0)
@@ -306,6 +317,7 @@ def install_marketplace_views(implementation: Any) -> Any:
             "beforeMB": before_mb,
             "afterMB": after_mb,
             "freedMB": freed_mb,
+            "topTables": top_tables,
         }
 
     @router.post("/operator/redeem-batches/generate")
