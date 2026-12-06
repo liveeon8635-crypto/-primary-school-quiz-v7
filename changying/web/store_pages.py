@@ -266,9 +266,12 @@ STORE_CLIENT_JS = r"""(function(){
                   payload.dryRun = false;
                   payload.receipt = check.receipt;
                   return api(base + "/install", "POST", payload).then(function(res){
-                    showMsg("installMsg", "新增草稿 " + res.installedCount + " 节，保留原课 " + res.skippedCount +
-                            " 节，失败 " + (res.failedCount || 0) + " 节。请先到周末备课逐课核对，安装不等于可以开课。",
-                            Boolean(res.failedCount));
+                    var ow = res.overwrittenCount || 0;
+                    var msg = "覆盖更新 " + ow + " 节，新增草稿 " + (res.installedCount || 0) + " 节，保留原课 " + (res.skippedCount || 0) + " 节，失败 " + (res.failedCount || 0) + " 节。";
+                    var errs = (res.lessons || []).filter(function(l){ return l.message; }).map(function(l){ return "第" + l.lessonNo + "课：" + l.message; });
+                    if (errs.length) { msg += "\n" + errs.join("\n"); }
+                    result.textContent = msg;
+                    showMsg("installMsg", msg.split("\n")[0], Boolean(res.failedCount));
                   });
                 }).catch(function(err){
                   showMsg("installMsg", err.message, true);
