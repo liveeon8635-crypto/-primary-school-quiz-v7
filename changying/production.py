@@ -72,7 +72,9 @@ def _reclaim_postgres_before_import() -> None:
 def load_production_app() -> FastAPI:
     _reclaim_postgres_before_import()
     implementation = importlib.import_module(PRODUCTION_MODULE)
+    implementation.Base.metadata.create_all(bind=implementation.engine)
     apply_legacy_compatibility(implementation, asset_version=ASSET_VERSION)
+    implementation.Base.metadata.create_all(bind=implementation.engine)
     install_entry_policy(implementation.app)
     install_runtime_health(implementation.app)
     maybe_apply_one_time_migration(implementation)
