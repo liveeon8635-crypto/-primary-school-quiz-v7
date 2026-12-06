@@ -118,7 +118,9 @@ STORE_CLIENT_JS = r"""(function(){
   function el(id){ return document.getElementById(id); }
   function getToken(){
     try {
-      return sessionStorage.getItem("cy_token") || sessionStorage.getItem("token") ||
+      return sessionStorage.getItem("v717Token") || sessionStorage.getItem("v6Token") ||
+             sessionStorage.getItem("cy_token") || sessionStorage.getItem("token") ||
+             localStorage.getItem("v717Token") || localStorage.getItem("v6Token") ||
              localStorage.getItem("cy_token") || localStorage.getItem("token") || "";
     } catch (_e) { return ""; }
   }
