@@ -278,9 +278,6 @@ def install_pack_for_school(
     school_id = int(user.school_id)
     is_free_demo = bool(manifest.get("freeDemo", False))
 
-    if (not is_free_demo or program_id is not None or dry_run) and on_conflict != "skip":
-        raise HTTPException(409, "产品包装课不覆盖已有课次，请选择空课次或其他匹配计划")
-
     raw_lessons_entries = manifest.get("lessons") or []
     if not raw_lessons_entries:
         raise HTTPException(400, "该课件包内暂无可安装的课时数据")

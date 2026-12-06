@@ -199,6 +199,16 @@ STORE_CLIENT_JS = r"""(function(){
                 plans.appendChild(op);
               });
               area.appendChild(plans);
+              if (options.programs.length) { plans.selectedIndex = 1; }
+              var owWrap = document.createElement("label");
+              owWrap.style.display = "block";
+              owWrap.style.margin = "8px 0";
+              owWrap.style.fontWeight = "600";
+              var owBox = document.createElement("input");
+              owBox.type = "checkbox";
+              owWrap.appendChild(owBox);
+              owWrap.appendChild(document.createTextNode(" 覆盖已有课次（替换旧版课件包）"));
+              area.appendChild(owWrap);
               var filter = document.createElement("select");
               filter.setAttribute("aria-label", "按学科选择");
               ["全部学科", "数学", "语文", "英语"].forEach(function(name){
@@ -233,7 +243,7 @@ STORE_CLIENT_JS = r"""(function(){
                 var picked = lessons.filter(function(l){ return l.box.checked; }).map(function(l){ return l.key; });
                 if (!picked.length) { showMsg("installMsg", "请至少选择一课", true); return; }
                 var target = plans.options[plans.selectedIndex].textContent;
-                var payload = {programId: Number(plans.value), lessonKeys: picked, dryRun: true};
+                var payload = {programId: Number(plans.value), lessonKeys: picked, dryRun: true, on_conflict: owBox.checked ? "overwrite" : "skip"};
                 preview.disabled = true;
                 api(base + "/install", "POST", payload).then(function(check){
                   var summary = check.lessons.map(function(l){
