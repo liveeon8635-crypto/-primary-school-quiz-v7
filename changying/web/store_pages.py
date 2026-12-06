@@ -190,7 +190,7 @@ STORE_CLIENT_JS = r"""(function(){
               plans.setAttribute("aria-label", "目标教学计划");
               var blank = document.createElement("option");
               blank.value = "";
-              blank.textContent = options.programs.length ? "请选择教学计划" : "没有匹配计划，请先到定制教学建立";
+              blank.textContent = options.programs.length ? "请选择教学计划" : "暂无匹配学期，请在周末备课确认年级与学期";
               plans.appendChild(blank);
               options.programs.forEach(function(plan){
                 var op = document.createElement("option");
