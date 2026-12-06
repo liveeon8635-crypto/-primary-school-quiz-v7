@@ -61,7 +61,7 @@ document.getElementById('voice').onclick=function(){var SR=window.SpeechRecognit
 var again=document.getElementById('again');if(again)again.onclick=function(){start(session.persona)}
 }
 function start(persona){if(busy)return;busy=true;spokenCount=0;setFeedback('正在准备模拟课堂…');req('/api/weekend/rehearsal/start','POST',{lessonId:lessonId,persona:persona}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
-token=getToken();if(token)start('curious');else setFeedback('请先在教师端登录后再打开此页面。');
+(typeof obtainToken==='function'?obtainToken():Promise.resolve(getToken())).then(function(t){token=t||getToken();if(typeof TOKEN!=='undefined')TOKEN=token;if(token)start('curious');else setFeedback('请先在教师端登录后再打开此页面。')});
 })();
 """
 
