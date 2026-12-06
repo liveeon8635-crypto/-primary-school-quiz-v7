@@ -95,7 +95,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 school_id=int(user.school_id), teacher_id=int(user.id), lesson=lesson_data,
                 grade=getattr(program, "grade", ""), stages=stages_for(course_type),
                 questions=[{"stem": question.stem, "knowledge": question.knowledge} for question in questions],
-                persona=body.persona,
+                persona=body.persona, llm_call=llm(db, user),
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
@@ -106,11 +106,11 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         return owner(user, session_id)
 
     @router.post("/{session_id}/stage")
-    def change_stage(session_id: str, body: StageBody, user: Any = Depends(current_user)):
+    def change_stage(session_id: str, body: StageBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
         owner(user, session_id)
         try:
-            return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id))
+            return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id), llm(db, user))
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
 
@@ -133,7 +133,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
         try:
-            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice="zh-CN-XiaoxiaoNeural")
+            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice="zh-CN-XiaoshuangNeural")
             return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         except Exception:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "语音合成暂不可用，请使用浏览器朗读。"})

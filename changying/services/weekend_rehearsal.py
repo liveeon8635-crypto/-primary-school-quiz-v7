@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -19,29 +20,120 @@ _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
 
 
-def _stage_prompt(session: dict[str, Any], stage: dict[str, Any]) -> str:
-    material = stage.get("material") or session.get("lesson_title") or "本节课内容"
-    if stage.get("key") in {"practice", "review", "integrated_practice", "writing_practice"}:
-        return f"老师，我做了这道题：{material}。我把条件看漏了，能帮我看看从哪一步开始不对吗？"
-    return f"老师，关于“{material}”，我有点没弄明白。你能用一个简单例子再讲讲吗？"
+_FLOW_TERMS = (
+    "课程定位与节奏分配", "在自己的设备上独立完成", "请有代表性的同学讲解思路",
+    "集中讨论第5环节", "集中讨论第 5 环节", "练习复盘", "随堂练习",
+    "课堂互动", "课后反馈", "独立完成", "教师核对", "教师审核",
+)
 
 
-def _submission(session: dict[str, Any], stage: dict[str, Any]) -> dict[str, Any]:
+def _clean_lesson_content(raw: Any) -> list[str]:
+    if isinstance(raw, (dict, list)):
+        values = [raw] if isinstance(raw, dict) else raw
+        lines = []
+        for value in values:
+            if isinstance(value, dict):
+                lines.extend(str(value.get(key) or "") for key in ("title", "stem", "question", "text"))
+            else:
+                lines.append(str(value or ""))
+    else:
+        text = str(raw or "")
+        try:
+            decoded = json.loads(text)
+            return _clean_lesson_content(decoded) if isinstance(decoded, (dict, list)) else _clean_lesson_content(str(decoded))
+        except (TypeError, ValueError):
+            lines = text.splitlines()
+    cleaned = []
+    for line in lines:
+        line = re.sub(r"^\s*#{1,6}\s*", "", line).strip()
+        line = re.sub(r"\(?\b\d+\s*[-–至到]\s*\d+\s*分钟\)?", "", line)
+        line = re.sub(r"\(?\b\d+\s*分钟\)?", "", line)
+        if not line or line.startswith("#") or any(term in line for term in _FLOW_TERMS):
+            continue
+        if len(line) > 180:
+            line = line[:180]
+        if line not in cleaned:
+            cleaned.append(line)
+    return cleaned
+
+
+def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
+    key = stage.get("key")
+    if key in {"practice", "review", "integrated_practice", "writing_practice"}:
+        question = next(iter(session.get("questions") or []), {})
+        stem = str(question.get("stem") or "").strip()
+        return stem[:180] if stem else ""
+    candidates = _clean_lesson_content(session.get("lesson_context", {}).get("core_target"))
+    for question in session.get("questions") or []:
+        candidates.extend(_clean_lesson_content(question.get("knowledge")))
+    if not candidates:
+        candidates = _clean_lesson_content(session.get("lesson_title"))
+    return "；".join(candidates[:2])[:180]
+
+
+def _stage_prompt(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> str:
+    material = _stage_material(session, stage) or "本课的关键知识"
+    prompt = (
+        f"请扮演小学{session.get('grade') or '五'}年级真人学生，学生人设是“{session['persona_description']}”。"
+        f"当前阶段知识点或真题：{material}\n"
+        "结合人设，用自然鲜活的儿童口语，直接向老师提出一个课件工具本身没有讲透的具体疑问。"
+        "只输出学生说的话，25至55个汉字；严禁复读整道题干，严禁出现#、分钟、括号时间或流程说明。"
+    )
+    if llm_call:
+        try:
+            candidate = str(llm_call(prompt, timeout=12)).strip().strip('"“”')
+            if 25 <= len(candidate) <= 55 and not any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS)):
+                return candidate
+        except Exception:
+            pass
+    fallback = "老师，我知道这一步要先看条件，可为什么换成这个数以后，结果就会不一样呢？"
+    if len(fallback) > 45:
+        fallback = "老师，为什么换成这个数以后，结果就会不一样呢？"
+    return fallback
+
+
+def _submission(
+    session: dict[str, Any],
+    stage: dict[str, Any],
+    llm_call: Callable[..., str] | None = None,
+) -> dict[str, Any]:
     question = next(iter(session.get("questions") or []), {})
-    stem = str(question.get("stem") or stage.get("material") or session["lesson_title"])
-    mistake = "漏看题目条件" if session["persona"] == "careless" else "把部分量当成整体"
+    stem = str(question.get("stem") or "本课关键知识练习").strip()[:180]
+    if session.get("subject") in ("数学", "math", "") and re.search(r"\d+\s*/\s*\d+", stem):
+        answer = "我把两个分子和分母都加了，结果算成 8/16。"
+        mistake = "把分子和分母分别相加，忽略了分数大小的比较方法"
+    elif session.get("subject") in ("数学", "math", ""):
+        answer = "我把题里的两个数直接相加，算成8，没有先想清要用哪种方法。"
+        mistake = "看到数字就直接相加，没有根据题意选择合适的运算方法"
+    else:
+        answer = "我只看了开头那一句，就选了看起来最熟悉的答案。"
+        mistake = "只抓住局部信息，没有回到题目里找完整依据"
+    if llm_call and question.get("stem"):
+        prompt = (
+            f"你是小学{session.get('grade') or '五'}年级{session.get('subject')}学生，按“{session['persona_description']}”的人设作答。"
+            f"针对真题“{stem}”，返回 JSON，字段 answer 和 likelyError。"
+            "answer 必须是一条具体、符合小学生常见误区的错误作答（数学给错列式或结果）；"
+            "likelyError 简洁具体说明错因。不要复述题干，不要输出正确答案。"
+        )
+        try:
+            result = json.loads(llm_call(prompt, timeout=12))
+            if isinstance(result, dict) and result.get("answer") and result.get("likelyError"):
+                answer = str(result["answer"])[:120]
+                mistake = str(result["likelyError"])[:120]
+        except Exception:
+            pass
     return {
         "studentName": "模拟学生",
         "stage": stage["no"],
-        "answers": [{"question": stem, "answer": "我按题目中的第一个数字直接计算了", "likelyError": mistake}],
+        "answers": [{"question": stem, "answer": answer, "likelyError": mistake}],
     }
 
 
-def _student_message(session: dict[str, Any], stage: dict[str, Any]) -> dict[str, Any]:
-    message = {"role": "student", "stage": stage["no"], "text": _stage_prompt(session, stage)}
+def _student_message(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> dict[str, Any]:
+    message = {"role": "student", "stage": stage["no"], "text": _stage_prompt(session, stage, llm_call)}
     session["messages"].append(message)
     if stage["key"] in {"practice", "review", "integrated_practice", "writing_practice"}:
-        submission = _submission(session, stage)
+        submission = _submission(session, stage, llm_call)
         session["mock_submissions"].append(submission)
         message["mockSubmission"] = submission
     return message
@@ -56,6 +148,7 @@ def start_rehearsal(
     stages: list[dict[str, Any]] | None = None,
     questions: list[dict[str, Any]] | None = None,
     persona: str = "curious",
+    llm_call: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
     if persona not in PERSONAS:
         raise ValueError("persona 不受支持")
@@ -66,7 +159,7 @@ def start_rehearsal(
     now = time.monotonic()
     session_id = uuid.uuid4().hex
     for stage in course_stages:
-        lines = stage_content(stage["no"], lesson, lesson.get("course_type") or "math")
+        lines = _clean_lesson_content(stage_content(stage["no"], lesson, lesson.get("course_type") or "math"))
         stage["material"] = "；".join(lines[:3])[:400]
     session = {
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
@@ -80,7 +173,7 @@ def start_rehearsal(
     }
     with _LOCK:
         _SESSIONS[session_id] = session
-        _student_message(session, course_stages[0])
+        _student_message(session, course_stages[0], llm_call)
         return _public_session(session)
 
 
@@ -100,7 +193,13 @@ def get_rehearsal(session_id: str, school_id: int, teacher_id: int) -> dict[str,
         return _public_session(_owned_session(session_id, school_id, teacher_id))
 
 
-def advance_stage(session_id: str, target_stage: int, school_id: int, teacher_id: int) -> dict[str, Any]:
+def advance_stage(
+    session_id: str,
+    target_stage: int,
+    school_id: int,
+    teacher_id: int,
+    llm_call: Callable[..., str] | None = None,
+) -> dict[str, Any]:
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
         if session["status"] != "active":
@@ -114,7 +213,7 @@ def advance_stage(session_id: str, target_stage: int, school_id: int, teacher_id
         })
         session["current_stage"] = int(target_stage)
         session["_stage_started_at"] = now
-        _student_message(session, session["stages"][int(target_stage) - 1])
+        _student_message(session, session["stages"][int(target_stage) - 1], llm_call)
         return _public_session(session)
 
 

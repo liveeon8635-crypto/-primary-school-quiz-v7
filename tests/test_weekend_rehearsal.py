@@ -26,12 +26,57 @@ def test_service_stage_reply_submission_and_report_fallback():
     rehearsal.advance_stage(sid, 4, 10, 20)
     session = rehearsal.get_rehearsal(sid, 10, 20)
     assert session["current_stage"] == 4
-    assert session["mock_submissions"][0]["answers"][0]["likelyError"] == "漏看题目条件"
+    assert "分子和分母分别相加" in session["mock_submissions"][0]["answers"][0]["likelyError"]
     result = rehearsal.teacher_reply(sid, "先找出分母相同，再比较分子。", 10, 20)
     assert len(result["studentText"]) <= 80 and result["coachHint"]
     finished = rehearsal.finish_and_report(sid, 10, 20)
     assert finished["status"] == "finished"
     assert {"overallScore", "clarityScore", "pacingScore", "accuracyScore", "strengths", "improvements", "sampleScripts"} <= finished["report"].keys()
+
+
+def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
+    calls = []
+
+    def mock_llm(prompt, timeout):
+        calls.append(prompt)
+        if "返回 JSON，字段 answer 和 likelyError" in prompt:
+            return '{"answer":"我把3和5相加，又把8和8相加，写成8/16。","likelyError":"把分子分母分别相加了"}'
+        return "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
+
+    lesson = {
+        "id": 45,
+        "subject": "数学",
+        "title": "分数比较",
+        "core_target": "## 同分母分数比较\n课程定位与节奏分配（120分钟）",
+        "teacher_plan": "在自己的设备上独立完成\n请有代表性的同学讲解思路",
+    }
+    stem = "比较 3/8 和 5/8，哪个分数大？请说明理由。"
+    session = rehearsal.start_rehearsal(
+        school_id=10,
+        teacher_id=20,
+        grade=5,
+        lesson=lesson,
+        questions=[{"stem": stem}],
+        persona="curious",
+        llm_call=mock_llm,
+    )
+    first_text = session["messages"][0]["text"]
+    assert first_text == "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
+    assert 25 <= len(first_text) <= 55
+    assert all(token not in first_text for token in ("#", "分钟", "在自己的设备上独立完成"))
+
+    session = rehearsal.advance_stage(session["session_id"], 4, 10, 20, mock_llm)
+    message = session["messages"][-1]
+    submission = message["mockSubmission"]["answers"][0]
+    assert 25 <= len(message["text"]) <= 55
+    assert all(token not in message["text"] for token in ("#", "分钟", "在自己的设备上独立完成"))
+    assert submission["question"] == stem
+    assert submission["question"] != "随堂练习：在自己的设备上独立完成"
+    assert submission["answer"] == "我把3和5相加，又把8和8相加，写成8/16。"
+    assert submission["likelyError"] == "把分子分母分别相加了"
+    assert len(calls) == 3
+
+
 def test_api_routes_teacher_scope_tts_stt_fallback_and_flow(tmp_path):
     helpers.run_isolated(
         tmp_path,

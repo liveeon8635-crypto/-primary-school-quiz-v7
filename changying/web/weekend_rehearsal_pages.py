@@ -30,14 +30,15 @@ _CSS = (
 
 _JS = r"""
 (function(){
-var lessonId=__LESSON_ID__,token='',session=null,autoSpeak=true,audio=null,spokenCount=0,busy=false;
+var lessonId=__LESSON_ID__,token='',session=null,autoSpeak=true,audio=null,spokenCount=0,busy=false,speechSeq=0;
 var styleEl=document.createElement('style');styleEl.textContent=__CSS_JSON__;document.head.appendChild(styleEl);
 var root=document.getElementById('app')||document.querySelector('main')||document.body;
 root.innerHTML='<div id="rehearsal"><p id="feedback">正在准备模拟课堂…</p></div>';
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function getToken(){var keys=['v717Token','v6Token'],stores=[sessionStorage,localStorage],i,j,v='';for(i=0;i<stores.length&&!v;i++){for(j=0;j<keys.length&&!v;j++){try{v=stores[i].getItem(keys[j])||''}catch(e){}}}return v}
 function req(path,method,data){var headers={Authorization:'Bearer '+token};if(data!==undefined)headers['Content-Type']='application/json';return fetch(path,{method:method||'GET',headers:headers,body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'}).then(function(r){return r.json().catch(function(){return {}}).then(function(d){if(!r.ok)throw new Error(d.detail||'请求失败（'+r.status+'）');return d})})}
-function say(text){if(audio){audio.pause();audio=null}fetch('/api/weekend/rehearsal/tts',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({text:text})}).then(function(r){if((r.headers.get('content-type')||'').indexOf('audio/')===0)return r.blob().then(function(b){audio=new Audio(URL.createObjectURL(b));audio.play()});return r.json().then(function(d){if(d.fallback==='browser_speech')browserSay(text)})}).catch(function(){browserSay(text)})}
+function stopSpeech(){if(audio){audio.pause();audio=null}speechSeq++;if(window.speechSynthesis)window.speechSynthesis.cancel()}
+function say(text){stopSpeech();var requestSeq=speechSeq;fetch('/api/weekend/rehearsal/tts',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({text:text})}).then(function(r){if(requestSeq!==speechSeq)return;if((r.headers.get('content-type')||'').indexOf('audio/')===0)return r.blob().then(function(b){if(requestSeq!==speechSeq)return;audio=new Audio(URL.createObjectURL(b));audio.play()});return r.json().then(function(d){if(requestSeq===speechSeq&&d.fallback==='browser_speech')browserSay(text)})}).catch(function(){if(requestSeq===speechSeq)browserSay(text)})}
 function browserSay(text){if(window.speechSynthesis&&window.SpeechSynthesisUtterance){var u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';window.speechSynthesis.speak(u)}}
 function arr(items){return (items||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')}
 function setFeedback(msg){var el=document.getElementById('feedback');if(el)el.textContent=msg||''}
@@ -50,17 +51,17 @@ var submission=last&&last.mockSubmission; if(!submission){(session.mock_submissi
 if(submission){var a=(submission.answers||[])[0]||{};document.getElementById('mock').innerHTML='<article class="mock"><b>模拟学生作业 · 错题讲评</b><p>'+esc(a.question)+'</p><p>学生作答：'+esc(a.answer)+'</p><p>典型错因：'+esc(a.likelyError)+'</p></article>'}
 if(session.report){var r=session.report;document.getElementById('report').innerHTML='<h2>备课演练诊断报告</h2><p>综合 '+esc(r.overallScore)+'　准确 '+esc(r.accuracyScore)+'　清晰 '+esc(r.clarityScore)+'　节奏 '+esc(r.pacingScore)+'</p><h3>亮点</h3><ul>'+arr(r.strengths)+'</ul><h3>改进点</h3><ul>'+arr(r.improvements)+'</ul><h3>名师示范话术</h3>'+(r.sampleScripts||[]).map(function(x){return '<article class="script"><b>'+esc(x.situation)+'</b><p>'+esc(x.script)+'</p></article>'}).join('')+'<button id="again">再练一次</button>'}
 document.getElementById('auto').checked=autoSpeak;document.getElementById('auto').onchange=function(){autoSpeak=this.checked};
-Array.prototype.forEach.call(document.querySelectorAll('.stage'),function(b){b.onclick=function(){if(busy)return;busy=true;setFeedback('正在切换阶段…');req('/api/weekend/rehearsal/'+session.session_id+'/stage','POST',{stage:+b.getAttribute('data-stage')}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}});
+Array.prototype.forEach.call(document.querySelectorAll('.stage'),function(b){b.onclick=function(){if(busy)return;stopSpeech();busy=true;setFeedback('正在切换阶段…');req('/api/weekend/rehearsal/'+session.session_id+'/stage','POST',{stage:+b.getAttribute('data-stage')}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}});
 Array.prototype.forEach.call(document.querySelectorAll('.read'),function(b){b.onclick=function(){say(b.getAttribute('data-text'))}});
 if(last&&autoSpeak&&messages.length>spokenCount){spokenCount=messages.length;say(last.text)}else{spokenCount=messages.length}
-document.getElementById('finish').onclick=function(){if(busy)return;busy=true;setFeedback('正在生成备课演练诊断报告…');req('/api/weekend/rehearsal/'+session.session_id+'/finish','POST',{}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})};
-document.getElementById('persona').onchange=function(){start(this.value)};
-function send(){var input=document.getElementById('answer'),text=input.value.trim();if(!text||busy)return;busy=true;setFeedback('模拟学生正在思考回复…');req('/api/weekend/rehearsal/'+session.session_id+'/reply','POST',{text:text}).then(function(d){busy=false;session=d.session;var m=session.messages[session.messages.length-1];m.coachHint=d.coachHint;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
+document.getElementById('finish').onclick=function(){if(busy)return;stopSpeech();busy=true;setFeedback('正在生成备课演练诊断报告…');req('/api/weekend/rehearsal/'+session.session_id+'/finish','POST',{}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})};
+document.getElementById('persona').onchange=function(){stopSpeech();start(this.value)};
+function send(){stopSpeech();var input=document.getElementById('answer'),text=input.value.trim();if(!text||busy)return;busy=true;setFeedback('模拟学生正在思考回复…');req('/api/weekend/rehearsal/'+session.session_id+'/reply','POST',{text:text}).then(function(d){busy=false;session=d.session;var m=session.messages[session.messages.length-1];m.coachHint=d.coachHint;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
 document.getElementById('send').onclick=send;document.getElementById('answer').onkeydown=function(e){if(e.keyCode===13){e.preventDefault();send()}};
 document.getElementById('voice').onclick=function(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){setFeedback('此浏览器暂不支持语音识别，请直接输入文字回答。');document.getElementById('answer').focus();return}var rec=new SR();rec.lang='zh-CN';rec.interimResults=true;rec.onresult=function(e){var t='',i;for(i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;document.getElementById('answer').value=t};rec.onerror=function(){setFeedback('语音识别未成功，请直接输入文字回答。')};rec.onend=function(){setFeedback('识别完成，可修改文字后发送。')};try{rec.start();setFeedback('正在听，请开始说话。')}catch(e){setFeedback('语音输入暂不可用，请直接输入文字回答。')}};
-var again=document.getElementById('again');if(again)again.onclick=function(){start(session.persona)}
+var again=document.getElementById('again');if(again)again.onclick=function(){stopSpeech();start(session.persona)}
 }
-function start(persona){if(busy)return;busy=true;spokenCount=0;setFeedback('正在准备模拟课堂…');req('/api/weekend/rehearsal/start','POST',{lessonId:lessonId,persona:persona}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
+function start(persona){if(busy)return;stopSpeech();busy=true;spokenCount=0;setFeedback('正在准备模拟课堂…');req('/api/weekend/rehearsal/start','POST',{lessonId:lessonId,persona:persona}).then(function(s){busy=false;session=s;paint()}).catch(function(e){busy=false;setFeedback(e.message)})}
 (typeof obtainToken==='function'?obtainToken():Promise.resolve(getToken())).then(function(t){token=t||getToken();if(typeof TOKEN!=='undefined')TOKEN=token;if(token)start('curious');else setFeedback('请先在教师端登录后再打开此页面。')});
 })();
 """
