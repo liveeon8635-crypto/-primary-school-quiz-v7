@@ -1548,7 +1548,20 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                     q["figure"] = match["figure"]
             wqs = valid_written_questions(literal)
         replace_written_drafts(db, written, u.school_id, u.id, lesson.id, wqs)
+        approved_choices = [
+            (row.stem or "", json.loads(row.options_json or "[]"))
+            for row in db.scalars(
+                select(TQ).where(TQ.lesson_id == lesson.id, TQ.stage != REMOVED_STAGE, TQ.active.is_(True))
+            )
+        ]
         for i, q in enumerate(qs[:12]):
+            if any(
+                qg.same_question(q["stem"], old_stem)
+                or (_options_are_telling(q["options"]) and _options_are_telling(old_opts) and qg.same_options(q["options"], old_opts))
+                for old_stem, old_opts in approved_choices
+            ):
+                continue
+            approved_choices.append((q["stem"], q["options"]))
             db.add(TQ(school_id=u.school_id, program_id=p.id, lesson_id=lesson.id, stage="lesson", subject=subject, level=LEVELS[min(i, len(LEVELS) - 1)], knowledge=q["kp"],
                       stem=q["stem"], options_json=json.dumps(q["options"], ensure_ascii=False), correct_index=q["ci"], explanation=q["exp"], active=False,
                       figure_json=json.dumps(q["fig"], ensure_ascii=False)))

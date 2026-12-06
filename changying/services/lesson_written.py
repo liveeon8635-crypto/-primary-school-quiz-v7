@@ -173,14 +173,16 @@ def _figure(value: Any) -> dict[str, Any]:
 
 
 def replace_written_drafts(db: Any, table: Any, school_id: int, teacher_id: int, lesson_id: int, questions: list[dict[str, Any]]) -> None:
+    from changying.services import weekend_question_gen as qg
     existing = written_templates(db, table, school_id, teacher_id, lesson_id)
-    approved_stems = {q.stem for q in existing if template_meta(q).get('approved')}
+    approved_stems = [q.stem for q in existing if template_meta(q).get('approved')]
     for row in existing:
         if not template_meta(row).get('approved'):
             db.execute(delete(table).where(table.c.id == row.id))
     for q in questions:
-        if q['stem'] in approved_stems:
+        if any(q['stem'] == s or qg.same_question(q['stem'], s) for s in approved_stems):
             continue
+        approved_stems.append(q['stem'])
         db.execute(insert(table).values(school_id=school_id, teacher_id=teacher_id, lesson_id=lesson_id, session_id=0,
             stem=q['stem'], reference=q['reference'], hints_json=json.dumps({**q.get('extra', {}), 'approved': False, 'type': q['type'], 'hints': q['hints'], 'figure': q.get('figure') or {}}, ensure_ascii=False)))
 
