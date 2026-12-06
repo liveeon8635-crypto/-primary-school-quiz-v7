@@ -206,6 +206,7 @@ STORE_CLIENT_JS = r"""(function(){
               owWrap.style.fontWeight = "600";
               var owBox = document.createElement("input");
               owBox.type = "checkbox";
+              owBox.checked = true;
               owWrap.appendChild(owBox);
               owWrap.appendChild(document.createTextNode(" 覆盖已有课次（替换旧版课件包）"));
               area.appendChild(owWrap);
@@ -217,11 +218,14 @@ STORE_CLIENT_JS = r"""(function(){
                 op.textContent = name;
                 filter.appendChild(op);
               });
-              area.appendChild(filter);
+              var subjSet = {};
+              options.lessons.forEach(function(l){ subjSet[l.subject] = true; });
+              var multiSubj = Object.keys(subjSet).length > 1;
+              if (multiSubj) { area.appendChild(filter); }
               var lessons = [];
               options.lessons.forEach(function(lesson){
                 var label = document.createElement("label");
-                label.style.display = "block";
+                label.style.display = multiSubj ? "block" : "none";
                 var box = document.createElement("input");
                 box.type = "checkbox";
                 box.checked = true;
@@ -235,8 +239,8 @@ STORE_CLIENT_JS = r"""(function(){
               };
               var preview = document.createElement("button");
               preview.type = "button";
-              preview.className = "btn btn-outline";
-              preview.textContent = "预检，不写入";
+              preview.className = "btn";
+              preview.textContent = "一键预检并安装";
               preview.disabled = !options.programs.length;
               preview.onclick = function(){
                 if (!plans.value) { showMsg("installMsg", "请明确选择目标教学计划", true); return; }
