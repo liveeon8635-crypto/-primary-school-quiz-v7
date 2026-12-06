@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from changying.services import classroom_copilot as copilot
+from changying.services.qr_svg import render_qr_svg
 from changying.web.classroom_remote_pages import remote_page_html
 
 
@@ -151,6 +152,30 @@ def install_classroom_copilot_views(implementation: Any) -> APIRouter:
             return copilot.get_room_snapshot(room_id, school_id_or_none=int(user.school_id))
         except (KeyError, PermissionError) as exc:
             room_error(exc)
+
+    @router.get("/rooms/{room_id}/qr.svg")
+    def room_qr(
+        room_id: str, request: Request, pin: str = Query(...),
+        url: str | None = Query(default=None),
+    ):
+        try:
+            copilot.get_room_snapshot(room_id, pin)
+        except (KeyError, PermissionError) as exc:
+            room_error(exc)
+        path = f"weekend/remote/{room_id}"
+        if url is not None:
+            parsed = urlsplit(url)
+            if parsed.scheme or parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//"):
+                raise HTTPException(400, "url must be a same-origin path")
+            path = parsed.path.lstrip("/")
+        full_url = f"{request.base_url}{path}?pin={quote(pin)}"
+        if url is not None and parsed.query:
+            full_url += f"&{parsed.query}"
+        return Response(
+            render_qr_svg(full_url),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("/rooms/{room_id}/command")
     def command(

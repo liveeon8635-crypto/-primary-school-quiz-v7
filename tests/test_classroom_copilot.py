@@ -3,6 +3,14 @@ import json
 import pytest
 
 from changying.services import classroom_copilot as copilot
+from changying.services.qr_svg import render_qr_svg
+
+
+def test_qr_svg_has_standard_vector_elements():
+    svg = render_qr_svg("http://139.199.210.135:8000/weekend/remote/ABC123?pin=12345678")
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
+    assert "viewBox=" in svg
+    assert '<path d="' in svg and 'fill="#000"' in svg
 
 
 @pytest.fixture(autouse=True)
@@ -56,6 +64,18 @@ def test_room_pin_isolation_commands_ack_and_rescue_api():
     room = room_response.json()
     rid, pin = room["roomId"], room["pin"]
     assert len(rid) == 6 and len(pin) == 8
+    qr_response = client.get(f"/api/weekend/copilot/rooms/{rid}/qr.svg?pin={pin}")
+    assert qr_response.status_code == 200
+    assert qr_response.headers["content-type"].startswith("image/svg+xml")
+    assert qr_response.headers["cache-control"] == "no-store"
+    assert client.get(f"/api/weekend/copilot/rooms/{rid}/qr.svg?pin=wrong").status_code == 403
+    same_origin_qr = client.get(
+        f"/api/weekend/copilot/rooms/{rid}/qr.svg?pin={pin}&url=%2Fweekend%2Fremote%2F{rid}"
+    )
+    assert same_origin_qr.status_code == 200
+    assert client.get(
+        f"/api/weekend/copilot/rooms/{rid}/qr.svg?pin={pin}&url=https%3A%2F%2Fevil.example"
+    ).status_code == 400
     assert client.get(f"/api/weekend/copilot/rooms/{rid}?pin=wrong").status_code == 403
     assert client.get(f"/api/weekend/copilot/rooms/{rid}?pin={pin}").status_code == 200
     pushed = client.post(f"/api/weekend/copilot/rooms/{rid}/command?pin={pin}", json={"type": "next_page"})
