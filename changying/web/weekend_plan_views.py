@@ -415,6 +415,7 @@ class StructuredImportBody(BaseModel):
     subject: str
     dryRun: bool = False
     onConflict: Literal["ask", "skip", "overwrite"] = "ask"
+    skipHistory: bool = False
     items: list[PlanLessonBody] = Field(min_length=1, max_length=LESSONS)
     # Optional pre-authored courseware that belongs to the single lesson in this
     # envelope. It is imported as draft pages in the same transaction.
@@ -1467,7 +1468,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                            courseware_replace_existing: bool = False,
                            source_materials: list[dict[str, Any]] | None = None,
                            source_file: str = "", program_id: int | None = None,
-                           skip_existing: bool = False) -> dict[str, Any]:
+                           skip_existing: bool = False,
+                           skip_history: bool = False) -> dict[str, Any]:
         """Write one structured lesson plan plus its draft questions, then commit.
 
         Shared by the AI import, the structured JSON import and the Markdown import, so all
@@ -1524,7 +1526,10 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 raise HTTPException(409, "这节课已有教案，请确认覆盖后重新导入。")
             if not overwrite:
                 _assert_lesson_not_in_use(db, lesson)
-            before = plan_state(db, u, lesson)
+            if not skip_history:
+                before = plan_state(db, u, lesson)
+            else:
+                db.execute(delete(versions).where(versions.c.school_id == u.school_id, versions.c.lesson_id == lesson.id))
             if not (courseware_pages and courseware_replace_existing):
                 invalidate_courseware_on_reimport(db, courseware_table, lesson.id)  # preserve drafts, revoke stale approvals
             for k, v in fields.items():
@@ -2203,7 +2208,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 raise HTTPException(409, "这节课已经有学生学习记录，不能覆盖教案。请改用其它课次。")
 
     def _import_plans(db: Any, u: Any, subject: str, jobs: list[dict[str, Any]], *, dry_run: bool, on_conflict: str,
-                      program_id: int | None = None) -> dict[str, Any]:
+                      program_id: int | None = None, skip_history: bool = False) -> dict[str, Any]:
         """Import already-structured plans one by one; one bad item never stops the rest."""
         p = program(db, int(u.school_id), program_id)
         results: list[dict[str, Any]] = []
@@ -2242,6 +2247,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                     courseware_replace_existing=True,
                     program_id=program_id,
                     skip_existing=program_id is not None and on_conflict == "skip",
+                    skip_history=skip_history,
                 )
                 implementation.audit(db, u, "weekend.lessons.import_structured",
                                      f"lesson={job['lessonNo']}:hash={fingerprint[:16]}:chars={len(source_text)}")
@@ -2292,7 +2298,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                 })
             except HTTPException as exc:
                 jobs.append({"lessonNo": item.lessonNo, "plan": None, "error": str(exc.detail)})
-        return _import_plans(db, u, b.subject, jobs, dry_run=b.dryRun, on_conflict=b.onConflict, program_id=program_id)
+        return _import_plans(db, u, b.subject, jobs, dry_run=b.dryRun, on_conflict=b.onConflict, program_id=program_id, skip_history=b.skipHistory)
 
     @router.post("/teacher/weekend/lessons/import/structured")
     def import_structured(b: StructuredImportBody, programId: int | None = None, u: Any = Depends(current_user), db: Any = Depends(get_db)):

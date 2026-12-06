@@ -321,6 +321,7 @@ def install_pack_for_school(
             payload = dict(item)
             payload["dryRun"] = False
             payload["onConflict"] = on_conflict
+            payload["skipHistory"] = True
             res = importer(payload, user, db, program_id=prog_id)
             imp_cnt = int(res.get("imported") or 0)
             blk_cnt = int(res.get("blocked") or 0)

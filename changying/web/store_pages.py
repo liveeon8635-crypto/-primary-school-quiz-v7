@@ -81,6 +81,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2 style="margin:0">2. 学期互动课件整包（选择教学计划并预检装课）</h2>
+      <button id="reclaimStorageBtn" type="button" class="btn btn-outline">清理历史快照释放空间</button>
     </div>
     <div id="installMsg" class="msg"></div>
     <div id="packGrid" class="grid"></div>
@@ -109,7 +110,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     </div>
   </section>
 </main>
-<script src="/v1/store-client.js" defer></script>
+<script src="/v1/store-client.js?v=2" defer></script>
 </body>
 </html>
 """
@@ -370,7 +371,31 @@ STORE_CLIENT_JS = r"""(function(){
         showMsg("redeemMsg", parts.join(" "), false);
         el("codeInput").value = "";
         el("redeemBtn").disabled = false;
-        loadAll();
+        if (el("reclaimStorageBtn")) {
+    el("reclaimStorageBtn").onclick = function(){
+      if (!window.confirm("确认清理历史覆盖导入产生的旧撤销快照以释放数据库磁盘空间？\\n（不会影响当前已导入的任何教案、习题和课件）")) return;
+      var btn = el("reclaimStorageBtn");
+      btn.disabled = true;
+      btn.textContent = "正在释放空间…";
+      api("/teacher/store/reclaim-storage", "POST", {}).then(function(res){
+        var detail = "已清理 " + (res.clearedSnapshots || 0) + " 条历史导入快照";
+        if (res.beforeMB !== null && res.afterMB !== null) {
+          detail += "，数据库占用 " + res.beforeMB + " MB → " + res.afterMB + " MB（释放 " + res.freedMB + " MB）。现在可以重新导入课件了。";
+        } else {
+          detail += "，现在可以重新导入课件了。";
+        }
+        showMsg("installMsg", "✅ " + detail, false);
+        btn.disabled = false;
+        btn.textContent = "清理历史快照释放空间";
+      }).catch(function(err){
+        showMsg("installMsg", err.message, true);
+        btn.disabled = false;
+        btn.textContent = "清理历史快照释放空间";
+      });
+    };
+  }
+
+  loadAll();
       }).catch(function(err){
         showMsg("redeemMsg", err.message, true);
         el("redeemBtn").disabled = false;
@@ -391,6 +416,30 @@ STORE_CLIENT_JS = r"""(function(){
       }).catch(function(err){
         showMsg("brandMsg", err.message, true);
         el("saveBrandBtn").disabled = false;
+      });
+    };
+  }
+
+  if (el("reclaimStorageBtn")) {
+    el("reclaimStorageBtn").onclick = function(){
+      if (!window.confirm("确认清理历史覆盖导入产生的旧撤销快照以释放数据库磁盘空间？\\n（不会影响当前已导入的任何教案、习题和课件）")) return;
+      var btn = el("reclaimStorageBtn");
+      btn.disabled = true;
+      btn.textContent = "正在释放空间…";
+      api("/teacher/store/reclaim-storage", "POST", {}).then(function(res){
+        var detail = "已清理 " + (res.clearedSnapshots || 0) + " 条历史导入快照";
+        if (res.beforeMB !== null && res.afterMB !== null) {
+          detail += "，数据库占用 " + res.beforeMB + " MB → " + res.afterMB + " MB（释放 " + res.freedMB + " MB）。现在可以重新导入课件了。";
+        } else {
+          detail += "，现在可以重新导入课件了。";
+        }
+        showMsg("installMsg", "✅ " + detail, false);
+        btn.disabled = false;
+        btn.textContent = "清理历史快照释放空间";
+      }).catch(function(err){
+        showMsg("installMsg", err.message, true);
+        btn.disabled = false;
+        btn.textContent = "清理历史快照释放空间";
       });
     };
   }

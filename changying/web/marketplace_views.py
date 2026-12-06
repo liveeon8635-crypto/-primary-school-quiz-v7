@@ -254,6 +254,60 @@ def install_marketplace_views(implementation: Any) -> Any:
                 pass
             raise HTTPException(500, f"安装异常（{type(exc).__name__}）：{str(exc)[:240]}") from exc
 
+    @router.post("/teacher/store/reclaim-storage")
+    def teacher_reclaim_courseware_storage(
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        """Reclaim Postgres/SQLite disk space occupied by historical import undo snapshots."""
+        need(user, "teacher", "admin")
+        from sqlalchemy import text
+        engine = db.get_bind()
+        dialect = str(getattr(engine.dialect, "name", "") or "").lower()
+        before_mb = None
+        after_mb = None
+        cleared_rows = 0
+        try:
+            # Close any open transaction on the request session before running TRUNCATE/VACUUM
+            db.commit()
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                if dialect.startswith("postgres"):
+                    before_bytes = conn.execute(text("SELECT pg_database_size(current_database())")).scalar()
+                    before_mb = round((before_bytes or 0) / (1024 * 1024), 1)
+                    try:
+                        cleared_rows = int(conn.execute(text("SELECT COUNT(*) FROM weekend_plan_import_history")).scalar() or 0)
+                        conn.execute(text("TRUNCATE TABLE weekend_plan_import_history"))
+                    except Exception:
+                        pass
+                    for tbl in ("weekend_plan_import_history", "weekend_courseware", "teaching_questions"):
+                        try:
+                            conn.execute(text(f"VACUUM {tbl}"))
+                        except Exception:
+                            pass
+                    after_bytes = conn.execute(text("SELECT pg_database_size(current_database())")).scalar()
+                    after_mb = round((after_bytes or 0) / (1024 * 1024), 1)
+                else:
+                    try:
+                        cleared_rows = int(conn.execute(text("SELECT COUNT(*) FROM weekend_plan_import_history")).scalar() or 0)
+                        conn.execute(text("DELETE FROM weekend_plan_import_history"))
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute(text("VACUUM"))
+                    except Exception:
+                        pass
+        except Exception as exc:
+            raise HTTPException(500, f"空间清理失败（{type(exc).__name__}）：{str(exc)[:200]}") from exc
+        freed_mb = round(max(0.0, (before_mb or 0.0) - (after_mb or 0.0)), 1) if (before_mb is not None and after_mb is not None) else None
+        return {
+            "ok": True,
+            "dialect": dialect,
+            "clearedSnapshots": cleared_rows,
+            "beforeMB": before_mb,
+            "afterMB": after_mb,
+            "freedMB": freed_mb,
+        }
+
     @router.post("/operator/redeem-batches/generate")
     def operator_generate_redeem_batch(
         body: GenerateBatchBody,
