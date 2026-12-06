@@ -3,13 +3,121 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
+import sys
 import uuid
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from changying.services.courseware_pack_installer import install_pack_for_school, list_disk_packs
 from changying.services.marketplace_billing import register_marketplace_tables
+
+
+def test_installed_chinese_and_english_audio_survives_route_readback(tmp_path):
+    helper_path = Path(__file__).with_name("test_homework_solve.py")
+    helper_spec = importlib.util.spec_from_file_location("courseware_audio_test_helpers", helper_path)
+    helpers = importlib.util.module_from_spec(helper_spec)
+    sys.modules[helper_spec.name] = helpers
+    helper_spec.loader.exec_module(helpers)
+
+    pack_root = tmp_path / "audio_packs"
+    helpers.run_isolated(tmp_path, r'''
+import json
+import uuid
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+import app_v924 as impl
+from app import app
+from changying.services.marketplace_billing import register_marketplace_tables
+
+root = Path(r"PACK_ROOT")
+root.mkdir(parents=True, exist_ok=True)
+audio_url = "data:audio/mpeg;base64,SUQz"
+for code, subject in (("audio-en", "英语"), ("audio-zh", "语文")):
+    pack = root / code
+    (pack / "lessons").mkdir(parents=True)
+    lesson = {
+        "schemaVersion": 1,
+        "subject": subject,
+        "items": [{
+            "lessonNo": 1 if subject == "英语" else 2,
+            "title": subject + "音频回读测试",
+            "coreTarget": "核对安装后音频保留",
+            "teacherPlan": "听读与练习",
+            "readingPlan": "音频回读测试页",
+            "courseType": "reading" if subject == "语文" else None,
+            "ppt": [],
+            "examples": [],
+            "questions": [],
+            "writtenQuestions": [],
+        }],
+        "courseware": {"pages": [{
+            "stageNo": 2 if subject == "语文" else 1,
+            "page": None,
+            "expectedPageText": "音频回读测试页",
+            "kind": "slide",
+            "params": {
+                "title": subject + "听力",
+                "slides": [{"heading": "试听", "audioUrl": audio_url}],
+            },
+        }]},
+    }
+    (pack / "lessons" / "lesson_01.json").write_text(
+        json.dumps(lesson, ensure_ascii=False), encoding="utf-8"
+    )
+    (pack / "manifest.json").write_text(json.dumps({
+        "packCode": code,
+        "title": subject + "音频回读测试包",
+        "subject": subject,
+        "grade": 5,
+        "semester": "2026秋",
+        "freeDemo": True,
+        "lessons": ["lessons/lesson_01.json"],
+    }, ensure_ascii=False), encoding="utf-8")
+
+impl.Base.metadata.create_all(bind=impl.engine)
+impl.ensure_school_individual_column()
+marketplace = register_marketplace_tables(impl)
+marketplace["entitlements"].create(bind=impl.engine, checkfirst=True)
+with TestClient(app) as client:
+    try:
+        for code in ("audio-en", "audio-zh"):
+            with impl.SessionLocal() as db:
+                tag = uuid.uuid4().hex[:8]
+                school = impl.School(name="课件音频回读测试" + tag, code="audio-" + tag)
+                db.add(school)
+                db.flush()
+                teacher = impl.User(
+                    school_id=school.id, role="teacher", name="测试老师",
+                    username="audio-" + tag, password_hash="x", active=True,
+                )
+                db.add(teacher)
+                db.commit()
+                db.refresh(teacher)
+                db.expunge(teacher)
+            app.dependency_overrides[impl.current_user] = lambda: teacher
+            installed = client.post(f"/teacher/store/packs/{code}/install", json={})
+            assert installed.status_code == 200, installed.text
+            assert installed.json()["installedCount"] == 1, installed.text
+            lesson_id = installed.json()["lessons"][0]["lessonId"]
+            assert lesson_id > 0, installed.text
+            readback = client.get(f"/teacher/weekend/lessons/{lesson_id}/courseware")
+            assert readback.status_code == 200, readback.text
+            items = readback.json()["items"]
+            assert len(items) == 1
+            assert items[0]["params"]["slides"][0]["audioUrl"] == audio_url
+            plan = client.get("/v1/weekend-plan")
+            assert plan.status_code == 200
+            assert "media-src 'self' data: blob:;" in plan.headers.get("content-security-policy", "")
+    finally:
+        app.dependency_overrides.pop(impl.current_user, None)
+print("OK")
+'''.replace("PACK_ROOT", str(pack_root).replace("\\", "\\\\")),
+                         extra_env={"COURSEWARE_PACKS_DIR": str(pack_root)})
 
 
 def test_disk_pack_validator_and_store_pages(monkeypatch, tmp_path):
