@@ -241,12 +241,19 @@ def validate_pack(pack_code: str, root: Path | None = None, *, strict_full: bool
         if not isinstance(pages, list) or not pages:
             errors.append(f"{label}: coursewarePages must be a non-empty list")
         else:
+            present_demo_stages: set[int] = set()
             for p_idx, page in enumerate(pages, 1):
                 if not isinstance(page, dict):
                     errors.append(f"{label}.coursewarePages[{p_idx}]: must be object")
                     continue
                 if "stageNo" not in page or not page.get("title"):
                     errors.append(f"{label}.coursewarePages[{p_idx}]: requires stageNo and title")
+                else:
+                    present_demo_stages.add(int(page["stageNo"]))
+            if strict_full:
+                missing_demo_stages = [s for s in (1, 2, 3, 4, 5, 6) if s not in present_demo_stages]
+                if missing_demo_stages:
+                    errors.append(f"{label}: demo lesson missing required stages {missing_demo_stages}")
         _scan_json_gates(lesson, label, errors, stats)
 
     assets_dir = pack_dir / "assets"

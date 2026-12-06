@@ -55,6 +55,18 @@
           "answer": "距离永远是非负数，所以任意实数的绝对值都大于或等于 0。"
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "算理拆解 · 有理数加法符号口诀",
+          "goal": "掌握同号相加与异号相加的定号、算值法则",
+          "steps": [
+            "同号两数相加：取相同符号，并把绝对值相加。",
+            "异号两数相加：取绝对值较大加数的符号，并用大绝对值减小绝对值。",
+            "互为相反数的两数相加得 0。"
+          ],
+          "answer": "有理数加法牢记两步：先定符号，再算绝对值。"
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "例1 · 先去绝对值，再定符号",
@@ -79,6 +91,31 @@
             "代入求值：x + y = 1。"
           ],
           "answer": "A. 1"
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "随堂巩固 · 绝对值与相反数综合",
+          "goal": "能结合绝对值与减法法则快速求解混合计算",
+          "problem": "计算 |-7| - |-12| + (-3) 的值。",
+          "steps": [
+            "先去绝对值：|-7| = 7，|-12| = 12。",
+            "按从左到右计算：7 - 12 = -5。",
+            "再加 -3：(-5) + (-3) = -8。"
+          ],
+          "answer": "-8"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "总结复盘 · 绝对值三大核心结论",
+          "goal": "固化绝对值几何意义、非负性与有理数加法步骤",
+          "steps": [
+            "几何意义：|a| 是数轴上点 a 到原点的距离。",
+            "非负性：|a| ≥ 0，遇“|A|+|B|=0”直接令 A=0 且 B=0。",
+            "有理数加减：先化简符号和绝对值，再按“定号→算值”计算。"
+          ],
+          "answer": "先去绝对值、再定符号、后算数值，符号零失误。"
         }
       ]
     },
@@ -117,6 +154,18 @@
           "answer": "调动了触觉（抚摸）、嗅觉（泥土与青草味）、听觉（鸟鸣与笛声）多感官联动描写。"
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "多感官拆解 · 触摸看不见的春风",
+          "goal": "学会识别触觉、嗅觉、听觉在写景散文中的协同作用",
+          "steps": [
+            "触觉：“像母亲的手抚摸着你”写出春风的柔和温暖。",
+            "嗅觉：泥土气息、青草味儿与各种花的香写出春风的芬芳。",
+            "听觉：鸟儿清脆宛转的鸣叫与牧童短笛写出春风的悦耳生机。"
+          ],
+          "answer": "多感官立体写景，让无形无色的春风变得可感、可闻、可听。"
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "方法支架 · 初中修辞赏析三步公式",
@@ -128,6 +177,44 @@
             "第三步（落情感）：表达了作者对春天的热烈期盼与喜爱。"
           ],
           "answer": "运用反复与拟人，生动写出盼春之切与春意渐浓，表达对春天的喜爱与赞美。"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "炼字精读 · “小草偷偷地从土里钻出来”",
+          "goal": "掌握从动词与叠词角度分析画面感的方法",
+          "problem": "句中“偷偷地”和“钻”两个词有怎样的表达效果？",
+          "steps": [
+            "析“偷偷地”：写出小草在人们不经意间悄然长出的情态。",
+            "析“钻”：写出小草破土而出顽强旺盛的生命力。",
+            "落情感：流露出作者见到初春嫩草时的惊喜与喜爱。"
+          ],
+          "answer": "两词化静为动，生动表现春草悄然萌发、生机勃勃的生命力与作者的惊喜之情。"
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "随堂迁移 · 仿用三步公式赏析春雨",
+          "goal": "独立套用赏析公式完成写景句赏析",
+          "problem": "赏析句子：“看，像牛毛，像花针，像细丝，密密地斜织着。”",
+          "steps": [
+            "定手法：运用了比喻和排比的修辞手法。",
+            "扣文本：分别写出春雨细密（牛毛）、闪亮（花针）、绵长（细丝）的特点。",
+            "落情感：表达作者对春雨滋润万物的喜爱与赞美。"
+          ],
+          "answer": "运用比喻与排比，生动写出春雨细密、闪亮、绵长的特点，表达对春雨的喜爱与赞美。"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "总结复盘 · 写景散文阅读万能模板",
+          "goal": "归纳本课写景赏析的答题规范",
+          "steps": [
+            "理结构：先抓总—分—总与核心景物画面。",
+            "赏修辞：手法＋关键词效果＋景物特点＋作者情感。",
+            "品感官：视觉、听觉、嗅觉、触觉多维度定位。"
+          ],
+          "answer": "结构清晰、手法准确、情感落点明确，写景题即可稳拿高分。"
         }
       ]
     },
@@ -166,6 +253,18 @@
           "answer": "He is always on time. / She usually walks to school."
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "Vocabulary & Rules · 3rd Person Singular Verbs",
+          "goal": "熟练掌握一般现在时第三人称单数动词变化四大规则",
+          "steps": [
+            "一般直接加 -s：reads, plays, walks。",
+            "以 s/x/ch/sh/o 结尾加 -es：watches, washes, goes, does。",
+            "辅音字母 + y 结尾变 y 为 i 加 -es：studies, flies（不规则：have → has）。"
+          ],
+          "answer": "He watches TV after dinner and studies English every evening."
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "Grammar Focus · 一般现在时三单与 How often",
@@ -177,6 +276,43 @@
             "注意频度副词 usually 放在实义动词 goes 之前。"
           ],
           "answer": "A. goes"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "Dialogue Practice · How Often Do You Exercise?",
+          "goal": "能在情景对话中区分 How often 与助动词 do/does 的用法",
+          "steps": [
+            "A: How often does your sister exercise?",
+            "B: She exercises three times a week, and she is never late for class.",
+            "核对位置：never 位于 be 动词 is 之后，实义动词 exercises 用三单。"
+          ],
+          "answer": "问频率用 How often；三单助动词用 does，后面动词恢复原形。"
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "Mini Quiz · Quick Check",
+          "goal": "综合检测频度副词位置与三单否定句结构",
+          "problem": "My brother ____ late for school, and he ____ play games on weekdays. (A. is never; doesn't / B. never is; don't / C. is never; don't)",
+          "steps": [
+            "频度副词放在 be 动词之后，故第一空为 is never。",
+            "主语 he 为第三人称单数，否定助动词选 doesn't。",
+            "锁定正确选项 A. is never; doesn't。"
+          ],
+          "answer": "A. is never; doesn't"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "Summary · Daily Habit Takeaways",
+          "goal": "回顾本课语法要点与输出练习",
+          "steps": [
+            "频度副词位置：be 后实前。",
+            "三单变化看结尾，否定疑问借助 does（动词回原形）。",
+            "课后用 4 句话写出你和一位家人的日常学习习惯。"
+          ],
+          "answer": "always > usually > often > sometimes > never; How often asks about frequency."
         }
       ]
     }

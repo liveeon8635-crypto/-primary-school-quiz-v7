@@ -54,6 +54,18 @@
           "answer": "n 只青蛙 4n 条腿（数字写在字母前，乘号可省略）"
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "算理拆解 · 省略乘号的三条规则",
+          "goal": "掌握数字与字母、字母与字母相乘的规范简写方法",
+          "steps": [
+            "数与字母相乘：数字写在最前面，乘号省去（如 a×8 写作 8a）。",
+            "1 与字母相乘：1 和乘号一起省去（如 1×x 写作 x）。",
+            "相同字母相乘：写成平方形式（如 a×a 写作 a²）。"
+          ],
+          "answer": "简写口诀：数在前、字在后、1 省略、同字乘变平方。"
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "例1 · 省略乘号的三条铁律",
@@ -78,6 +90,31 @@
             "只有定义式 a²＝a×a 对所有正数恒成立。"
           ],
           "answer": "C. a²＝a×a"
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "随堂巩固 · 生活中的含字母式子",
+          "goal": "能根据生活情境写出含字母的数量关系并代入求值",
+          "problem": "每本笔记本 x 元，买 5 本再买一支 3 元的铅笔，一共需要多少元？当 x＝4 时共需多少元？",
+          "steps": [
+            "先表示 5 本笔记本的价钱：5x 元。",
+            "再加上 1 支铅笔 3 元，总价为 (5x＋3) 元。",
+            "把 x＝4 代入计算：5×4＋3＝23（元）。"
+          ],
+          "answer": "总价 (5x＋3) 元；当 x＝4 时共需 23 元。"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "总结复盘 · 本课三个收获",
+          "goal": "回顾字母表示数的书写规范与核心易错点",
+          "steps": [
+            "乘号省略看三条：数在前、1 省去、相同字母写平方。",
+            "牢记区分：2a 表示 a＋a，a² 表示 a×a。",
+            "代入求值先写式子、再换数、最后按运算顺序计算。"
+          ],
+          "answer": "用字母表示数让规律更简洁，是学好简易方程的第一步。"
         }
       ]
     },
@@ -116,6 +153,19 @@
           "answer": "桂花承载着作者最珍贵的童年记忆与对故乡的深深眷恋。"
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "全文品读 · 圈画“摇花乐”关键词",
+          "goal": "通过动作词与感叹句感受童年摇桂花的欢快画面",
+          "problem": "“我喊着：‘啊！真像下雨，好香的雨呀！’”这句话表达了作者怎样的心情？",
+          "steps": [
+            "圈出动作与神态词：“抱”“摇”“喊”。",
+            "品味比喻：把飘落的桂花比作“好香的雨”，视觉与嗅觉联动。",
+            "体会情感：满溢着童年的兴奋、喜悦与陶醉。"
+          ],
+          "answer": "表达了作者童年摇桂花时无比兴奋、喜悦与陶醉的心情。"
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "方法支架 · 借物抒情三步答题法",
@@ -127,6 +177,44 @@
             "第三步（套支架）：借桂花抒发深沉的思乡之情。"
           ],
           "answer": "不是真比香气浓淡，而是母亲借家乡桂花抒发深深的思乡之情。"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "拓展对比 · “浸”字为何用得妙？",
+          "goal": "学会从动词角度赏析炼字效果",
+          "problem": "“桂花盛开的时候，不说香飘十里，至少前后左右十几家邻居，没有不浸在桂花香里的。”句中“浸”字好在哪里？",
+          "steps": [
+            "解释本义：“浸”本指泡在液体里，这里把无形的香气写成了可感知的海洋。",
+            "联系语境：突出桂花香气浓郁、弥漫四周，连人和屋子都被香气包围。",
+            "落回情感：暗含作者对故乡桂花香的沉醉与自豪。"
+          ],
+          "answer": "“浸”字化无形香气为有形，生动写出桂花香气之浓、范围之广，饱含喜爱与怀念。"
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "随堂小练 · 迁移运用借物抒情",
+          "goal": "用三步支架回答课外同类思乡片段问题",
+          "problem": "如果一位远行游子写“异乡的月饼再甜，也比不上外婆灶台烤出的桂花饼”，这句话运用了什么手法？表达了什么情感？",
+          "steps": [
+            "判断手法：对比异乡月饼与外婆桂花饼，属于对比与借物抒情。",
+            "抓住寄托物：外婆烤的桂花饼承载着亲情与故乡记忆。",
+            "完整作答：点明手法＋对象＋思念亲人与故乡的情感。"
+          ],
+          "answer": "运用对比与借物抒情手法，借外婆的桂花饼表达对亲人与故乡的深切思念。"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "总结复盘 · 读懂一朵花里的乡愁",
+          "goal": "梳理本课阅读方法，迁移到日常写人记事",
+          "steps": [
+            "品情感：圈动作、看修辞、读标点。",
+            "懂深意：遇到“比不上家乡的……”必想思乡情。",
+            "记支架：写了什么物＋有什么特点＋寄托了什么情。"
+          ],
+          "answer": "抓牢“物—事—情”三线，就能读懂所有借物抒情类文章。"
         }
       ]
     },
@@ -165,6 +253,18 @@
           "answer": "I am going to read books and play basketball."
         },
         {
+          "stageNo": 2,
+          "page": 0,
+          "title": "Key Vocabulary · Weekend Activity Bank",
+          "goal": "掌握 4 组高频周末计划动词短语并能带入短句朗读",
+          "steps": [
+            "跟读核心短语：visit grandparents（看望祖父母）、take a trip（去旅行）。",
+            "跟读核心短语：see a film（看电影）、do homework（做作业）。",
+            "用 I am going to + 短语 连成完整句子大声说一遍。"
+          ],
+          "answer": "I am going to see a film and visit my grandparents this weekend."
+        },
+        {
           "stageNo": 3,
           "page": 0,
           "title": "Grammar Focus · be going to 搭配口诀",
@@ -176,6 +276,43 @@
             "注意 to 后面永远跟动词原形 visit。"
           ],
           "answer": "A. am going to"
+        },
+        {
+          "stageNo": 4,
+          "page": 0,
+          "title": "Pair Role-play · Ask & Answer About Sunday",
+          "goal": "在真实对话中交替使用问句 What are you going to do? 与答句",
+          "steps": [
+            "A 提问：What are you going to do this Sunday morning?",
+            "B 回答：I am going to read books at the library. What about you?",
+            "两人互换角色，并尝试改用第三人称 She/He is going to... 转述。"
+          ],
+          "answer": "She is going to read books at the library this Sunday morning."
+        },
+        {
+          "stageNo": 5,
+          "page": 0,
+          "title": "Mini Quiz · Quick Check",
+          "goal": "巩固第三人称单数与 be going to + 动词原形的搭配",
+          "problem": "Amy ____ going to ____ a film tomorrow. (A. is; see / B. are; sees / C. is; seeing)",
+          "steps": [
+            "看主语 Amy 为第三人称单数，be 动词选 is。",
+            "看 going to 后面必须接动词原形 see。",
+            "锁定正确选项 A. is; see。"
+          ],
+          "answer": "A. is; see"
+        },
+        {
+          "stageNo": 6,
+          "page": 0,
+          "title": "Summary · Weekend Plan Checklist",
+          "goal": "总结本课核心问句、be 动词口诀与口语作业",
+          "steps": [
+            "问计划：What are you going to do + 将来时间？",
+            "答计划：主语 + am/is/are going to + 动词原形。",
+            "课后打卡：用 3 句话向家人用英语介绍你的周末计划。"
+          ],
+          "answer": "I'm going to... / He is going to... / We are going to..."
         }
       ]
     }
