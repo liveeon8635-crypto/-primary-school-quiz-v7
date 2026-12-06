@@ -290,6 +290,7 @@ def install_pack_for_school(
     if (dry_run or lesson_keys is not None) and program_id is None:
         raise HTTPException(422, "请明确选择目标教学计划")
     prog = _select_weekend_program(implementation, db, school_id, manifest, program_id)
+    prog_id = int(prog.id)
     if dry_run or not is_free_demo or program_id is not None:
         plan = _plan_pack(implementation, db, user, pack_dir, manifest, prog, lesson_keys, on_conflict=on_conflict)
         if dry_run:
@@ -320,7 +321,7 @@ def install_pack_for_school(
             payload = dict(item)
             payload["dryRun"] = False
             payload["onConflict"] = on_conflict
-            res = importer(payload, user, db, program_id=int(prog.id))
+            res = importer(payload, user, db, program_id=prog_id)
             imp_cnt = int(res.get("imported") or 0)
             blk_cnt = int(res.get("blocked") or 0)
             fail_cnt = int(res.get("failed") or 0)
@@ -523,7 +524,7 @@ def install_pack_for_school(
     return {
         "ok": True,
         "packCode": pack_code,
-        "programId": int(prog.id),
+        "programId": prog_id,
         "packTitle": str(manifest.get("title") or pack_code),
         "installedCount": installed_count,
         "overwrittenCount": overwritten_count,

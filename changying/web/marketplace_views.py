@@ -230,18 +230,29 @@ def install_marketplace_views(implementation: Any) -> Any:
         db: Any = Depends(get_db),
     ):
         need(user, "teacher", "admin")
-        return install_pack_for_school(
-            implementation,
-            db,
-            tables,
-            user,
-            pack_code,
-            on_conflict=body.on_conflict,
-            program_id=body.programId,
-            lesson_keys=body.lessonKeys,
-            dry_run=body.dryRun,
-            receipt=body.receipt,
-        )
+        try:
+            return install_pack_for_school(
+                implementation,
+                db,
+                tables,
+                user,
+                pack_code,
+                on_conflict=body.on_conflict,
+                program_id=body.programId,
+                lesson_keys=body.lessonKeys,
+                dry_run=body.dryRun,
+                receipt=body.receipt,
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception("install_pack_for_school failed for pack=%s", pack_code)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise HTTPException(500, f"安装异常（{type(exc).__name__}）：{str(exc)[:240]}") from exc
 
     @router.post("/operator/redeem-batches/generate")
     def operator_generate_redeem_batch(
