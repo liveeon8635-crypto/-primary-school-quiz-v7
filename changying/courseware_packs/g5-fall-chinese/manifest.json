@@ -1,0 +1,32 @@
+{
+  "packCode": "g5-fall-chinese",
+  "title": "五年级上册语文 6 阶互动课件整包（统编版2026秋）",
+  "subject": "语文",
+  "grade": 5,
+  "semester": "2026秋",
+  "priceCents": 29900,
+  "freeDemo": false,
+  "summary": "统编版五上全册18周同步互动大屏课件（18/18课圆满封板）：覆盖U1–U8阅读精讲+习作直通+期中/期末冲刺闭环，配独立中国风水彩图、全中文双人配音与随堂闭环题，一键装课直接开讲。",
+  "lessons": [
+    "lessons/lesson_01.json",
+    "lessons/lesson_02.json",
+    "lessons/lesson_03.json",
+    "lessons/lesson_04.json",
+    "lessons/lesson_05.json",
+    "lessons/lesson_06.json",
+    "lessons/lesson_07.json",
+    "lessons/lesson_08.json",
+    "lessons/lesson_09.json",
+    "lessons/lesson_10.json",
+    "lessons/lesson_11.json",
+    "lessons/lesson_12.json",
+    "lessons/lesson_13.json",
+    "lessons/lesson_14.json",
+    "lessons/lesson_15.json",
+    "lessons/lesson_16.json",
+    "lessons/lesson_17.json",
+    "lessons/lesson_18.json"
+  ],
+  "version": "2.2.0",
+  "lessonCount": 18
+}

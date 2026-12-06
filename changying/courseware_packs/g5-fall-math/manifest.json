@@ -1,0 +1,32 @@
+{
+  "packCode": "g5-fall-math",
+  "title": "五年级上册数学 V2.1 超清 6 阶互动课件整包（人教版2026秋）",
+  "subject": "数学",
+  "grade": 5,
+  "semester": "2026秋",
+  "priceCents": 29900,
+  "freeDemo": false,
+  "summary": "人教版五上全册18课（严格对齐校内18周进度：U1-U4→L09期中冲刺→U5-U7→L18期末压轴），配高清算理图与随堂闭环题。",
+  "lessons": [
+    "lessons/lesson_01.json",
+    "lessons/lesson_02.json",
+    "lessons/lesson_03.json",
+    "lessons/lesson_04.json",
+    "lessons/lesson_05.json",
+    "lessons/lesson_06.json",
+    "lessons/lesson_07.json",
+    "lessons/lesson_08.json",
+    "lessons/lesson_09.json",
+    "lessons/lesson_10.json",
+    "lessons/lesson_11.json",
+    "lessons/lesson_12.json",
+    "lessons/lesson_13.json",
+    "lessons/lesson_14.json",
+    "lessons/lesson_15.json",
+    "lessons/lesson_16.json",
+    "lessons/lesson_17.json",
+    "lessons/lesson_18.json"
+  ],
+  "lessonCount": 18,
+  "version": "2.2.0"
+}
