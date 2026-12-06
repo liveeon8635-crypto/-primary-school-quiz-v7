@@ -226,7 +226,7 @@ def pack_install_options(implementation: Any, db: Any, tables: dict[str, Any], u
                          for k, sub, n, title, _ in _pack_entries(folder, manifest)]}
 
 
-def _plan_pack(implementation, db, user, folder, manifest, prog, lesson_keys):
+def _plan_pack(implementation, db, user, folder, manifest, prog, lesson_keys, on_conflict="skip"):
     selected = set(lesson_keys) if lesson_keys is not None else None
     if selected == set() or (selected is not None and len(selected) != len(lesson_keys)):
         raise HTTPException(422, "请选择至少一课，不要重复选择")
@@ -290,7 +290,7 @@ def install_pack_for_school(
         raise HTTPException(422, "请明确选择目标教学计划")
     prog = _select_weekend_program(implementation, db, school_id, manifest, program_id)
     if dry_run or not is_free_demo or program_id is not None:
-        plan = _plan_pack(implementation, db, user, pack_dir, manifest, prog, lesson_keys)
+        plan = _plan_pack(implementation, db, user, pack_dir, manifest, prog, lesson_keys, on_conflict=on_conflict)
         if dry_run:
             return plan
         if receipt != plan["receipt"]:
