@@ -287,11 +287,11 @@ def _build_prepared_courseware(
                     if int(item["stage"]) == stage and item.get("page") == page), None)
         if old and stage == practice_no and old.get("templateId") is not None:
             raise HTTPException(409, "旧课件关联了学生书面题，禁止自动替换；请先人工核对历史练习")
-        if old and stage == practice_no and not (is_chinese and incoming["kind"] == "slide" and page is None) and old.get("pageText") != expected_text:
+        if old and not replace_existing and stage == practice_no and not (is_chinese and incoming["kind"] == "slide" and page is None) and old.get("pageText") != expected_text:
             raise HTTPException(409, "练习顺序已变化，此位置存在旧课件；请先人工核对，不能覆盖")
         if key in occupied and not replace_existing:
             raise HTTPException(409, "对应页已有课件，请先人工核对；导入不会覆盖")
-        if old and old.get("approved") is not None and old.get("kind") != incoming["kind"]:
+        if old and not replace_existing and old.get("approved") is not None and old.get("kind") != incoming["kind"]:
             raise HTTPException(409, "已审核课件不能直接更换模板类型")
         if incoming["kind"] not in cw.TEMPLATES[lesson.subject]:
             raise HTTPException(400, "这门课不能使用此模板")
