@@ -1548,8 +1548,15 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                     q["figure"] = match["figure"]
             wqs = valid_written_questions(literal)
         replace_written_drafts(db, written, u.school_id, u.id, lesson.id, wqs)
+        def _safe_options(raw: Any) -> list[Any]:
+            try:
+                parsed = json.loads(raw or "[]")
+                return parsed if isinstance(parsed, list) else []
+            except Exception:
+                return []
+
         approved_choices = [
-            (row.stem or "", json.loads(row.options_json or "[]"))
+            (row.stem or "", _safe_options(row.options_json))
             for row in db.scalars(
                 select(TQ).where(TQ.lesson_id == lesson.id, TQ.stage != REMOVED_STAGE, TQ.active.is_(True))
             )

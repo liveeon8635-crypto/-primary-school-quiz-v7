@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import os
@@ -342,6 +343,9 @@ def install_pack_for_school(
                         "message": str(sub_it.get("error") or ""),
                     }
                 )
+            db.commit()
+            del payload, res
+            gc.collect()
             continue
 
         subject = str(item.get("subject") or "数学").strip()
