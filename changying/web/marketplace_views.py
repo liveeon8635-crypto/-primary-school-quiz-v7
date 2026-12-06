@@ -177,7 +177,7 @@ def install_marketplace_views(implementation: Any) -> Any:
                 school_id=school_id,
                 user_id=int(user.id),
             )
-            redeem_limiter.record_success(rate_key)
+            redeem_limiter.clear(rate_key)
             # If credits were added and platform AI is enabled, ensure SchoolAIConfig.enabled=True
             # while keeping allow_student_data=False intact for guardian consent compliance.
             if result.get("addedPoints", 0) > 0 and platform_ai_config()["available"]:
@@ -190,7 +190,7 @@ def install_marketplace_views(implementation: Any) -> Any:
                     db.rollback()
             return result
         except HTTPException:
-            redeem_limiter.record_failure(rate_key)
+            redeem_limiter.failure(rate_key)
             raise
 
     @router.put("/teacher/billing/preferences")

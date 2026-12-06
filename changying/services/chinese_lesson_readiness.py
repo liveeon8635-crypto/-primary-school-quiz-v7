@@ -117,7 +117,16 @@ def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
         stage = int(spec["no"])
         pages = [s[0] for s in sources] if stage == 5 else stage_pages(lesson, stage, course_type)
         candidates = [i for i in items if i.get("stage") == stage]
-        has_whole_stage_slide = stage == 5 and any(i.get("kind") == "slide" and i.get("page") is None for i in candidates)
+        has_whole_stage_slide = (
+            (stage == 5 and any(i.get("kind") == "slide" and i.get("page") is None for i in candidates))
+            or (
+                course_type == "reading"
+                and stage == 2
+                and len(candidates) == 1
+                and candidates[0].get("kind") == "slide"
+                and candidates[0].get("page") in (0, None)
+            )
+        )
         missing = not candidates or (stage == 5 and not sources and not has_whole_stage_slide)
         valid = bool(candidates) and not missing
         if pages and not has_whole_stage_slide and any(not any(i.get("page") == p for i in candidates) for p in range(len(pages))):
@@ -127,7 +136,10 @@ def chinese_lesson_readiness(implementation, db, lesson, teacher_id):
         for item in candidates:
             page = item.get("page")
             text = pages[page] if isinstance(page, int) and 0 <= page < len(pages) else ""
-            is_whole_stage_slide = stage == 5 and item.get("kind") == "slide" and page is None
+            is_whole_stage_slide = (
+                (stage == 5 and item.get("kind") == "slide" and page is None)
+                or (course_type == "reading" and stage == 2 and item.get("kind") == "slide" and page in (0, None))
+            )
             bad_page = bool(pages) and not is_whole_stage_slide and (not isinstance(page, int) or not 0 <= page < len(pages))
             if item.get("reimportReviewRequired"):
                 hint = hint or "重新导入后需重新审核"
