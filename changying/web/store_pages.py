@@ -249,6 +249,7 @@ STORE_CLIENT_JS = r"""(function(){
                 var target = plans.options[plans.selectedIndex].textContent;
                 var payload = {programId: Number(plans.value), lessonKeys: picked, dryRun: true, on_conflict: owBox.checked ? "overwrite" : "skip"};
                 preview.disabled = true;
+                preview.textContent = "正在预检，请稍候...";
                 api(base + "/install", "POST", payload).then(function(check){
                   var summary = check.lessons.map(function(l){
                     var status = l.action === "ready" ? "可导入" : (l.action === "skipped" ? "保留原课" : "不合格");
@@ -269,7 +270,10 @@ STORE_CLIENT_JS = r"""(function(){
                             " 节，失败 " + (res.failedCount || 0) + " 节。请先到周末备课逐课核对，安装不等于可以开课。",
                             Boolean(res.failedCount));
                   });
-                }).catch(function(err){ showMsg("installMsg", err.message, true); }).then(function(){ preview.disabled = false; });
+                }).catch(function(err){
+                  showMsg("installMsg", err.message, true);
+                  var m = el("installMsg"); if (m && m.scrollIntoView) m.scrollIntoView({behavior:"smooth", block:"center"});
+                }).then(function(){ preview.disabled = false; preview.textContent = "一键预检并安装"; });
               };
               if (!options.programs.length && isFree) {
                 var demo = document.createElement("button");
