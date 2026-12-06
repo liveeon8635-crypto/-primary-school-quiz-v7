@@ -47,8 +47,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     courseware_table = register_courseware_table(implementation)
 
     @app.get("/weekend/rehearsal/{lesson_id}", response_class=HTMLResponse, include_in_schema=False)
-    def rehearsal_page(lesson_id: int, user: Any = Depends(current_user)):
-        need(user, "teacher")
+    def rehearsal_page(lesson_id: int):
         return HTMLResponse(rehearsal_page_html(lesson_id), headers={"Cache-Control": "no-store"})
 
     def owner(user: Any, session_id: str) -> dict[str, Any]:
