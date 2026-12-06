@@ -1464,6 +1464,7 @@ function plan(){
         openInlineWriting(r.lessonId,detail,false);
       }}):null;
       var writingLink=r.courseType==='writing'&&r.lessonId?el('a',{class:'btn',href:'/v1/weekend-writing?lesson='+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener',text:'新窗口打开作文页'}):null;
+      var rehearsalLink=r.lessonId?el('a',{class:'btn',href:'/weekend/rehearsal/'+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener',text:'🎙️ AI 模拟课堂（选做）'}):null;
       var writingStageBar=null;
       if(r.courseType==='writing'){
         var sr=r.stageReadiness&&r.stageReadiness.length?r.stageReadiness:['点名与回顾','范文导览','看图写话','技法梳理','随堂练习','课后反馈'].map(function(nm,idx){return {no:idx+1,name:nm,status:r.hasPlan?'待确认':'缺少素材',missing:[]}});
@@ -1482,7 +1483,7 @@ function plan(){
       lessonCard.appendChild(el('div',{class:'row'},el('b',{text:'第 '+r.lessonNo+' 次'}),SCOPED_PROGRAM?null:wk,SCOPED_PROGRAM?null:un,SCOPED_PROGRAM?null:dt));
       if(writingStageBar)lessonCard.appendChild(writingStageBar);
       lessonCard.appendChild(el('div',{class:'row'},tag,workflowSelect,titleLabel,writingInlineBtn,impBtn,fileIn,SUBJ==='语文'?null:open,mainMaterialBtn,mainCwBtn,go,why));
-      lessonCard.appendChild(el('details',{},el('summary',{text:'更多操作：AI 辅助与课堂维护'}),el('div',{class:'row'},writingLink,SCOPED_PROGRAM?null:draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,SUBJ==='语文'?open:null,extraMaterialBtn,pairedImportBtn,SCOPED_PROGRAM?null:cancelDebugBtn,SCOPED_PROGRAM?null:deleteBtn)));
+      lessonCard.appendChild(el('details',{},el('summary',{text:'更多操作：AI 辅助与课堂维护'}),el('div',{class:'row'},writingLink,rehearsalLink,SCOPED_PROGRAM?null:draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,SUBJ==='语文'?open:null,extraMaterialBtn,pairedImportBtn,SCOPED_PROGRAM?null:cancelDebugBtn,SCOPED_PROGRAM?null:deleteBtn)));
       lessonCard.appendChild(importFeedback);lessonCard.appendChild(deleteFeedback);lessonCard.appendChild(detail);
       if(planQuery.get('lesson')===String(r.lessonId)&&r.lessonId){
         selectedLessonNo=r.lessonNo;PLAN_LESSON_SELECTION[SUBJ]=selectedLessonNo;userSelectedLesson=true;

@@ -774,6 +774,8 @@ def install_weekend_views(implementation: Any) -> APIRouter:
         return finish_session(db, u, row)
 
     app.include_router(router)
+    from changying.web.weekend_rehearsal_views import install_weekend_rehearsal_views
+    install_weekend_rehearsal_views(implementation)
     app.state.weekend_installed = True
     app.state.weekend_router = router
     from changying.web.weekend_backup import install_weekend_backup
