@@ -34,6 +34,7 @@ class ReplyBody(BaseModel):
 
 class TTSBody(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
+    persona: str = "curious"
 
 
 def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
@@ -152,7 +153,8 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
         try:
-            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice="zh-CN-XiaoshuangNeural")
+            voice = "zh-CN-YunxiNeural" if body.persona == "careless" else "zh-CN-XiaoyiNeural"
+            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice=voice)
             return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         except Exception:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "语音合成暂不可用，请使用浏览器朗读。"})
