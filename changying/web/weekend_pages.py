@@ -1464,7 +1464,7 @@ function plan(){
         openInlineWriting(r.lessonId,detail,false);
       }}):null;
       var writingLink=r.courseType==='writing'&&r.lessonId?el('a',{class:'btn',href:'/v1/weekend-writing?lesson='+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener',text:'新窗口打开作文页'}):null;
-      var rehearsalLink=r.lessonId?el('a',{class:'btn',href:'/weekend/rehearsal/'+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener',text:'🎙️ AI 模拟课堂（选做）'}):null;
+      var rehearsalLink=r.lessonId?el('a',{class:'btn',href:'/weekend/rehearsal/'+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener','data-cy-open-window':'1',text:'🎙️ AI 模拟课堂（选做）'}):null;
       var writingStageBar=null;
       if(r.courseType==='writing'){
         var sr=r.stageReadiness&&r.stageReadiness.length?r.stageReadiness:['点名与回顾','范文导览','看图写话','技法梳理','随堂练习','课后反馈'].map(function(nm,idx){return {no:idx+1,name:nm,status:r.hasPlan?'待确认':'缺少素材',missing:[]}});
@@ -2035,7 +2035,7 @@ def practice_page_html() -> str:
 
 
 def plan_page_html() -> str:
-    return _page("周末课备课", COURSEWARE_JS + COURSEWARE_PLAN_JS + PLAN_JS, True, ("/v1/weekend", "返回周末课"))
+    return _page("周末课备课", OPEN_WINDOW_JS + COURSEWARE_JS + COURSEWARE_PLAN_JS + PLAN_JS, True, ("/v1/weekend", "返回周末课"))
 
 
 def brief_page_html() -> str:
