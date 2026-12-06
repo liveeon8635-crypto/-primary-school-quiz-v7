@@ -195,7 +195,7 @@ STORE_CLIENT_JS = r"""(function(){
               options.programs.forEach(function(plan){
                 var op = document.createElement("option");
                 op.value = String(plan.id);
-                op.textContent = plan.academicYear + "学年 " + plan.term + " · " + plan.grade + "年级 · " + plan.title;
+                op.textContent = plan.academicYear + "年" + plan.term + " · " + plan.grade + "年级";
                 plans.appendChild(op);
               });
               area.appendChild(plans);
