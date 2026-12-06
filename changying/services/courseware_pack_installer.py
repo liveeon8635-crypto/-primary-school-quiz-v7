@@ -239,7 +239,7 @@ def _plan_pack(implementation, db, user, folder, manifest, prog, lesson_keys):
         if selected is not None and key not in selected:
             continue
         row = existing.get((sub, no))
-        status, message = ("skipped", "目标计划已有本课，保留原课") if row else ("ready", "")
+        status, message = ("skipped", "目标计划已有本课，保留原课") if (row and on_conflict != "overwrite") else ("ready", "将覆盖已有课次" if row else "")
         if payload.get("schemaVersion") == 1:
             importer = implementation._import_weekend_structured_bundle
             try:
