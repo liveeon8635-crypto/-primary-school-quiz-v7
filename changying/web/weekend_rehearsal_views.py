@@ -73,6 +73,25 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             Question.school_id == user.school_id, Question.lesson_id == lesson.id,
             Question.active.is_(True), Question.stage != "removed",
         ).order_by(Question.id).limit(12)).all()
+        rehearsal_questions = [{"stem": question.stem, "knowledge": question.knowledge} for question in questions]
+        written_table = implementation.Base.metadata.tables.get("weekend_written_questions")
+        if written_table is not None:
+            written_rows = db.execute(select(written_table.c.stem).where(
+                written_table.c.school_id == user.school_id,
+                written_table.c.lesson_id == lesson.id,
+                written_table.c.session_id == 0,
+            ).order_by(written_table.c.id).limit(12)).all()
+            for row in written_rows:
+                if row.stem and str(row.stem).strip():
+                    rehearsal_questions.append({"stem": str(row.stem).strip(), "knowledge": getattr(lesson, "core_target", "") or ""})
+        if not rehearsal_questions and getattr(lesson, "examples_json", ""):
+            try:
+                for ex in json.loads(lesson.examples_json or "[]"):
+                    stem = ex.get("stem") or ex.get("question") or ex.get("text") if isinstance(ex, dict) else str(ex)
+                    if stem and str(stem).strip():
+                        rehearsal_questions.append({"stem": str(stem).strip(), "knowledge": getattr(lesson, "core_target", "") or ""})
+            except Exception:
+                pass
         courseware = db.execute(select(courseware_table.c.stage_no, courseware_table.c.approved_stage,
                                        courseware_table.c.approved_json).where(
             courseware_table.c.school_id == user.school_id,
@@ -94,7 +113,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             return rehearsal.start_rehearsal(
                 school_id=int(user.school_id), teacher_id=int(user.id), lesson=lesson_data,
                 grade=getattr(program, "grade", ""), stages=stages_for(course_type),
-                questions=[{"stem": question.stem, "knowledge": question.knowledge} for question in questions],
+                questions=rehearsal_questions,
                 persona=body.persona, llm_call=llm(db, user),
             )
         except ValueError as exc:
