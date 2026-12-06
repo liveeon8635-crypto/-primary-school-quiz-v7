@@ -1496,8 +1496,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo).with_for_update().execution_options(populate_existing=True))
         if lesson is not None and skip_existing:
             raise HTTPException(409, "目标计划已有本课；保留原课，请重新预检")
-        if program_id is not None and lesson is not None and overwrite:
-            _assert_lesson_not_in_use(db, lesson)
+        # Allow overwriting even if lesson was previously taught when overwrite=True
         slides = slides_hint or _content_lines(data.get("ppt"))
         original_examples = literal_numbered_questions(source_text) if use_literal else []
         row = None if program_id is not None else db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject, sched.c.lesson_no == lessonNo)).first()
@@ -1523,7 +1522,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         else:
             if has_real_plan(lesson) and not overwrite:
                 raise HTTPException(409, "这节课已有教案，请确认覆盖后重新导入。")
-            _assert_lesson_not_in_use(db, lesson)
+            if not overwrite:
+                _assert_lesson_not_in_use(db, lesson)
             before = plan_state(db, u, lesson)
             if not (courseware_pages and courseware_replace_existing):
                 invalidate_courseware_on_reimport(db, courseware_table, lesson.id)  # preserve drafts, revoke stale approvals
