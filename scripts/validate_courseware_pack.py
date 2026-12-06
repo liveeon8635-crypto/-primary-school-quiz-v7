@@ -22,6 +22,7 @@ from typing import Any
 
 PACKS_ROOT = Path(__file__).resolve().parents[1] / "changying" / "courseware_packs"
 FORBIDDEN_WORDS = ("应试专项", "强应试", "冲刺提分", "真题密卷", "押题", "保分")
+PLACEHOLDER_WORDS = ("待教师补充", "待站点隔离")
 ALLOWED_IMAGE_MIMES = {"jpeg", "jpg", "png"}
 ALLOWED_ASSET_IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 FORBIDDEN_ASSET_IMAGE_EXTS = {".webp", ".svg"}
@@ -56,6 +57,10 @@ def _scan_json_gates(obj: Any, path: str, errors: list[str], stats: dict[str, An
         for w in FORBIDDEN_WORDS:
             if w in obj:
                 errors.append(f"{path}: forbidden compliance phrase '{w}'")
+        if not obj.startswith("data:"):
+            for pw in PLACEHOLDER_WORDS:
+                if pw in obj:
+                    errors.append(f"{path}: internal placeholder text '{pw}' must be removed")
         if obj.startswith("data:image/"):
             m = DATA_IMG_RE.match(obj)
             if not m:
@@ -86,7 +91,9 @@ def _scan_json_gates(obj: Any, path: str, errors: list[str], stats: dict[str, An
                 )
 
 
-def validate_native_envelope(data: dict[str, Any], label: str) -> tuple[list[str], dict[str, Any]]:
+def validate_native_envelope(
+    data: dict[str, Any], label: str, *, strict_full: bool = False
+) -> tuple[list[str], dict[str, Any]]:
     errors: list[str] = []
     stats = {"schemaVersion": 1, "imageCount": 0, "maxImageBytes": 0, "lessonCount": 0, "imageHashes": set()}
     if data.get("schemaVersion") != 1:
@@ -105,6 +112,34 @@ def validate_native_envelope(data: dict[str, Any], label: str) -> tuple[list[str
                 continue
             if not it.get("lessonNo") or not it.get("title"):
                 errors.append(f"{label}.items[{idx}]: requires lessonNo and title")
+            if strict_full:
+                ctype = str(data.get("courseType") or it.get("courseType") or "").strip()
+                if ctype == "writing" and not it.get("writingPackage"):
+                    errors.append(f"{label}: writing lesson missing items[0].writingPackage (blocks canStart)")
+                if not it.get("unit"):
+                    errors.append(f"{label}: missing items[0].unit")
+    if strict_full:
+        pages = (data.get("courseware") or {}).get("pages") or []
+        present_stages = {int(pg["stageNo"]) for pg in pages if isinstance(pg, dict) and pg.get("stageNo") is not None}
+        req_stages = (2, 3) if subj == "数学" else (1, 2, 3, 4, 5, 6)
+        missing_stages = [s for s in req_stages if s not in present_stages]
+        if missing_stages:
+            errors.append(f"{label}: missing required stages {missing_stages}")
+        if subj in {"语文", "英语"}:
+            no_audio = 0
+            for pg in pages:
+                for sl in ((pg.get("params") or {}).get("slides") or []):
+                    if not (
+                        sl.get("audioUrl")
+                        or sl.get("audioDataUrl")
+                        or any(
+                            isinstance(sc, dict) and (sc.get("audioUrl") or sc.get("audioDataUrl"))
+                            for sc in (sl.get("audioScenes") or [])
+                        )
+                    ):
+                        no_audio += 1
+            if no_audio:
+                errors.append(f"{label}: {no_audio} slide(s) missing audio")
     _scan_json_gates(data, label, errors, stats)
     return errors, stats
 
@@ -121,7 +156,7 @@ def validate_file(json_path: Path) -> tuple[list[str], dict[str, Any]]:
     return [f"{json_path.name}: unrecognized JSON envelope (expected schemaVersion: 1)"], {}
 
 
-def validate_pack(pack_code: str, root: Path | None = None) -> list[str]:
+def validate_pack(pack_code: str, root: Path | None = None, *, strict_full: bool = False) -> list[str]:
     base_root = resolve_packs_root(root)
     pack_dir = base_root / pack_code
     manifest_path = pack_dir / "manifest.json"
@@ -173,7 +208,7 @@ def validate_pack(pack_code: str, root: Path | None = None) -> list[str]:
 
         # Native schemaVersion: 1 lesson bundle inside a store pack
         if isinstance(lesson, dict) and lesson.get("schemaVersion") == 1:
-            sub_errs, _sub_stats = validate_native_envelope(lesson, label)
+            sub_errs, _sub_stats = validate_native_envelope(lesson, label, strict_full=strict_full)
             errors.extend(sub_errs)
             for digest in _sub_stats.get("imageHashes") or ():
                 prev = seen_img_hashes.get(digest)
@@ -237,7 +272,9 @@ def validate_pack(pack_code: str, root: Path | None = None) -> list[str]:
 
 def main(argv: list[str]) -> int:
     root_dir = resolve_packs_root()
-    targets = argv[1:] or (
+    strict_full = "--strict" in argv[1:]
+    raw_targets = [a for a in argv[1:] if a != "--strict"]
+    targets = raw_targets or (
         [p.name for p in sorted(root_dir.iterdir()) if p.is_dir() and (p / "manifest.json").is_file()]
         if root_dir.is_dir()
         else []
@@ -259,7 +296,7 @@ def main(argv: list[str]) -> int:
                 max_kb = st.get("maxImageBytes", 0) / 1024
                 print(f"[OK] {p.name} (lessons={st.get('lessonCount', 0)}, images={st.get('imageCount', 0)}, maxImg={max_kb:.1f}KB)")
         else:
-            errs = validate_pack(target)
+            errs = validate_pack(target, strict_full=strict_full)
             if errs:
                 failed += 1
                 print(f"[FAIL] {target}:")
