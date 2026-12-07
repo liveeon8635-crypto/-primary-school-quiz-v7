@@ -103,7 +103,7 @@ function cySetHeaderIdentity(s){
   chip.hidden=false;
 }
 function boot(run){
-  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){msg('请先登录后再打开');return}
+  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.innerHTML='<div class="card"><p>请先登录后再打开</p><a class="btn primary" href="/start">前往工作室登录</a></div>';return}
     return api('/session').then(function(s){
       cySetHeaderIdentity(s);
       if(s.role!=='teacher'){
@@ -1038,7 +1038,7 @@ _WEEKEND_TITLES = frozenset(
 )
 
 
-def _page(title: str, js: str, with_header: bool, back: tuple[str, str] = ("/v1", "返回首页")) -> str:
+def _page(title: str, js: str, with_header: bool, back: tuple[str, str] = ("/start", "返回工作室")) -> str:
     html = PAGE_HTML.replace("__TITLE__", title).replace("__CSS__", PAGE_CSS + EXTRA_CSS)
     is_arena = title in _ARENA_TITLES
     if with_header:
@@ -2024,7 +2024,7 @@ boot(plan);
 
 STUDENT_BOOT = r"""
 function boot_student(run){
-  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){msg('请先登录后再打开');return}
+  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.innerHTML='<div class="card"><p>请先登录后再打开</p><a class="btn primary" href="/start">前往工作室登录</a></div>';return}
     return api('/session').then(function(s){cySetHeaderIdentity(s);if(s.role!=='student'){msg('这个页面给学生使用');return}run()})}).catch(function(e){msg(e.message||'打不开')});
 }
 """
@@ -2048,7 +2048,7 @@ def report_page_html() -> str:
 
 def control_page_html() -> str:
     from changying.web.classroom_copilot_board_js import COPILOT_BOARD_JS
-    return _page("周末课", OPEN_WINDOW_JS + WRITTEN_JS + COURSEWARE_JS + CONTROL_JS + COPILOT_BOARD_JS, True, ("/v1/workspace", "返回"))
+    return _page("周末课", OPEN_WINDOW_JS + WRITTEN_JS + COURSEWARE_JS + CONTROL_JS + COPILOT_BOARD_JS, True, ("/start", "返回工作室"))
 
 
 def board_page_html() -> str:

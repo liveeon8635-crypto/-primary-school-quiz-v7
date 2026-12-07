@@ -55,7 +55,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 <header class="top">
   <b>长缨辅学 · 课件包商城与算力兑换</b>
   <div class="row">
-    <a class="btn btn-outline" href="/v1">返回工作台</a>
+    <a class="btn btn-outline" href="/start">返回工作室</a>
     <a class="btn btn-outline" href="/v1/weekend-plan">周末备课与大屏</a>
   </div>
 </header>
