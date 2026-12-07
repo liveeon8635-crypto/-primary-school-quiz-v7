@@ -1,0 +1,43 @@
+# HTTPS Nginx template for changyingfuxue.cn
+# Usage after ICP filing & SSL cert download:
+# 1. Place fullchain.pem and privkey.pem into deploy/cn-cloud/ssl/
+# 2. Mount ./ssl:/etc/nginx/ssl:ro and expose 443:443 in docker-compose.yml
+# 3. Copy this file to deploy/cn-cloud/nginx.conf and run: docker compose up -d nginx
+
+server {
+    listen 80;
+    server_name changyingfuxue.cn www.changyingfuxue.cn;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name changyingfuxue.cn www.changyingfuxue.cn;
+
+    ssl_certificate /etc/nginx/ssl/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+
+    client_max_body_size 120m;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml;
+
+    location / {
+        proxy_pass http://app:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
