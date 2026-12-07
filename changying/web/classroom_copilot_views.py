@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
+from changying.security.api_rate import AI_TEXT_LIMITER
 from changying.services import classroom_copilot as copilot
 from changying.services.qr_svg import render_qr_svg
 from changying.web.classroom_remote_pages import remote_page_html
@@ -81,6 +82,7 @@ def install_classroom_copilot_views(implementation: Any) -> APIRouter:
     @router.post("/cue")
     def cue(body: CueBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         teacher(user)
+        AI_TEXT_LIMITER.check(user, "copilot_text")
         return copilot.resolve_teacher_cue(
             int(user.school_id), body.lessonId, body.stage, body.page, body.subject, body.grade,
             body.lessonTitle, body.pageText, body.existingCue, llm(db, user),
@@ -102,6 +104,7 @@ def install_classroom_copilot_views(implementation: Any) -> APIRouter:
             user = db.get(implementation.User, teacher_id)
             if user is None or int(user.school_id) != school_id:
                 raise HTTPException(404, "房间教师不可用")
+            AI_TEXT_LIMITER.check(user, "copilot_rescue")
             return copilot.ai_rescue(
                 body.subject or str(state.get("subject") or ""), body.grade or state.get("grade", ""),
                 body.lessonTitle or str(state.get("lessonTitle") or ""), body.pageText or str(state.get("pageText") or ""),

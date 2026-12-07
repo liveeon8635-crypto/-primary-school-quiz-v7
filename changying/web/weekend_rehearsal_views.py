@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from changying.security.api_rate import AI_SPEECH_LIMITER, AI_TEXT_LIMITER
 from changying.services import weekend_rehearsal as rehearsal
 from changying.services.domestic_tts import synthesize_domestic_tts
 from changying.services.weekend_course_types import course_type_for
@@ -65,6 +66,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/start")
     def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
         lesson = db.scalar(select(Lesson).where(Lesson.id == body.lessonId, Lesson.school_id == user.school_id))
         if lesson is None:
             raise HTTPException(404, "没有找到这节课")
@@ -137,6 +139,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/{session_id}/reply")
     def reply(session_id: str, body: ReplyBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
             return rehearsal.teacher_reply(session_id, body.text, int(user.school_id), int(user.id), llm(db, user))
@@ -146,12 +149,14 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/{session_id}/finish")
     def finish(session_id: str, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         return rehearsal.finish_and_report(session_id, int(user.school_id), int(user.id), llm(db, user))
 
     @router.post("/tts")
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
+        AI_SPEECH_LIMITER.check(user, "rehearsal_tts")
         try:
             voice = "zh-CN-YunxiNeural" if body.persona == "careless" else "zh-CN-XiaoyiNeural"
             audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice=voice)
@@ -162,6 +167,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/stt")
     async def stt(audio: UploadFile = File(...), user: Any = Depends(current_user)):
         need(user, "teacher")
+        AI_SPEECH_LIMITER.check(user, "rehearsal_stt")
         allowed = {"audio/webm", "video/webm", "audio/mp4", "video/mp4", "audio/wav", "audio/x-wav", "audio/wave"}
         if audio.content_type not in allowed:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "支持 webm、mp4 或 wav 音频；请使用浏览器语音输入。"}, status_code=200)
