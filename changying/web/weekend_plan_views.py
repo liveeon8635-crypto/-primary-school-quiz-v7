@@ -1494,7 +1494,10 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             if wf is None or str(wf.course_type) not in COURSE_TYPES:
                 raise HTTPException(409, "请先在本课工作栏选择并保存“阅读课”或“作文课”，再导入教案。")
             if declared_type and declared_type != str(wf.course_type):
-                raise HTTPException(409, "整包声明的课型与工作栏已保存的课型不一致，请先核对后再导入。")
+                if overwrite and declared_type in COURSE_TYPES:
+                    db.execute(update(workflows).where(workflows.c.id == wf.id).values(course_type=declared_type, updated_by=u.id, updated_at=datetime.utcnow()))
+                else:
+                    raise HTTPException(409, "整包声明的课型与工作栏已保存的课型不一致，请先核对后再导入。")
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo).with_for_update().execution_options(populate_existing=True))
         if lesson is not None and skip_existing:
             raise HTTPException(409, "目标计划已有本课；保留原课，请重新预检")
