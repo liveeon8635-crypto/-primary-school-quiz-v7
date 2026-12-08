@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -18,6 +19,7 @@ PERSONAS = {
 }
 _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
+logger = logging.getLogger(__name__)
 
 
 _FLOW_TERMS = (
@@ -63,6 +65,9 @@ def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
         question = next(iter(session.get("questions") or []), {})
         stem = str(question.get("stem") or "").strip()
         return stem[:180] if stem else ""
+    stage_material = _clean_lesson_content(stage.get("material"))
+    if stage_material:
+        return "；".join(stage_material[:2])[:180]
     candidates = _clean_lesson_content(session.get("lesson_context", {}).get("core_target"))
     for question in session.get("questions") or []:
         candidates.extend(_clean_lesson_content(question.get("knowledge")))
@@ -71,11 +76,52 @@ def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
     return "；".join(candidates[:2])[:180]
 
 
+def _log_llm_failure(operation: str, llm_call: Callable[..., str] | None, exc: Exception | None = None) -> None:
+    if exc is None:
+        reason = "no LLM caller configured" if llm_call is None else "LLM returned an unusable response"
+    else:
+        reason = str(getattr(exc, "detail", None) or exc) or type(exc).__name__
+        reason = re.sub(r"(?i)bearer\s+\S+", "Bearer [redacted]", reason)
+        reason = re.sub(r"\b(?:sk|ds|key)-[A-Za-z0-9_-]{12,}\b", "[redacted]", reason)
+        reason = reason[:240]
+    logger.warning("Weekend rehearsal %s using local fallback: %s", operation, reason)
+
+
+def _fallback_student_line(session: dict[str, Any], stage: dict[str, Any]) -> str:
+    material = _stage_material(session, stage) or "本课的内容"
+    material = material[:24].rstrip("，。！？；")
+    teacher_lines = [item["text"] for item in session["messages"] if item["role"] == "teacher"]
+    last_answer = teacher_lines[-1].strip()[:18].rstrip("，。！？；") if teacher_lines else ""
+    if last_answer:
+        candidates = [
+            f"你刚说“{last_answer}”，我明白一点了。那这个想法怎么用在“{material}”里呀？",
+            f"你说“{last_answer}”让我想到“{material}”，我现在该先看哪里呢？",
+            f"我记住你说的“{last_answer}”了，可换到“{material}”时还要怎么做呢？",
+        ]
+    else:
+        candidates = [
+            f"我看到这题是“{material}”，这里的条件要怎么帮我想到第一步呀？",
+            f"关于“{material}”，我有点好奇，为什么这里要先看这个条件呢？",
+            f"这题说“{material}”，如果换个数字，刚才的方法还适用吗？",
+        ]
+    previous_line = next(
+        (item["text"] for item in reversed(session["messages"]) if item["role"] == "student"),
+        "",
+    )
+    offset = sum(item["role"] == "student" for item in session["messages"]) % len(candidates)
+    for index in range(len(candidates)):
+        candidate = candidates[(offset + index) % len(candidates)]
+        if candidate != previous_line:
+            return candidate
+    return candidates[(offset + 1) % len(candidates)]
+
+
 def _stage_prompt(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> str:
     material = _stage_material(session, stage) or "本课的关键知识"
+    recent = session["messages"][-6:]
     prompt = (
         f"请扮演小学{session.get('grade') or '五'}年级真人学生，学生人设是“{session['persona_description']}”。"
-        f"当前阶段知识点或真题：{material}\n"
+        f"当前阶段知识点或真题：{material}\n最近师生对话：{json.dumps(recent, ensure_ascii=False)}\n"
         "结合人设，用自然鲜活的儿童口语，直接向老师提出一个课件工具本身没有讲透的具体疑问。"
         "只输出学生说的话，25至55个汉字；严禁复读整道题干，严禁出现#、分钟、括号时间或流程说明。"
     )
@@ -84,12 +130,12 @@ def _stage_prompt(session: dict[str, Any], stage: dict[str, Any], llm_call: Call
             candidate = str(llm_call(prompt, timeout=12)).strip().strip('"“”')
             if 25 <= len(candidate) <= 55 and not any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS)):
                 return candidate
-        except Exception:
-            pass
-    fallback = "老师，我知道这一步要先看条件，可为什么换成这个数以后，结果就会不一样呢？"
-    if len(fallback) > 45:
-        fallback = "老师，为什么换成这个数以后，结果就会不一样呢？"
-    return fallback
+            _log_llm_failure("student question", llm_call)
+        except Exception as exc:
+            _log_llm_failure("student question", llm_call, exc)
+    else:
+        _log_llm_failure("student question", llm_call)
+    return _fallback_student_line(session, stage)
 
 
 def _submission(
@@ -120,8 +166,12 @@ def _submission(
             if isinstance(result, dict) and result.get("answer") and result.get("likelyError"):
                 answer = str(result["answer"])[:120]
                 mistake = str(result["likelyError"])[:120]
-        except Exception:
-            pass
+            else:
+                _log_llm_failure("mock answer", llm_call)
+        except Exception as exc:
+            _log_llm_failure("mock answer", llm_call, exc)
+    elif llm_call is None:
+        _log_llm_failure("mock answer", llm_call)
     return {
         "studentName": "模拟学生",
         "stage": stage["no"],
@@ -218,9 +268,13 @@ def advance_stage(
 
 
 def _fallback_reply(text: str, session: dict[str, Any]) -> tuple[str, str]:
+    stage = session["stages"][session["current_stage"] - 1]
+    material = _stage_material(session, stage) or "本课内容"
     if any(token in text for token in ("因为", "所以", "先", "再", "举例", "条件", "方法")):
-        return "哦，我听懂一些了！那题目里这个条件要怎么用呢？", "思路有步骤，可以再确认学生是否能用自己的话复述关键条件。"
-    return "我好像懂了一点点，可是为什么要这样做呀？", "可以补充一个具体例子，并请学生说说第一步怎么想。"
+        hint = f"请继续用“{material[:32]}”举例，再请学生说出第一步。"
+    else:
+        hint = f"可以围绕“{material[:32]}”补充一个具体例子，再请学生复述。"
+    return _fallback_student_line(session, stage), hint[:240]
 
 
 def teacher_reply(
@@ -256,8 +310,13 @@ def teacher_reply(
                     "studentText": str(candidate["studentText"])[:80],
                     "coachHint": str(candidate["coachHint"])[:240],
                 }
-        except Exception:
+            else:
+                _log_llm_failure("teacher reply", llm_call)
+        except Exception as exc:
+            _log_llm_failure("teacher reply", llm_call, exc)
             result = None
+    else:
+        _log_llm_failure("teacher reply", llm_call)
     if result is None:
         student_text, hint = _fallback_reply(text, session)
         result = {"studentText": student_text[:80], "coachHint": hint}
@@ -324,8 +383,13 @@ def finish_and_report(
             required = {"overallScore", "clarityScore", "pacingScore", "accuracyScore", "strengths", "improvements", "sampleScripts"}
             if isinstance(candidate, dict) and required <= candidate.keys():
                 report = candidate
-        except Exception:
+            else:
+                _log_llm_failure("report", llm_call)
+        except Exception as exc:
+            _log_llm_failure("report", llm_call, exc)
             report = None
+    elif llm_call is None:
+        _log_llm_failure("report", llm_call)
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
         session["report"] = report or _fallback_report(session)

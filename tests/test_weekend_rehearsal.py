@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sys
 from pathlib import Path
 
@@ -77,6 +78,38 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
     assert len(calls) == 3
 
 
+def test_llm_failure_logs_reason_and_fallback_reacts_without_repeating(caplog):
+    def failed_llm(prompt, timeout):
+        raise RuntimeError("upstream timeout")
+
+    with caplog.at_level(logging.WARNING, logger="changying.services.weekend_rehearsal"):
+        session = rehearsal.start_rehearsal(
+            school_id=10,
+            teacher_id=20,
+            grade=5,
+            lesson={"id": 46, "subject": "数学", "title": "分数比较", "core_target": "同分母分数比较"},
+            questions=[{"stem": "比较 3/8 和 5/8，哪个分数大？"}],
+            llm_call=failed_llm,
+        )
+        session_id = session["session_id"]
+        first_line = session["messages"][-1]["text"]
+        practice = rehearsal.advance_stage(session_id, 4, 10, 20, failed_llm)
+        practice_line = practice["messages"][-1]["text"]
+        first_reply = rehearsal.teacher_reply(
+            session_id, "先找出相同的分母，再比较分子。", 10, 20, failed_llm
+        )
+        second_reply = rehearsal.teacher_reply(
+            session_id, "举例说明分子越大，分数越大。", 10, 20, failed_llm
+        )
+
+    lines = [first_line, practice_line, first_reply["studentText"], second_reply["studentText"]]
+    assert len(set(lines)) == len(lines)
+    assert "比较 3/8 和 5/8" in practice_line
+    assert "先找出相同的分母" in first_reply["studentText"]
+    assert "举例说明分子越大" in second_reply["studentText"]
+    assert "upstream timeout" in caplog.text
+
+
 def test_api_routes_teacher_scope_tts_stt_fallback_and_flow(tmp_path):
     helpers.run_isolated(
         tmp_path,
@@ -110,5 +143,38 @@ with TestClient(app) as client:
     result = client.post(base + "/stt", headers=th, files={"audio": ("voice.webm", b"audio", "audio/webm")})
     assert result.status_code == 200 and result.json()["fallback"] == "browser_speech"
 print("OK")
+''',
+    )
+
+
+def test_api_rehearsal_fallback_reacts_to_teacher_and_logs_failure(tmp_path):
+    helpers.run_isolated(
+        tmp_path,
+        helpers.COMMON
+        + r'''
+import logging
+from unittest.mock import patch
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client, weekend=True)
+    with legacy.SessionLocal() as db:
+        program = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
+        lesson = legacy.TeachingLesson(school_id=school_id, program_id=program.id, subject="数学",
+            lesson_no=302, title="分数比较", core_target="同分母分数比较",
+            examples_json=json.dumps(["比较 3/8 和 5/8"], ensure_ascii=False))
+        db.add(lesson); db.commit(); lesson_id = lesson.id
+    base = "/api/weekend/rehearsal"
+    with patch.object(legacy, "_ai_call", side_effect=RuntimeError("upstream timeout")):
+        with __import__("unittest").TestCase().assertLogs("changying.services.weekend_rehearsal", level="WARNING") as logs:
+            started = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
+            assert started.status_code == 200, started.text
+            path = base + "/" + started.json()["session_id"]
+            first = started.json()["messages"][-1]["text"]
+            reply = client.post(path + "/reply", headers=th, json={"text":"先比较分母，再比较分子。"})
+            assert reply.status_code == 200, reply.text
+            second = reply.json()["studentText"]
+            assert second != first
+            assert "先比较分母" in second
+            assert any("upstream timeout" in line for line in logs.output)
+print("OK API fallback accepted")
 ''',
     )
