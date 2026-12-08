@@ -2231,7 +2231,7 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                         results.append({**base, "ok": False, "status": "conflict", "contentHash": fingerprint,
                                         "error": "这节课已有教案；确认覆盖请把 onConflict 设为 overwrite"})
                         continue
-                    if plan.get("writingPackage"):
+                    if on_conflict != "overwrite" and plan.get("writingPackage"):
                         raise HTTPException(409, "作文素材整包仅可导入新课；原课及其审核保留")
                     if on_conflict != "overwrite":
                         _assert_lesson_not_in_use(db, lesson)
