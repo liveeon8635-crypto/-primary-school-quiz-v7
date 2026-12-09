@@ -89,9 +89,11 @@ with TestClient(app) as client:
                                             title="已开课", status="planned", current_stage=0, covered=False,
                                             created_at=datetime.utcnow()))
         db.commit()
-    r = client.post("/teacher/weekend/lessons/import/structured", headers=th,
-                    json={**base, "onConflict": "overwrite", "items": [{**item, "title": "再改一次"}]})
-    assert r.json()["items"][0]["status"] == "invalid" and "课堂" in r.json()["items"][0]["error"]
+    for dry_run in (True, False):
+        r = client.post("/teacher/weekend/lessons/import/structured", headers=th,
+                        json={**base, "dryRun": dry_run, "onConflict": "overwrite",
+                              "items": [{**item, "title": "再改一次"}]})
+        assert r.json()["items"][0]["status"] == "invalid" and "课堂" in r.json()["items"][0]["error"]
     assert client.get(f"/teacher/weekend/lessons/{lid}", headers=th).json()["title"] == "圆的面积（修订）"
 
     # 7) none of the above touched the model
@@ -251,6 +253,28 @@ with TestClient(app) as client:
         assert not writing["approved"] and writing["nodes"][0]["status"] == "pending"
         assert writing["nodes"][0]["text"] == "观察后写一段话"
     assert client.post(url, headers=th, json={**payload, "onConflict": "skip"}).json()["blocked"] == 1
-    assert client.post(url, headers=th, json={**payload, "onConflict": "overwrite"}).json()["failed"] == 1
+    writing_url = f"/teacher/weekend/lessons/{lid}/writing"
+    before = client.get(writing_url, headers=th).json()
+    for dry_run in (True, False):
+        duplicate = client.post(url, headers=th, json={**payload, "onConflict": "overwrite", "dryRun": dry_run}).json()
+        assert duplicate["failed"] == 1 and "相同" in duplicate["items"][0]["error"]
+    assert client.get(writing_url, headers=th).json() == before
+
+    revised = deepcopy(payload)
+    revised["items"][0]["writingPackage"]["nodes"][0]["text"] = "改写：先观察，再写一段话"
+    revised["onConflict"] = "overwrite"
+    assert client.post(url, headers=th, json={**revised, "dryRun": True}).json()["ready"] == 1
+    assert client.get(writing_url, headers=th).json() == before
+    updated = client.post(url, headers=th, json=revised).json()
+    assert updated["imported"] == 1 and updated["items"][0]["lessonId"] == lid
+    after = client.get(writing_url, headers=th).json()
+    assert after["revision"] == before["revision"] + 1
+    assert not after["package"]["approved"]
+    assert after["package"]["nodes"][0]["status"] == "pending"
+    assert after["package"]["nodes"][0]["text"] == "改写：先观察，再写一段话"
+    stale = client.put(writing_url, headers=th, json={"expectedRevision": before["revision"],
+                       "nodes": before["package"]["nodes"], "title": before["package"]["title"], "approve": False})
+    assert stale.status_code == 409
+    assert client.get(writing_url, headers=th).json() == after
 print("OK")
 """)

@@ -56,6 +56,35 @@ def test_knowledge_battle_route_has_current_safari_script_manifest_entry():
     assert 'id="sceneBtn"' in response.text
 
 
+def test_map_and_sprint_entrypoints_serve_compiled_safari_html(tmp_path):
+    if isolated('test_map_and_sprint_entrypoints_serve_compiled_safari_html', tmp_path):
+        return
+    os.environ['KNOWLEDGE_MAP'] = '1'
+    from app import app
+    from fastapi.testclient import TestClient
+
+    entries = (
+        '/v1/knowledge-map',
+        '/v1/my-knowledge-map',
+        '/v1/math-star-map',
+        '/v1/exam-prep',
+        '/v1/english-star-map',
+        '/v1/chinese-star-map',
+        '/v1/math-sprints',
+        '/v1/english-sprints',
+        '/v1/chinese-sprints',
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:
+        for path in entries:
+            modern = client.get(path, headers={'User-Agent': 'modern-test'}, follow_redirects=False)
+            old = client.get(path, headers={'User-Agent': IPAD}, follow_redirects=False)
+            assert modern.status_code == old.status_code == 200, (path, modern.status_code, old.status_code)
+            assert old.headers['x-changying-safari12'] == 'compiled-v1', path
+            assert 'cy-safari12-runtime' in old.text, path
+            assert 'cy-safari12-runtime' not in modern.text, path
+            assert 'user-agent' in old.headers['vary'].lower(), path
+
+
 def test_actual_entry_cache_and_modern_representation(tmp_path):
     rendered = Path(tempfile.gettempdir()) / 'safari12-rendered.html'
     if isolated('test_actual_entry_cache_and_modern_representation', tmp_path): return
