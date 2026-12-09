@@ -1501,7 +1501,6 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         lesson = db.scalar(select(Lesson).where(Lesson.school_id == u.school_id, Lesson.program_id == p.id, Lesson.subject == subject, Lesson.lesson_no == lessonNo).with_for_update().execution_options(populate_existing=True))
         if lesson is not None and skip_existing:
             raise HTTPException(409, "目标计划已有本课；保留原课，请重新预检")
-        # Allow overwriting even if lesson was previously taught when overwrite=True
         slides = slides_hint or _content_lines(data.get("ppt"))
         original_examples = literal_numbered_questions(source_text) if use_literal else []
         row = None if program_id is not None else db.execute(select(sched).where(sched.c.teacher_id == u.id, sched.c.subject == subject, sched.c.lesson_no == lessonNo)).first()
@@ -1527,8 +1526,8 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
         else:
             if has_real_plan(lesson) and not overwrite:
                 raise HTTPException(409, "这节课已有教案，请确认覆盖后重新导入。")
-            if not overwrite:
-                _assert_lesson_not_in_use(db, lesson)
+            _assert_lesson_not_in_use(db, lesson)
+            _assert_new_writing_source(db, lesson, data.get("writingPackage"))
             if not skip_history:
                 before = plan_state(db, u, lesson)
             else:
@@ -2210,6 +2209,16 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
             if db.scalar(select(model.id).where(model.lesson_id == lesson.id).limit(1)) is not None:
                 raise HTTPException(409, "这节课已经有学生学习记录，不能覆盖教案。请改用其它课次。")
 
+    def _assert_new_writing_source(db: Any, lesson: Any, package: dict[str, Any] | None) -> None:
+        """An unchanged source must not reset the latest teacher-reviewed writing package."""
+        if not package:
+            return
+        from changying.services.writing_lesson import writing_package
+        _row, current = writing_package(implementation, db, lesson.id)
+        digest = package.get("source", {}).get("sha256")
+        if digest and current and current.get("source", {}).get("sha256") == digest:
+            raise HTTPException(409, "这节课已导入相同的作文素材包；已保留原素材和审核。")
+
     def _import_plans(db: Any, u: Any, subject: str, jobs: list[dict[str, Any]], *, dry_run: bool, on_conflict: str,
                       program_id: int | None = None, skip_history: bool = False) -> dict[str, Any]:
         """Import already-structured plans one by one; one bad item never stops the rest."""
@@ -2234,11 +2243,10 @@ def install_weekend_plan(implementation: Any) -> APIRouter:
                         results.append({**base, "ok": False, "status": "conflict", "contentHash": fingerprint,
                                         "error": "这节课已有教案；确认覆盖请把 onConflict 设为 overwrite"})
                         continue
-                    if on_conflict != "overwrite" and plan.get("writingPackage"):
-                        raise HTTPException(409, "作文素材整包仅可导入新课；原课及其审核保留")
-                    if on_conflict != "overwrite":
-                        _assert_lesson_not_in_use(db, lesson)
                 if dry_run:
+                    if lesson is not None:
+                        _assert_lesson_not_in_use(db, lesson)
+                        _assert_new_writing_source(db, lesson, plan.get("writingPackage"))
                     results.append({**base, "ok": True, "status": "ready", "contentHash": fingerprint})
                     continue
                 source_text = job.get("sourceText") or _plan_source_text(plan)

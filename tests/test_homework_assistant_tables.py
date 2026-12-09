@@ -68,9 +68,11 @@ def snapshot(conn_url):
     }
 
 
-# Simulate an existing production database: every table except the new ones already exists.
-old_tables = [t for n, t in legacy.Base.metadata.tables.items() if n not in NEW]
-legacy.Base.metadata.create_all(legacy.engine, tables=old_tables)
+# Importing the production app now creates all registered tables before the
+# lifespan starts. Recreate the pre-M1 fixture in this test's private database.
+with legacy.engine.begin() as conn:
+    for name in reversed(NEW):
+        legacy.Base.metadata.tables[name].drop(conn)
 before = snapshot(None)
 assert not set(NEW) & set(inspect(legacy.engine).get_table_names())
 

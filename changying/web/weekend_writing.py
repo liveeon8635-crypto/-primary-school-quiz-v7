@@ -57,10 +57,12 @@ def store_writing_package(implementation, db, user, lesson, package):
     table=register_paired_import_tables(implementation)['lesson_import_pairs']
     now=datetime.utcnow()
     source=package.get('source',{})
+    current,_=writing_package(implementation,db,lesson.id)
+    revision=(current.revision+1) if current else 1
     db.execute(insert(table).values(school_id=user.school_id,lesson_id=lesson.id,
         teacher_file_name=source.get('file','course-package')[:180],teacher_sha256=source.get('sha256',''),
         student_file_name='',student_sha256='',meta_json=json.dumps(package,ensure_ascii=False),
-        revision=1,created_by=user.id,created_at=now,updated_at=now))
+        revision=revision,created_by=user.id,created_at=now,updated_at=now))
 
 
 def install_weekend_writing(implementation):

@@ -103,7 +103,7 @@ function cySetHeaderIdentity(s){
   chip.hidden=false;
 }
 function boot(run){
-  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.innerHTML='<div class="card"><p>请先登录后再打开</p><a class="btn primary" href="/start">前往工作室登录</a></div>';return}
+  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.textContent='';root.appendChild(el('div',{class:'card'},el('p',{text:'请先登录后再打开'}),el('a',{class:'btn primary',href:'/start',text:'前往工作室登录'})));return}
     return api('/session').then(function(s){
       cySetHeaderIdentity(s);
       if(s.role!=='teacher'){
@@ -2024,7 +2024,7 @@ boot(plan);
 
 STUDENT_BOOT = r"""
 function boot_student(run){
-  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.innerHTML='<div class="card"><p>请先登录后再打开</p><a class="btn primary" href="/start">前往工作室登录</a></div>';return}
+  obtainToken().then(function(t){TOKEN=t;if(!TOKEN){root.textContent='';root.appendChild(el('div',{class:'card'},el('p',{text:'请先登录后再打开'}),el('a',{class:'btn primary',href:'/start',text:'前往工作室登录'})));return}
     return api('/session').then(function(s){cySetHeaderIdentity(s);if(s.role!=='student'){msg('这个页面给学生使用');return}run()})}).catch(function(e){msg(e.message||'打不开')});
 }
 """
