@@ -295,11 +295,12 @@ def _build_prepared_courseware(
             raise HTTPException(409, "已审核课件不能直接更换模板类型")
         if incoming["kind"] not in cw.TEMPLATES[lesson.subject]:
             raise HTTPException(400, "这门课不能使用此模板")
-        if pages and page is not None:
-            if page >= len(pages) or not _same_page_text(pages[page], expected_text):
+        if not replace_existing:
+            if pages and page is not None:
+                if page >= len(pages) or not _same_page_text(pages[page], expected_text):
+                    raise HTTPException(409, "教案页码或内容已变化，请重新匹配后再导入")
+            elif lesson.subject not in {"语文", "英语"}:
                 raise HTTPException(409, "教案页码或内容已变化，请重新匹配后再导入")
-        elif lesson.subject not in {"语文", "英语"}:
-            raise HTTPException(409, "教案页码或内容已变化，请重新匹配后再导入")
         try:
             params = cw.clean(incoming["kind"], incoming["params"], lesson.reading_plan or "")
         except ValueError as exc:
