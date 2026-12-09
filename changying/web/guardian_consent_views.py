@@ -501,12 +501,13 @@ def install_guardian_consent_views(implementation: Any) -> APIRouter:
     ):
         need(u, "parent")
         _parent_linked_student(db, u, student_id)
+        # The token helper records the issuer's identity. The endpoint above
+        # has already required the caller to be the linked parent.
         tok = create_consent_token(
             db,
             implementation,
-            school_id=int(u.school_id),
+            teacher=u,
             student_id=int(student_id),
-            actor_user_id=int(u.id),
             scope=b.scope,
             policy_version=b.policyVersion,
             valid_days=b.validDays,
