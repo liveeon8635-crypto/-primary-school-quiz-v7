@@ -272,7 +272,7 @@ def _build_prepared_courseware(
         raw_page = incoming.get("page")
         page: int | None = None if raw_page is None else int(raw_page)
         expected_text = str(incoming["expectedPageText"])
-        if stage == practice_no and not (is_chinese and incoming["kind"] == "slide" and page is None):
+        if stage == practice_no and not replace_existing and not (is_chinese and incoming["kind"] == "slide" and page is None):
             matched = [index for index, text in enumerate(pages) if _same_page_text(text, expected_text)]
             if len(matched) != 1:
                 raise HTTPException(409, "练习题干不存在或存在重复，请先核对习题审核中的题目")
