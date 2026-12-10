@@ -43,6 +43,8 @@ def run_git(*args: str) -> str:
 
 def is_secret_path(path: str) -> bool:
     normalized = str(PurePosixPath(path))
+    if PurePosixPath(normalized).name.lower() == ".env.example":
+        return False
     return any(pattern.search(normalized) for pattern in SECRET_FILE_PATTERNS)
 
 
