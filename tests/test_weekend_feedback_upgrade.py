@@ -106,6 +106,7 @@ def test_marks_once_after_class_glance_and_after_school_hint(tmp_path):
 def test_pages_carry_the_new_teacher_and_parent_controls():
     import app  # noqa: F401
     from changying.web.weekend_pages import PLAN_JS, report_page_html, brief_page_html
+    from changying.web.weekend_report_pages import PARENT_JS, REPORT_JS
     from changying.web.weekend_written_pages import WRITTEN_JS
 
     assert "采用全部考点建议" in PLAN_JS and "function markBox" in PLAN_JS and "/marks'" in PLAN_JS
@@ -113,4 +114,5 @@ def test_pages_carry_the_new_teacher_and_parent_controls():
     html = report_page_html()
     for text in ("为全班生成草稿", "发布全部草稿", "逐题统计（文字题可在这里标考点）", "一眼看懂", "课后题未交"):
         assert text in html, text
-    assert "一眼看懂" in brief_page_html() and "innerHTML" not in html
+    assert "一眼看懂" in brief_page_html()
+    assert "innerHTML" not in PARENT_JS and "innerHTML" not in REPORT_JS

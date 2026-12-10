@@ -69,10 +69,15 @@ def snapshot(conn_url):
 
 
 # Simulate an existing production database: every table except the new ones already exists.
+legacy.Base.metadata.drop_all(
+    legacy.engine, tables=[legacy.Base.metadata.tables[name] for name in NEW]
+)
 old_tables = [t for n, t in legacy.Base.metadata.tables.items() if n not in NEW]
 legacy.Base.metadata.create_all(legacy.engine, tables=old_tables)
 before = snapshot(None)
 assert not set(NEW) & set(inspect(legacy.engine).get_table_names())
+
+from app import app
 
 with TestClient(app) as client:
     pass  # startup runs Base.metadata.create_all
