@@ -22,16 +22,26 @@ def test_document_guard_requires_dedicated_permission(monkeypatch, images):
     monkeypatch.delenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", raising=False)
     monkeypatch.setattr(consent, "require_student_ai_authorized", lambda *a, **kw: student_checks.append(kw))
     consent.install_ai_egress_guard(impl)
-    for ids in ((), (3,)):
-        with pytest.raises(HTTPException) as exc:
-            impl._ai_call(None, user, "weekend_lesson_draft", "教师原文", images=images, student_ids=ids)
-        assert exc.value.status_code == 403
+    features = ("weekend_lesson_draft", "weekend_rehearsal")
+    for feature in features:
+        for ids in ((), (3,)):
+            with pytest.raises(HTTPException) as exc:
+                impl._ai_call(None, user, feature, "教师原文", images=images, student_ids=ids)
+            assert exc.value.status_code == 403
     assert calls == student_checks == []
     monkeypatch.setenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", "1")
-    impl._ai_call(None, user, "weekend_lesson_draft", "教师原文", images=images)
-    assert len(calls) == 1 and not student_checks
-    impl._ai_call(None, user, "weekend_lesson_draft", "含学生内容", images=images, student_ids=(3,))
-    assert len(student_checks) == 1
+    expected_calls = 0
+    expected_student_checks = 0
+    for feature in features:
+        impl._ai_call(None, user, feature, "教师原文", images=images)
+        expected_calls += 1
+        assert len(calls) == expected_calls
+        assert len(student_checks) == expected_student_checks
+        impl._ai_call(None, user, feature, "含学生内容", images=images, student_ids=(3,))
+        expected_calls += 1
+        expected_student_checks += 1
+        assert len(calls) == expected_calls
+        assert len(student_checks) == expected_student_checks
 
 
 def test_math_document_import_defaults_local_even_when_student_switch_enabled(tmp_path):

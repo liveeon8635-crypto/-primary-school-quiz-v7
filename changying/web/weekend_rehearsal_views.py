@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from changying.security.api_rate import AI_SPEECH_LIMITER, AI_TEXT_LIMITER
+from changying.services.guardian_consent import teaching_document_ai_egress_approved
 from changying.services import weekend_rehearsal as rehearsal
 from changying.services.domestic_tts import synthesize_domestic_tts
 from changying.services.weekend_course_types import course_type_for
@@ -26,7 +27,7 @@ class StartBody(BaseModel):
 
 
 class StageBody(BaseModel):
-    stage: int = Field(ge=1, le=6)
+    stage: int = Field(ge=1, le=7)
 
 
 class ReplyBody(BaseModel):
@@ -71,7 +72,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         if lesson is None:
             raise HTTPException(404, "没有找到这节课")
         program = db.get(Program, lesson.program_id)
-        course_type = course_type_for(db, implementation, lesson) or "math"
+        course_type = course_type_for(db, implementation, lesson) or "general"
         questions = db.scalars(select(Question).where(
             Question.school_id == user.school_id, Question.lesson_id == lesson.id,
             Question.active.is_(True), Question.stage != "removed",
@@ -130,6 +131,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/{session_id}/stage")
     def change_stage(session_id: str, body: StageBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
             return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id), llm(db, user))
@@ -157,6 +159,12 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
         AI_SPEECH_LIMITER.check(user, "rehearsal_tts")
+        if not teaching_document_ai_egress_approved():
+            return JSONResponse({
+                "ok": False,
+                "fallback": "browser_speech",
+                "detail": "云端语音合成尚未获批，已切换浏览器朗读。",
+            })
         try:
             voice = "zh-CN-YunxiNeural" if body.persona == "careless" else "zh-CN-XiaoyiNeural"
             audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice=voice)

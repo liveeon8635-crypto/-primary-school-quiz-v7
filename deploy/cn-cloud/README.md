@@ -26,6 +26,8 @@ cp .env.example .env
 # 编辑 .env，务必修改 POSTGRES_PASSWORD 和 JWT_SECRET（可用 openssl rand -hex 32 生成）
 nano .env
 
+# 如需真实 AI 参与模拟课堂，先批准教师教案与演练对话外发，再将
+# TEACHING_DOCUMENT_AI_EGRESS_APPROVED 改为 1；默认值 0 会阻止外部 AI 调用
 docker compose up -d --build
 docker compose ps
 ```

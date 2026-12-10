@@ -70,6 +70,7 @@ _PURE_TEACHING_QGEN_FEATURES: frozenset[str] = frozenset({
 # the week's review scope instead of being refused as an unregistered feature.
 TEACHING_DOCUMENT_AI_FEATURES: frozenset[str] = frozenset({
     "weekend_lesson_draft",
+    "weekend_rehearsal",
 })
 
 # Teacher-authored lesson material is default-deny for external AI and needs its own
@@ -122,6 +123,7 @@ FEATURE_TO_SCOPE: dict[str, str] = {
     "weekend_written_precheck": "weekend_review",
     "weekend_written_precheck_ocr": "weekend_review",
     "weekend_lesson_draft": "weekend_review",
+    "weekend_rehearsal": "weekend_review",
     "knowledge_map_student_ai": "knowledge_map_ai",
     "knowledge_map": "knowledge_map_ai",
     "exam_prep_student_ai": "exam_prep_ai",
