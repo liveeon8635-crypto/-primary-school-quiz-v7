@@ -57,8 +57,8 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
             return '{"answer":"我把3和5相加，又把8和8相加，写成8/16。"}'
         student_turns = sum("返回 JSON，字段只有 answer" not in item for item in calls)
         if student_turns == 1:
-            return "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
-        return "我把3/8和5/8放在一起看，分母相同时分子大小会怎样影响分数呢？"
+            return "上节课我记得分数能分成几份来表示，比较时为什么要先看分母呢？"
+        return "比较3/8和5/8时，我先确认分母相同，再试着用分子大小判断哪个更大。"
 
     lesson = {
         "id": 45,
@@ -79,7 +79,7 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
     )
     first_text = session["messages"][0]["text"]
     assert session["messages"][0]["source"] == "ai"
-    assert first_text == "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
+    assert first_text == "上节课我记得分数能分成几份来表示，比较时为什么要先看分母呢？"
     assert 25 <= len(first_text) <= 55
     assert all(token not in first_text for token in ("#", "分钟", "在自己的设备上独立完成"))
 
@@ -150,6 +150,98 @@ def test_every_course_stage_prompt_includes_subject_goal_and_lesson_material():
             assert f"当前教学环节：{stage['name']}" in prompt
             assert f"环节目标：{stage['goal']}" in prompt
             assert material in prompt
+
+
+def test_ai_student_turns_must_match_stage_and_discard_stale_replies():
+    lesson = {
+        "id": 91,
+        "course_type": "math",
+        "subject": "数学",
+        "title": "同分母分数比较",
+        "core_target": "同分母分数比较",
+    }
+    wrong_stage_text = "我想换个角度比较分子分母，看看哪种办法更清楚。"
+    session = rehearsal.start_rehearsal(
+        school_id=10,
+        teacher_id=20,
+        grade=5,
+        lesson=lesson,
+        stages=rehearsal.stages_for("math"),
+        llm_call=lambda prompt, timeout: wrong_stage_text,
+    )
+    session = rehearsal.advance_stage(
+        session["session_id"],
+        2,
+        10,
+        20,
+        lambda prompt, timeout: wrong_stage_text,
+    )
+    stage_message = session["messages"][-1]
+    assert stage_message["source"] == "local"
+    assert "理解" in stage_message["text"]
+    assert stage_message["text"] != wrong_stage_text
+
+    stale_reply = "我明白了，分母相同就比较分子大小，这样就知道哪个分数更大。"
+
+    def change_stage_during_reply(prompt, timeout):
+        rehearsal.advance_stage(session["session_id"], 3, 10, 20)
+        return json.dumps({
+            "studentText": stale_reply,
+            "coachHint": "请继续让学生说出依据。",
+        }, ensure_ascii=False)
+
+    with pytest.raises(ValueError, match="环节已变化"):
+        rehearsal.teacher_reply(
+            session["session_id"],
+            "分母相同就看分子，分子大的分数更大。",
+            10,
+            20,
+            change_stage_during_reply,
+        )
+
+    current = rehearsal.get_rehearsal(session["session_id"], 10, 20)
+    assert current["current_stage"] == 3
+    assert not any(
+        message["role"] == "student" and message["text"] == stale_reply
+        for message in current["messages"]
+    )
+
+
+def test_teacher_reply_without_stage_material_requests_courseware_instead_of_inventing():
+    prompts = []
+    session = rehearsal.start_rehearsal(
+        school_id=10,
+        teacher_id=20,
+        grade=5,
+        lesson={
+            "id": 92,
+            "course_type": "math",
+            "subject": "数学",
+            "title": "标题不能代替本环节课件",
+        },
+        stages=rehearsal.stages_for("math"),
+    )
+    session = rehearsal.advance_stage(session["session_id"], 2, 10, 20)
+
+    def unusable_reply(prompt, timeout):
+        prompts.append(prompt)
+        return json.dumps({
+            "studentText": "好的，我会继续认真听老师讲解并按要求完成。",
+            "coachHint": "可以继续讲解。",
+        }, ensure_ascii=False)
+
+    reply = rehearsal.teacher_reply(
+        session["session_id"],
+        "请先观察课件上的关键词。",
+        10,
+        20,
+        unusable_reply,
+    )
+
+    assert reply["source"] == "local"
+    assert "暂无本环节已审核课件或备课材料" in prompts[0]
+    assert "标题不能代替本环节课件" not in prompts[0].split("阶段材料：", 1)[1]
+    assert "课件上的具体内容" in reply["studentText"]
 
 
 def test_offline_fallbacks_are_contextual_across_course_types():
@@ -271,6 +363,160 @@ def test_report_ignores_unverified_accuracy_and_rejects_malformed_llm_shape():
     )
     assert finished["report"]["accuracyScore"] is None
     assert isinstance(finished["report"]["strengths"], list)
+
+
+def test_approved_courseware_is_stage_scoped_and_teacher_reply_uses_it(tmp_path):
+    helpers.run_isolated(
+        tmp_path,
+        helpers.COMMON
+        + r'''
+from datetime import datetime
+from sqlalchemy import insert, select
+
+from changying.web.weekend_courseware import register_courseware_table
+
+prompts.clear()
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client, weekend=True)
+    with legacy.SessionLocal() as db:
+        program = db.scalar(select(legacy.TeachingProgram).where(
+            legacy.TeachingProgram.school_id == school_id,
+        ))
+        lesson = legacy.TeachingLesson(
+            school_id=school_id,
+            program_id=program.id,
+            subject="数学",
+            lesson_no=301,
+            title="分数比较",
+            core_target="同分母分数比较",
+            examples_json=json.dumps(["比较3/8和5/8"], ensure_ascii=False),
+        )
+        db.add(lesson)
+        db.commit()
+        lesson_id = lesson.id
+        table = register_courseware_table(legacy)
+        items = [
+            {
+                "stage": 2, "page": 0, "kind": "steps", "status": "approved",
+                "pageText": "例题：比较3/8和5/8，先确认分母都是8。",
+                "approvedPageText": "例题：比较3/8和5/8，先确认分母都是8。",
+                "approved": {
+                    "title": "同分母分数比较",
+                    "problem": "比较3/8和5/8，先确认分母都是8。",
+                    "steps": ["先看两个分数的分母都是8", "再比较分子3和5"],
+                    "answer": "老师专用答案：5/8更大。",
+                },
+            },
+            {
+                "stage": 2, "page": 1, "kind": "steps", "status": "draft",
+                "pageText": "未审核草稿不可进入模拟",
+                "approved": None,
+            },
+            {
+                "stage": 3, "page": 0, "kind": "slide", "status": "approved",
+                "pageText": "第三环节：用数轴观察0到1之间的分数位置。",
+                "approvedPageText": "第三环节：用数轴观察0到1之间的分数位置。",
+                "approved": {
+                    "title": "数轴观察",
+                    "slides": [{"heading": "数轴", "body": ["0到1之间的等分位置"]}],
+                },
+            },
+            {
+                "stage": 4, "page": 0, "kind": "steps", "status": "draft",
+                "pageText": "待审核课件不能作为练习材料",
+                "approved": {"problem": "待审核课件内容"},
+            },
+            {
+                "stage": 5, "page": 0, "kind": "steps",
+                "pageText": "没有明确审核状态的课件不能进入演练",
+                "approved": {"problem": "无审核状态的课件内容"},
+            },
+        ]
+        db.execute(insert(table).values(
+            school_id=school_id,
+            lesson_id=lesson_id,
+            teacher_id=1,
+            kind="multi",
+            stage_no=2,
+            status="approved",
+            params_json=json.dumps({"version": 2, "items": items}, ensure_ascii=False),
+            approved_json=json.dumps([[2, 0], [3, 0]], ensure_ascii=False),
+            approved_stage=None,
+            template_id=None,
+            live_json="{}",
+            updated_at=datetime.utcnow(),
+        ))
+        db.commit()
+
+    def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
+        prompts.append(prompt)
+        if "studentText" in prompt:
+            return json.dumps({
+                "studentText": "我是按你说的先确认分母都是8，再比较3和5，分子越大表示的份数越多。",
+                "coachHint": "可以继续请学生用数轴解释分数位置。",
+            }, ensure_ascii=False)
+        if "分母都是8" in prompt:
+            return "老师，课件里的分母都是8我看到了，我再比较3和5，想清它们各自表示多少份。"
+        if "数轴观察" in prompt or "数轴" in prompt:
+            return "我看到第三环节要在数轴上观察分数位置，想先找出0和1之间的等分点。"
+        return "我先想起分数比较，接下来会认真看今天的课件和老师讲解。"
+
+    legacy._ai_call = rehearsal_ai
+    page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
+    assert page.status_code == 200 and "stageMaterial()" in page.text
+    assert "本环节已审核课件" in page.text and "本环节备课材料" in page.text
+
+    started = client.post(
+        "/api/weekend/rehearsal/start",
+        headers=th,
+        json={"lessonId": lesson_id, "persona": "curious"},
+    )
+    assert started.status_code == 200, started.text
+    session = started.json()
+    stage_two = next(stage for stage in session["stages"] if stage["no"] == 2)
+    stage_three = next(stage for stage in session["stages"] if stage["no"] == 3)
+    stage_four = next(stage for stage in session["stages"] if stage["no"] == 4)
+    stage_five = next(stage for stage in session["stages"] if stage["no"] == 5)
+    assert stage_two["has_approved_courseware"] is True
+    assert "先确认分母都是8" in stage_two["material"]
+    assert "老师专用答案" not in stage_two["material"]
+    assert "未审核草稿" not in stage_two["material"]
+    assert stage_three["has_approved_courseware"] is True
+    assert "数轴观察" in stage_three["material"]
+    assert "分母都是8" not in stage_three["material"]
+    assert stage_four["has_approved_courseware"] is False
+    assert "待审核课件内容" not in stage_four["material"]
+    assert stage_five["has_approved_courseware"] is False
+    assert "无审核状态的课件内容" not in stage_five["material"]
+
+    session_path = "/api/weekend/rehearsal/" + session["session_id"]
+    changed = client.post(session_path + "/stage", headers=th, json={"stage": 2})
+    assert changed.status_code == 200
+    stage_prompt = prompts[-1]
+    assert "当前教学环节：知识点介绍" in stage_prompt
+    assert "先确认分母都是8" in stage_prompt
+    assert "数轴观察" not in stage_prompt
+    assert "老师专用答案" not in stage_prompt
+
+    teacher_text = "分母都是8，比较3和5能看出份数多少。"
+    reply = client.post(session_path + "/reply", headers=th, json={"text": teacher_text})
+    assert reply.status_code == 200, reply.text
+    interaction_prompt = prompts[-1]
+    assert teacher_text in interaction_prompt
+    assert "先确认分母都是8" in interaction_prompt
+    assert "数轴观察" not in interaction_prompt
+    assert reply.json()["source"] == "ai"
+    assert "比较3和5" in reply.json()["studentText"]
+
+    changed = client.post(session_path + "/stage", headers=th, json={"stage": 3})
+    assert changed.status_code == 200
+    next_stage_prompt = prompts[-1]
+    assert "当前教学环节：例题讲解" in next_stage_prompt
+    assert "数轴观察" in next_stage_prompt
+    assert "分母都是8" not in next_stage_prompt
+print("OK")
+''',
+    )
 
 
 def test_api_routes_teacher_scope_tts_stt_fallback_and_flow(tmp_path):

@@ -178,6 +178,31 @@ _GENERIC_CONTEXT_ANCHORS = {
     "一个", "今天", "这一步", "怎么", "什么", "感觉", "结果", "原因",
 }
 
+_STAGE_RESPONSE_CUES = {
+    "warmup": ("上次", "上节", "以前", "想起", "记得", "回想", "复习"),
+    "recall": ("上次", "上节", "以前", "想起", "记得", "回想", "复习"),
+    "intro": ("明白", "理解", "意思", "重点", "表示", "学到", "就是说"),
+    "examples": ("例题", "示例", "第一步", "步骤", "依据", "我看到", "发现", "观察"),
+    "practice": ("题目", "条件", "尝试", "我试", "我先", "答案", "算出", "作答"),
+    "review": ("核对", "检查", "订正", "结果", "理由", "对照", "改正", "发现"),
+    "interact": ("比较", "相同", "不同", "另一种", "两种", "讨论", "同学", "大家"),
+    "homework": ("记住", "今天", "回去", "巩固", "练习", "作业", "还要"),
+    "short_reading": ("短文", "线索", "原文", "上下文", "句子", "人物", "段落"),
+    "long_reading": ("故事", "人物", "事件", "变化", "绘本", "情节", "前后"),
+    "key_points": ("阅读方法", "文本证据", "原文", "线索", "依据", "方法"),
+    "integrated_practice": ("练习", "题目", "作答", "回答", "文本", "依据", "完成"),
+    "feedback": ("收获", "满意", "练习", "还想", "修改", "复习", "学到"),
+    "model": ("范文", "表达", "细节", "写法", "句子", "作者"),
+    "picture_writing": ("画面", "图片", "场景", "动作", "看到", "细节"),
+    "techniques": ("写法", "方法", "句子", "动作", "对话", "细节"),
+    "writing_practice": ("主题", "写", "段落", "场景", "细节", "表达"),
+    "vocab_dialogue": ("词汇", "单词", "对话", "句子", "情景", "表达", "say ", "ask ", "answer "),
+    "reading_story": ("故事", "人物", "事件", "绘本", "发生", "前后"),
+    "grammar_patterns": ("句型", "语法", "词序", "问句", "回答", "句子", "what ", "where ", "can "),
+    "wrapup_feedback": ("收获", "记住", "词句", "练习", "总结", "反馈"),
+    "wrapup": ("总结", "收获", "巩固", "练习", "记住"),
+}
+
 
 _FLOW_TERMS = (
     "课程定位与节奏分配", "在自己的设备上独立完成", "请有代表性的同学讲解思路",
@@ -200,19 +225,32 @@ def _question_for_stage(session: dict[str, Any]) -> dict[str, Any]:
 
 
 def _clean_lesson_content(raw: Any) -> list[str]:
-    if isinstance(raw, (dict, list)):
-        values = [raw] if isinstance(raw, dict) else raw
+    if isinstance(raw, dict):
         lines = []
-        for value in values:
-            if isinstance(value, dict):
-                lines.extend(str(value.get(key) or "") for key in ("title", "stem", "question", "text"))
-            else:
-                lines.append(str(value or ""))
+        for key in (
+            "title", "heading", "stem", "question", "problem", "text", "body",
+            "passage", "material", "steps", "slides", "content", "prompt",
+            "caption", "description", "summary", "audioText", "cards", "rows",
+            "labels", "boxes", "branches", "marks", "terms", "words", "phrase",
+            "translation", "example", "alt", "figure", "stepFigures", "sourceFigure",
+            "type", "shape", "center", "points", "width", "height", "base", "totalArea",
+            "targetSum", "sampleCounts", "whiteCounts", "blueCounts", "equation",
+            "angle", "direction", "start", "end",
+        ):
+            value = raw.get(key)
+            if value:
+                lines.extend(_clean_lesson_content(value))
+    elif isinstance(raw, list):
+        lines = []
+        for value in raw:
+            lines.extend(_clean_lesson_content(value))
     else:
         text = str(raw or "")
         try:
             decoded = json.loads(text)
-            return _clean_lesson_content(decoded) if isinstance(decoded, (dict, list)) else _clean_lesson_content(str(decoded))
+            if isinstance(decoded, (dict, list)) or (isinstance(decoded, str) and decoded != text):
+                return _clean_lesson_content(decoded)
+            lines = [text]
         except (TypeError, ValueError):
             lines = re.split(r"[\r\n；]+", text)
     cleaned = []
@@ -229,6 +267,41 @@ def _clean_lesson_content(raw: Any) -> list[str]:
     return cleaned
 
 
+def _approved_courseware_lines(items: Any, stage_no: int) -> list[str]:
+    lines = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            if int(item.get("stage") or 0) != int(stage_no):
+                continue
+        except (TypeError, ValueError):
+            continue
+        if item.get("status") != "approved" or not isinstance(
+            item.get("content", item.get("approved")), dict
+        ):
+            continue
+        lines.extend(_clean_lesson_content(item.get("page_text")))
+        lines.extend(_clean_lesson_content(item.get("content", item.get("approved"))))
+    return list(dict.fromkeys(lines))
+
+
+def _has_approved_courseware(items: Any, stage_no: int) -> bool:
+    for item in items if isinstance(items, list) else []:
+        if (
+            not isinstance(item, dict)
+            or item.get("status") != "approved"
+            or not isinstance(item.get("content", item.get("approved")), dict)
+        ):
+            continue
+        try:
+            if int(item.get("stage") or 0) == int(stage_no):
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
     key = stage.get("key")
     prepared = _clean_lesson_content(stage.get("material"))
@@ -238,33 +311,30 @@ def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
     if course_type == "legacy":
         course_type = "math"
     preferred_fields = _STAGE_MATERIAL_FIELDS.get(course_type, {}).get(str(key), ())
-    all_fields = ("core_target", "teacher_plan", "ppt_json", "examples_json", "reading_plan", "writing_plan", "closure_training")
-    ordered_fields = tuple(dict.fromkeys((*preferred_fields, *all_fields)))
-    if key in {"warmup", "recall"}:
-        candidates.extend(_clean_lesson_content(session.get("lesson_title")))
+    approved_courseware = context.get("approved_courseware")
+    stage_no = stage.get("no") or 0
+    courseware = _approved_courseware_lines(approved_courseware, stage_no)
+    has_courseware = _has_approved_courseware(approved_courseware, stage_no)
+    if has_courseware:
+        candidates.extend(courseware)
+    else:
+        if key in {"warmup", "recall"}:
+            candidates.extend(_clean_lesson_content(session.get("lesson_title")))
+        for field in preferred_fields:
+            candidates.extend(
+                item[:180]
+                for item in _clean_lesson_content(context.get(field))[:3]
+                if not any(term in item for term in _FLOW_TERMS)
+            )
+        candidates.extend(prepared)
     if key in {"practice", "review", "integrated_practice", "writing_practice"}:
         question = _question_for_stage(session)
-        candidates.extend(_clean_lesson_content(question.get("knowledge")))
         stem = str(question.get("stem") or "").strip()
-        if stem:
-            candidates.append(stem[:60])
-    for field in ordered_fields:
-        candidates.extend(
-            item[:60]
-            for item in _clean_lesson_content(context.get(field))[:2]
-            if not any(term in item for term in _FLOW_TERMS)
-        )
-    candidates.extend(
-        item[:60]
-        for item in prepared
-        if not any(term in item for term in _FLOW_TERMS)
-    )
-    for question in session.get("questions") or []:
-        candidates.extend(_clean_lesson_content(question.get("knowledge")))
-    if not candidates:
-        candidates = _clean_lesson_content(session.get("lesson_title"))
+        if stem and (not has_courseware or any(stem in line or line in stem for line in courseware)):
+            candidates.extend(_clean_lesson_content(question.get("knowledge")))
+            candidates.append(stem[:180])
     unique = list(dict.fromkeys(item for item in candidates if item))
-    return "；".join(unique)[:180]
+    return "；".join(unique)[:720]
 
 
 def _student_response_focus(session: dict[str, Any], stage: dict[str, Any]) -> str:
@@ -296,12 +366,22 @@ def _has_context_anchor(candidate: str, sources: list[str]) -> bool:
     return False
 
 
+def _has_stage_response_cue(candidate: str, stage: dict[str, Any]) -> bool:
+    cues = _STAGE_RESPONSE_CUES.get(str(stage.get("key") or ""), ())
+    if not cues:
+        return True
+    normalized_candidate = candidate.casefold()
+    return any(cue.casefold() in normalized_candidate for cue in cues)
+
+
 def _fallback_stage_line(
     session: dict[str, Any],
     stage: dict[str, Any],
     student_history: list[str],
 ) -> str:
     material = _stage_material(session, stage)
+    if not material:
+        return f"老师，我还没看到“{str(stage.get('name') or '本环节')[:8]}”的具体课件内容，可以给我看一下再回答吗？"
     material_hint = (material.split("；", 1)[0] or session.get("lesson_title") or "本课材料")[:10]
     context = session.get("lesson_context") or {}
     course_type = str(context.get("course_type") or "general")
@@ -361,17 +441,22 @@ def _stage_prompt(
         item["text"] for item in session.get("messages", [])
         if item.get("role") == "student"
     ]
-    recent_students = student_history[-5:]
+    recent_students = [
+        item["text"] for item in session.get("messages", [])
+        if item.get("role") == "student" and item.get("stage") == stage.get("no")
+    ][-5:]
     stage_goal = stage.get("goal") or stage.get("name") or "理解本课内容"
     response_focus = _student_response_focus(session, stage)
     prompt = (
         f"请扮演小学{session.get('grade') or '五'}年级真人学生，学生人设是“{session['persona_description']}”。"
-        f"学科：{session.get('subject') or '本课学科'}；当前教学环节：{stage.get('name')}；环节目标：{stage_goal}；"
+        f"课程：{session.get('lesson_title') or '未命名课次'}；学科：{session.get('subject') or '本课学科'}；"
+        f"当前教学环节：{stage.get('name')}；环节目标：{stage_goal}；"
         f"本环节学生回应任务：{response_focus}；本环节教案材料或真题：{material_for_prompt}\n"
         f"此前学生说过的话：{json.dumps(recent_students, ensure_ascii=False)}\n"
         "像真实小学生一样完成本环节回应任务，结合学科和材料自然表达理解、尝试、观察、依据或具体困惑。"
+        "结合本环节已审核课件或备课材料中的具体词语、数据、例句或细节作答，不借用其他环节的内容。"
         "每次选合适的表达方式，不要每轮都提问，不要为了制造错题而故意装作不懂。"
-        "材料充足时至少提到其中一个具体词语、数据、例句或细节；材料不足时说明还没看到具体材料并请老师出示，不要编造。"
+        "材料充足时至少提到其中一个具体细节；材料不足时说明还没看到具体材料并请老师出示，不要编造。"
         "不得复用学生历史原句或固定的通用疑问模板，也不要说与当前环节无关的话。"
         "只输出学生说的话，25至55个汉字；严禁复读整道题干，严禁出现#、分钟、括号时间或流程说明。"
     )
@@ -383,6 +468,7 @@ def _stage_prompt(
                 25 <= len(candidate) <= 55
                 and not _student_line_repeats(candidate, student_history)
                 and _has_context_anchor(candidate, context_sources)
+                and _has_stage_response_cue(candidate, stage)
                 and not any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS))
             ):
                 return candidate, "ai"
@@ -540,8 +626,16 @@ def start_rehearsal(
     now = time.monotonic()
     session_id = uuid.uuid4().hex
     for stage in course_stages:
-        lines = _clean_lesson_content(stage_content(stage["no"], lesson, course_type))
-        stage["material"] = "；".join(lines[:3])[:400]
+        approved_courseware = lesson.get("approved_courseware")
+        has_courseware = _has_approved_courseware(approved_courseware, stage["no"])
+        courseware_lines = _approved_courseware_lines(approved_courseware, stage["no"])
+        lines = (
+            courseware_lines
+            if has_courseware
+            else _clean_lesson_content(stage_content(stage["no"], lesson, course_type))
+        )
+        stage["material"] = "；".join(lines[:8])[:600]
+        stage["has_approved_courseware"] = has_courseware
     session = {
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
         "lesson_id": int(lesson["id"]), "subject": str(lesson.get("subject") or ""),
@@ -549,6 +643,7 @@ def start_rehearsal(
         "stages": course_stages, "current_stage": 1, "persona": persona, "persona_description": PERSONAS[persona],
         "messages": [], "mock_submissions": [], "stage_timings": [], "status": "active",
         "report": None, "started_at": now, "_stage_started_at": now,
+        "_stage_revision": 0,
         "lesson_context": {
             key: str(course_type if key == "course_type" else lesson.get(key) or "")[:1600]
             for key in (
@@ -558,6 +653,10 @@ def start_rehearsal(
         },
         "questions": list(questions or []),
     }
+    session["lesson_context"]["approved_courseware"] = [
+        item for item in lesson.get("approved_courseware", [])
+        if isinstance(item, dict)
+    ][:48]
     with _LOCK:
         _SESSIONS[session_id] = session
         _student_message(session, course_stages[0], llm_call)
@@ -599,6 +698,7 @@ def advance_stage(
             "seconds": max(0, round(now - session["_stage_started_at"])),
         })
         session["current_stage"] = int(target_stage)
+        session["_stage_revision"] = int(session.get("_stage_revision") or 0) + 1
         session["_stage_started_at"] = now
         _student_message(session, session["stages"][int(target_stage) - 1], llm_call)
         return _public_session(session)
@@ -606,7 +706,7 @@ def advance_stage(
 
 def _fallback_reply(text: str, session: dict[str, Any]) -> tuple[str, str]:
     stage = session["stages"][session["current_stage"] - 1]
-    material = _stage_material(session, stage) or session.get("lesson_title") or "本课内容"
+    material = _stage_material(session, stage)
     goal = stage.get("goal") or stage.get("name") or "理解本课内容"
     focus = _student_response_focus(session, stage)
     recent_students = [
@@ -614,6 +714,13 @@ def _fallback_reply(text: str, session: dict[str, Any]) -> tuple[str, str]:
         if item.get("role") == "student"
     ]
     teacher_point = re.sub(r"\s+", " ", text).strip(" ，。！？；")[:16] or "你刚才讲的方法"
+    if not material:
+        student_text = (
+            f"我先按你说的“{teacher_point}”想一想；能给我看“{str(stage.get('name') or '本环节')[:8]}”"
+            "这一步课件上的具体内容吗？"
+        )
+        hint = f"请展示“{stage.get('name') or '本环节'}”的具体课件或备课材料，再让学生结合内容回应。"
+        return student_text[:80], hint[:240]
     material_hint = material.split("；", 1)[0][:10]
     stage_name = str(stage.get("name") or "本环节")[:8]
     student_candidates = (
@@ -658,10 +765,20 @@ def teacher_reply(
         session = _owned_session(session_id, school_id, teacher_id)
         if session["status"] != "active":
             raise ValueError("演练已结束")
-        session["messages"].append({"role": "teacher", "stage": session["current_stage"], "text": text})
-        stage = session["stages"][session["current_stage"] - 1]
-        recent = session["messages"][-6:]
-        material = _stage_material(session, stage) or session.get("lesson_title") or "本课内容"
+        reply_stage = int(session["current_stage"])
+        stage_revision = int(session.get("_stage_revision") or 0)
+        session["messages"].append({"role": "teacher", "stage": reply_stage, "text": text})
+        stage = session["stages"][reply_stage - 1]
+        recent = [
+            item for item in session["messages"]
+            if item.get("stage") == reply_stage
+        ][-6:]
+        prior_student_texts = [
+            item["text"] for item in session["messages"]
+            if item.get("role") == "student"
+        ]
+        material = _stage_material(session, stage)
+        material_for_prompt = material or "暂无本环节已审核课件或备课材料"
         response_focus = _student_response_focus(session, stage)
         prompt = (
             f"你扮演{session['persona_description']}，并给教师演练教练提示。只根据当前环节材料回答，不编造知识。"
@@ -669,9 +786,10 @@ def teacher_reply(
             f"这轮回应任务是“{response_focus}”。自然承接老师刚才的讲解，回应中要带上课程材料或老师话语里的具体词语。"
             "可以表达理解、应用、观察、依据或具体困难；不要每轮都以提问收尾，不要为了制造错题而故意装作不懂。"
             "不得复用历史学生原句，不能给脱离本课的通用追问；没有材料依据时说明还没看到具体内容。"
-            f"\n学科：{session['subject']}；年级：{session['grade']}；阶段：{stage['name']}；"
-            f"阶段目标：{stage.get('goal') or ''}；阶段材料：{material}；"
-            f"知识边界：{session['lesson_context']}\n最近对话：{json.dumps(recent, ensure_ascii=False)}"
+            f"\n课程：{session['lesson_title']}；学科：{session['subject']}；年级：{session['grade']}；阶段：{stage['name']}；"
+            f"阶段目标：{stage.get('goal') or ''}；阶段材料：{material_for_prompt}；"
+            "只围绕当前环节材料回应，不提前借用其他环节的内容。"
+            f"\n最近对话：{json.dumps(recent, ensure_ascii=False)}"
         )
     result = None
     llm_failure = None
@@ -679,20 +797,15 @@ def teacher_reply(
         try:
             raw = llm_call(prompt, timeout=12)
             candidate = json.loads(raw)
-            prior_student_texts = {
-                item["text"] for item in session["messages"]
-                if item.get("role") == "student"
-            }
             student_text = str(candidate.get("studentText") or "").strip()[:80] if isinstance(candidate, dict) else ""
             if (
                 isinstance(candidate, dict)
                 and student_text
                 and candidate.get("coachHint")
-                and not _student_line_repeats(student_text, list(prior_student_texts))
-                and _has_context_anchor(
-                    student_text,
-                    [material, str(stage.get("name") or ""), str(stage.get("goal") or ""), text],
-                )
+                and not _student_line_repeats(student_text, prior_student_texts)
+                and _has_context_anchor(student_text, [material or text])
+                and _has_context_anchor(student_text, [text])
+                and _has_stage_response_cue(student_text, stage)
             ):
                 result = {
                     "studentText": student_text,
@@ -709,9 +822,16 @@ def teacher_reply(
         result = {"studentText": student_text[:80], "coachHint": hint, "source": "local"}
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
+        if session["status"] != "active":
+            raise ValueError("演练已结束")
+        if (
+            int(session["current_stage"]) != reply_stage
+            or int(session.get("_stage_revision") or 0) != stage_revision
+        ):
+            raise ValueError("环节已变化，请重新发送本轮回答")
         session["messages"].append({
             "role": "student",
-            "stage": session["current_stage"],
+            "stage": reply_stage,
             "text": result["studentText"],
             "source": result["source"],
         })

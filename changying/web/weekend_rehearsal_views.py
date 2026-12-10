@@ -17,7 +17,7 @@ from changying.services import weekend_rehearsal as rehearsal
 from changying.services.domestic_tts import synthesize_domestic_tts
 from changying.services.weekend_course_types import course_type_for
 from changying.services.weekend_stages import stages_for
-from changying.web.weekend_courseware import register_courseware_table
+from changying.web.weekend_courseware import items_of, register_courseware_table
 from changying.web.weekend_rehearsal_pages import rehearsal_page_html
 
 
@@ -99,23 +99,36 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                         rehearsal_questions.append({"stem": str(stem).strip(), "knowledge": getattr(lesson, "core_target", "") or ""})
             except Exception:
                 pass
-        courseware = db.execute(select(courseware_table.c.stage_no, courseware_table.c.approved_stage,
-                                       courseware_table.c.approved_json).where(
+        courseware_rows = db.execute(select(courseware_table).where(
             courseware_table.c.school_id == user.school_id,
             courseware_table.c.lesson_id == lesson.id,
             courseware_table.c.approved_json.isnot(None),
-        )).all()
+        ).order_by(courseware_table.c.stage_no, courseware_table.c.id)).all()
+        approved_courseware = []
+        for row in courseware_rows:
+            for item in items_of(row, hydrate=False):
+                approved = item.get("approved")
+                if approved is None:
+                    continue
+                try:
+                    stage_no = int(item.get("stage") or row.stage_no)
+                except (TypeError, ValueError):
+                    continue
+                approved_courseware.append({
+                    "stage": stage_no,
+                    "page": item.get("page"),
+                    "status": item.get("status"),
+                    "page_text": str(item.get("approvedPageText") or item.get("pageText") or ""),
+                    "content": approved,
+                })
         lesson_data = {
             key: getattr(lesson, key, "") for key in (
                 "id", "subject", "title", "core_target", "teacher_plan", "ppt_json", "examples_json",
                 "reading_plan", "writing_plan", "closure_training",
             )
         }
-        lesson_data["ppt_json"] = json.dumps([
-            {"title": f"第 {row.approved_stage or row.stage_no} 阶课件", "text": row.approved_json}
-            for row in courseware
-        ], ensure_ascii=False)
         lesson_data["course_type"] = course_type
+        lesson_data["approved_courseware"] = approved_courseware
         try:
             return rehearsal.start_rehearsal(
                 school_id=int(user.school_id), teacher_id=int(user.id), lesson=lesson_data,
