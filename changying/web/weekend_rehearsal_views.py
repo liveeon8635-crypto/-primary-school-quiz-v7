@@ -51,7 +51,10 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
 
     @app.get("/weekend/rehearsal/{lesson_id}", response_class=HTMLResponse, include_in_schema=False)
     def rehearsal_page(lesson_id: int):
-        return HTMLResponse(rehearsal_page_html(lesson_id), headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            rehearsal_page_html(lesson_id, teaching_document_ai_egress_approved()),
+            headers={"Cache-Control": "no-store"},
+        )
 
     def owner(user: Any, session_id: str) -> dict[str, Any]:
         try:

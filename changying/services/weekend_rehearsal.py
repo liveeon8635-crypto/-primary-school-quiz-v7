@@ -82,6 +82,50 @@ _DEFAULT_STUDENT_RESPONSE_FOCUS = {
     "wrapup": "总结记住的内容和还要巩固的地方",
 }
 
+_FALLBACK_STAGE_TEMPLATES = {
+    "math": {
+        "warmup": "以前学过的内容我想起来了；看到“{topic}”，我觉得它和今天这节课有联系。",
+        "intro": "“{topic}”是今天要弄明白的，我现在理解成要先看清条件再动手。",
+        "examples": "例题里“{topic}”这部分我看懂了一点，还想知道第一步为什么这样安排。",
+        "practice": "题目里的“{topic}”我准备自己做一遍，做完再把结果放回题目里核对。",
+        "review": "回头检查“{topic}”这题时，我还要确认答案有没有回应题目真正问的事。",
+        "interact": "换个角度看“{topic}”，我想比较两种做法哪里相同、哪里不同。",
+        "homework": "今天“{topic}”这个方法我记下来了，回去想再找一道相似题练练。",
+    },
+    "reading": {
+        "recall": "以前学过的阅读方法我想起来了；读到“{topic}”，我会回原文找依据。",
+        "short_reading": "短文里“{topic}”这处线索我注意到了，想联系前后句说说它说明什么。",
+        "long_reading": "读到“{topic}”时，我把前后的事情连起来看，才好判断人物有什么变化。",
+        "key_points": "“{topic}”看起来是个关键线索，我想用原文里的句子说明自己的判断。",
+        "integrated_practice": "这道阅读题提到“{topic}”，我打算先找对应句子，再把理由说完整。",
+        "feedback": "今天我用“{topic}”练了找线索，回去还想试试能不能自己概括全文。",
+    },
+    "writing": {
+        "recall": "上次写作时我学过找细节；围绕“{topic}”，我想先定一个具体场景。",
+        "model": "范文里的“{topic}”让我看到细节怎么带出感受，我想学这个写法。",
+        "picture_writing": "看到“{topic}”的画面，我想到先写看见的东西，再补上动作和声音。",
+        "techniques": "我准备把“{topic}”写得更具体，用一个动作或对话让读者看见。",
+        "writing_practice": "围绕“{topic}”写一段时，我想先交代事情，再挑最有意思的细节展开。",
+        "feedback": "这次“{topic}”里我写出了一处细节，还想读读看它有没有表达出主题。",
+    },
+    "english": {
+        "warmup": "我还记得“{topic}”里的几个词，想试试用它们说一个完整句子。",
+        "vocab_dialogue": "“{topic}”里的词我想放进对话里用一用，再看看句子表达的意思。",
+        "reading_story": "读到“{topic}”时，我会找找前后句有什么线索，再说说发生了什么。",
+        "grammar_patterns": "这个句型我想拿“{topic}”里的词替换练习，再核对词序和意思。",
+        "integrated_practice": "这道练习里有“{topic}”，我先读懂内容，再按本课句型试着回答。",
+        "wrapup_feedback": "今天“{topic}”里的词句我记住了一些，回去还想再读一遍。",
+    },
+    "general": {
+        "warmup": "看到“{topic}”，我想起以前遇到过类似的情况，想把两次发现对照一下。",
+        "intro": "今天要了解的“{topic}”我有点印象，我先说说自己观察到的特点。",
+        "examples": "例子里的“{topic}”给了我线索，我想按顺序讲讲自己发现了什么。",
+        "practice": "我想按要求记录“{topic}”里的变化，再用材料中的现象说明理由。",
+        "review": "回看“{topic}”时，我想把刚才的判断和材料再对照一遍。",
+        "wrapup": "今天关于“{topic}”我记住了一个发现，还想找生活里的例子验证一下。",
+    },
+}
+
 _STAGE_MATERIAL_FIELDS = {
     "math": {
         "warmup": ("teacher_plan", "core_target"),
@@ -259,20 +303,26 @@ def _fallback_stage_line(
 ) -> str:
     material = _stage_material(session, stage)
     material_hint = (material.split("；", 1)[0] or session.get("lesson_title") or "本课材料")[:10]
-    stage_name = str(stage.get("name") or "本环节")[:8]
-    focus = _student_response_focus(session, stage)
-    candidates = (
-        f"“{stage_name}”这一步，我先围绕“{material_hint}”{focus}。",
-        f"关于“{material_hint}”，我在“{stage_name}”先{focus}，再说清自己的依据。",
-        f"我先把“{material_hint}”和“{stage_name}”连起来，试着{focus}。",
+    context = session.get("lesson_context") or {}
+    course_type = str(context.get("course_type") or "general")
+    if course_type == "legacy":
+        course_type = "math"
+    stage_key = str(stage.get("key") or "")
+    template = (
+        _FALLBACK_STAGE_TEMPLATES.get(course_type, {}).get(stage_key)
+        or _FALLBACK_STAGE_TEMPLATES["general"].get(stage_key)
+        or "“{topic}”这一步我会按“{goal}”完成，再结合材料说清自己的依据。"
     )
+    candidates = (template.format(topic=material_hint, goal=stage.get("goal") or "本环节任务"),)
     start_index = (len(student_history) + int(stage.get("no") or 1)) % len(candidates)
     for offset in range(len(candidates)):
         candidate = candidates[(start_index + offset) % len(candidates)]
         if not _student_line_repeats(candidate, student_history):
             return candidate
-    turn_no = len(student_history) + 1
-    return f"这次我再拿“{material_hint}”对照“{stage_name}”想一想，把自己的做法说具体些（第{turn_no}次尝试）。"
+    return template.format(
+        topic=material_hint,
+        goal=stage.get("goal") or "本环节任务",
+    )
 
 
 def _log_llm_failure(operation: str, llm_call: Callable[..., str] | None, exc: Exception | None = None) -> None:
@@ -300,7 +350,11 @@ def _student_line_repeats(candidate: str, previous_lines: list[str]) -> bool:
     return False
 
 
-def _stage_prompt(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> str:
+def _stage_prompt(
+    session: dict[str, Any],
+    stage: dict[str, Any],
+    llm_call: Callable[..., str] | None = None,
+) -> tuple[str, str]:
     material = _stage_material(session, stage)
     material_for_prompt = material or "教师尚未提供可用于本环节的具体材料"
     student_history = [
@@ -331,13 +385,13 @@ def _stage_prompt(session: dict[str, Any], stage: dict[str, Any], llm_call: Call
                 and _has_context_anchor(candidate, context_sources)
                 and not any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS))
             ):
-                return candidate
+                return candidate, "ai"
             _log_llm_failure("student turn", llm_call)
         except Exception as exc:
             _log_llm_failure("student turn", llm_call, exc)
     else:
         _log_llm_failure("student turn", llm_call)
-    return _fallback_stage_line(session, stage, student_history)
+    return _fallback_stage_line(session, stage, student_history), "local"
 
 
 def _submission(
@@ -445,7 +499,8 @@ def _submission(
 
 
 def _student_message(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> dict[str, Any]:
-    message = {"role": "student", "stage": stage["no"], "text": _stage_prompt(session, stage, llm_call)}
+    text, source = _stage_prompt(session, stage, llm_call)
+    message = {"role": "student", "stage": stage["no"], "text": text, "source": source}
     session["messages"].append(message)
     if stage["key"] in {"practice", "review", "integrated_practice", "writing_practice"}:
         submission = _submission(session, stage, llm_call)
@@ -642,6 +697,7 @@ def teacher_reply(
                 result = {
                     "studentText": student_text,
                     "coachHint": str(candidate["coachHint"])[:240],
+                    "source": "ai",
                 }
         except Exception as exc:
             llm_failure = exc
@@ -650,10 +706,15 @@ def teacher_reply(
         _log_llm_failure("teacher reply", llm_call, llm_failure)
     if result is None:
         student_text, hint = _fallback_reply(text, session)
-        result = {"studentText": student_text[:80], "coachHint": hint}
+        result = {"studentText": student_text[:80], "coachHint": hint, "source": "local"}
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
-        session["messages"].append({"role": "student", "stage": session["current_stage"], "text": result["studentText"]})
+        session["messages"].append({
+            "role": "student",
+            "stage": session["current_stage"],
+            "text": result["studentText"],
+            "source": result["source"],
+        })
         return {**result, "session": _public_session(session)}
 
 

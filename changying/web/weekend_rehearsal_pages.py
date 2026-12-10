@@ -30,7 +30,7 @@ _CSS = (
 
 _JS = r"""
 (function(){
-var lessonId=__LESSON_ID__,token='',session=null,autoSpeak=true,audio=null,spokenCount=0,busy=false,speechSeq=0;
+var lessonId=__LESSON_ID__,token='',session=null,autoSpeak=true,audio=null,spokenCount=0,busy=false,speechSeq=0,aiEgressApproved=__AI_EGRESS_APPROVED__;
 var styleEl=document.createElement('style');styleEl.textContent=__CSS_JSON__;document.head.appendChild(styleEl);
 var root=document.getElementById('app')||document.querySelector('main')||document.body;
 root.innerHTML='<div id="rehearsal"><p id="feedback">正在准备模拟课堂…</p></div>';
@@ -42,11 +42,11 @@ function say(text){stopSpeech();var requestSeq=speechSeq;fetch('/api/weekend/reh
 function browserSay(text){if(window.speechSynthesis&&window.SpeechSynthesisUtterance){var u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';window.speechSynthesis.speak(u)}}
 function arr(items){return (items||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')}
 function setFeedback(msg){var el=document.getElementById('feedback');if(el)el.textContent=msg||''}
-function paint(){var stages=session.stages||[],messages=session.messages||[],html='<section class="top"><div><div class="notice">备选辅助演练 · 不影响正式开课</div><h2 style="margin:6px 0">'+esc(session.lesson_title)+'</h2><span>'+esc(session.grade)+'年级 · '+esc(session.subject)+'</span></div><div>学生人设 <select id="persona"><option value="curious">愿意探索，敢说想法</option><option value="careless">独立作答，偶尔漏条件</option><option value="quiet">先思考，再简短表达</option></select> <button id="finish">结束演练并生成报告</button></div></section><nav class="stages">';
+function paint(){var stages=session.stages||[],messages=session.messages||[],notice=aiEgressApproved?'备选辅助演练 · 外部 AI 授权已开启，教案、对话和朗读文本可能发送到外部服务':'备选辅助演练 · 外部 AI 未获授权，学生回应为本地规则示例，不代表真实 AI 模拟',html='<section class="top"><div><div class="notice">'+esc(notice)+'</div><h2 style="margin:6px 0">'+esc(session.lesson_title)+'</h2><span>'+esc(session.grade)+'年级 · '+esc(session.subject)+'</span></div><div>学生人设 <select id="persona"><option value="curious">愿意探索，敢说想法</option><option value="careless">独立作答，偶尔漏条件</option><option value="quiet">先思考，再简短表达</option></select> <button id="finish">结束演练并生成报告</button></div></section><nav class="stages">';
 stages.forEach(function(s){html+='<button class="stage '+(session.current_stage===s.no?'active':'')+'" data-stage="'+s.no+'">'+s.no+'. '+esc(s.name)+'</button>'});
 html+='</nav><section id="mock"></section><section class="chat" id="chat"></section><p id="feedback"></p><section class="input"><label><input type="checkbox" id="auto" checked>自动播报</label><button id="voice">🎙️ 语音输入</button><input id="answer" placeholder="输入课堂回答，回车发送"><button id="send">发送回答</button></section><section id="report"></section>';
 document.getElementById('rehearsal').innerHTML=html;document.getElementById('persona').value=session.persona;
-var chat=document.getElementById('chat'),last=null;messages.forEach(function(m){chat.innerHTML+='<article class="'+esc(m.role)+'"><b>'+(m.role==='student'?'模拟学生':'老师')+'</b><p>'+esc(m.text)+'</p>'+(m.coachHint?'<aside>教练微提示：'+esc(m.coachHint)+'</aside>':'')+'<button class="read" data-text="'+esc(m.text)+'">朗读</button></article>';if(m.role==='student')last=m});
+var chat=document.getElementById('chat'),last=null;messages.forEach(function(m){var speaker=m.role==='student'?(m.source==='local'?'本地规则示例':(m.source==='ai'?'AI模拟学生':'模拟学生')):'老师';chat.innerHTML+='<article class="'+esc(m.role)+'"><b>'+speaker+'</b><p>'+esc(m.text)+'</p>'+(m.coachHint?'<aside>教练微提示：'+esc(m.coachHint)+'</aside>':'')+'<button class="read" data-text="'+esc(m.text)+'">朗读</button></article>';if(m.role==='student')last=m});
 var submission=last&&last.mockSubmission; if(!submission){(session.mock_submissions||[]).some(function(item){if(item.stage===session.current_stage){submission=item;return true}return false})}
 if(submission){var a=(submission.answers||[])[0]||{};document.getElementById('mock').innerHTML='<article class="mock"><b>模拟学生作业 · 练习反馈</b><p>'+esc(a.question)+'</p><p>学生作答：'+esc(a.answer)+'</p><p>模拟作答反馈（未判分）：'+esc(a.likelyError)+'</p></article>'}
 if(session.report){var r=session.report;document.getElementById('report').innerHTML='<h2>备课演练诊断报告</h2><p>综合 '+esc(r.overallScore)+'　准确 '+(r.accuracyScore==null?'未核验':esc(r.accuracyScore))+'　清晰 '+esc(r.clarityScore)+'　节奏 '+esc(r.pacingScore)+'</p><h3>亮点</h3><ul>'+arr(r.strengths)+'</ul><h3>改进点</h3><ul>'+arr(r.improvements)+'</ul><h3>名师示范话术</h3>'+(r.sampleScripts||[]).map(function(x){return '<article class="script"><b>'+esc(x.situation)+'</b><p>'+esc(x.script)+'</p></article>'}).join('')+'<button id="again">再练一次</button>'}
@@ -67,13 +67,19 @@ function start(persona){if(busy)return;stopSpeech();busy=true;spokenCount=0;setF
 """
 
 
-def rehearsal_page_html(lesson_id: int) -> str:
-    js = _JS.replace("__LESSON_ID__", str(int(lesson_id))).replace("__CSS_JSON__", json.dumps(_CSS, ensure_ascii=False))
-    page = _page("AI 模拟课堂语音演练", js, True, ("/v1/weekend-plan", "返回备课"))
-    return page.replace(
-        "备选辅助演练 · 不影响正式开课",
-        "备选辅助演练 · 不影响正式开课 · 教案和对话可能发送到外部 AI，请勿输入真实学生身份信息",
+def rehearsal_page_html(lesson_id: int, ai_egress_approved: bool = False) -> str:
+    js = (
+        _JS.replace("__LESSON_ID__", str(int(lesson_id)))
+        .replace("__CSS_JSON__", json.dumps(_CSS, ensure_ascii=False))
+        .replace("__AI_EGRESS_APPROVED__", json.dumps(ai_egress_approved))
     )
+    page = _page("AI 模拟课堂语音演练", js, True, ("/v1/weekend-plan", "返回备课"))
+    notice = (
+        "备选辅助演练 · 外部 AI 授权已开启，教案、对话和朗读文本可能发送到外部服务；请勿输入真实学生身份信息"
+        if ai_egress_approved
+        else "备选辅助演练 · 外部 AI 未获授权，学生回应为本地规则示例，不代表真实 AI 模拟"
+    )
+    return page.replace("备选辅助演练 · 不影响正式开课", notice)
 
 
 __all__ = ["rehearsal_page_html"]

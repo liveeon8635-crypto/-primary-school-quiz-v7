@@ -36,8 +36,10 @@ def test_service_stage_reply_submission_and_report_fallback():
     assert "本地模式未核验计算结果" in practice_answer["likelyError"]
     result = rehearsal.teacher_reply(sid, "先找出分母相同，再比较分子。", 10, 20)
     assert len(result["studentText"]) <= 80 and result["coachHint"]
+    assert result["source"] == "local"
     assert "先找出分母相同" in result["studentText"]
     next_result = rehearsal.teacher_reply(sid, "再结合题目里的数字说明一下。", 10, 20)
+    assert next_result["source"] == "local"
     assert next_result["studentText"] != result["studentText"]
     assert "再结合题目里的数字" in next_result["studentText"]
     finished = rehearsal.finish_and_report(sid, 10, 20)
@@ -53,7 +55,10 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
         calls.append(prompt)
         if "返回 JSON，字段只有 answer" in prompt:
             return '{"answer":"我把3和5相加，又把8和8相加，写成8/16。"}'
-        return "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
+        student_turns = sum("返回 JSON，字段只有 answer" not in item for item in calls)
+        if student_turns == 1:
+            return "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
+        return "我把3/8和5/8放在一起看，分母相同时分子大小会怎样影响分数呢？"
 
     lesson = {
         "id": 45,
@@ -73,12 +78,14 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
         llm_call=mock_llm,
     )
     first_text = session["messages"][0]["text"]
+    assert session["messages"][0]["source"] == "ai"
     assert first_text == "老师，为什么分母一样时只比较上面的数就能知道哪个分数更大呢？"
     assert 25 <= len(first_text) <= 55
     assert all(token not in first_text for token in ("#", "分钟", "在自己的设备上独立完成"))
 
     session = rehearsal.advance_stage(session["session_id"], 4, 10, 20, mock_llm)
     message = session["messages"][-1]
+    assert message["source"] == "ai"
     submission = message["mockSubmission"]["answers"][0]
     assert 25 <= len(message["text"]) <= 55
     assert message["text"] != first_text
@@ -135,6 +142,7 @@ def test_every_course_stage_prompt_includes_subject_goal_and_lesson_material():
             assert len(session["stages"]) == 7
             assert session["current_stage"] == 7
         student_texts = [message["text"] for message in session["messages"] if message["role"] == "student"]
+        assert all(message["source"] == "local" for message in session["messages"] if message["role"] == "student")
         assert len(set(student_texts)) == len(stages)
         assert len(prompts) == len(stages)
         for stage, prompt in zip(stages, prompts):
@@ -183,13 +191,20 @@ def test_offline_fallbacks_are_contextual_across_course_types():
             message["text"] for message in session["messages"]
             if message["role"] == "student"
         ]
+        student_messages = [
+            message for message in session["messages"]
+            if message["role"] == "student"
+        ]
         answers = [
             answer
             for submission in session["mock_submissions"]
             for answer in submission["answers"]
         ]
         assert len(student_lines) == len(stages)
+        assert all(message["source"] == "local" for message in student_messages)
         assert len(set(student_lines)) == len(student_lines)
+        assert len({line[:4] for line in student_lines}) >= 4
+        assert all("我先围绕" not in line for line in student_lines)
         missing_topic_lines = [
             (index, line.encode("unicode_escape").decode("ascii"))
             for index, line in enumerate(student_lines)
@@ -282,7 +297,7 @@ with TestClient(app) as client:
     page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
     assert page.status_code == 200
     assert "备选辅助演练" in page.text and "结束演练并生成报告" in page.text
-    assert "可能发送到外部 AI" in page.text and "请勿输入真实学生身份信息" in page.text
+    assert "外部 AI 未获授权" in page.text and "本地规则示例" in page.text
     assert "模拟学生作业 · 练习反馈" in page.text and "模拟作答反馈（未判分）：" in page.text
     assert "SpeechRecognition" in page.text and "教练微提示" in page.text
     base = "/api/weekend/rehearsal"
@@ -291,9 +306,11 @@ with TestClient(app) as client:
     assert started.status_code == 200, started.text
     session = started.json(); sid = session["session_id"]; path = base + "/" + sid
     assert len(session["stages"]) == 7 and session["messages"]
+    assert session["messages"][0]["source"] == "local"
     assert client.get(path, headers=th).status_code == 200
     assert client.post(path + "/stage", headers=th, json={"stage": 4}).json()["mock_submissions"]
-    assert client.post(path + "/reply", headers=th, json={"text":"先看分母，再比较分子"}).status_code == 200
+    reply = client.post(path + "/reply", headers=th, json={"text":"先看分母，再比较分子"})
+    assert reply.status_code == 200 and reply.json()["source"] == "local"
     seventh = client.post(path + "/stage", headers=th, json={"stage": 7})
     assert seventh.status_code == 200 and seventh.json()["current_stage"] == 7
     assert client.post(path + "/stage", headers=th, json={"stage": 8}).status_code == 422
@@ -302,6 +319,9 @@ with TestClient(app) as client:
     assert client.post(base + "/tts", headers=th, json={"text":"你好"}).json()["fallback"] == "browser_speech"
     assert not tts_calls
     os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
+    approved_page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
+    assert "外部 AI 授权已开启" in approved_page.text
+    assert "朗读文本可能发送到外部服务" in approved_page.text
     tts_allowed = client.post(base + "/tts", headers=th, json={"text":"课程示例"})
     assert tts_allowed.status_code == 200 and tts_allowed.headers["content-type"].startswith("audio/mpeg")
     assert tts_calls == ["课程示例"]
