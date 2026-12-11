@@ -19,29 +19,33 @@
 
 ## 2. 当前生产事实
 
-稳定启动链：
+当前生产环境是腾讯云 Lighthouse，运行 Docker Compose 中的 Nginx、app 和 PostgreSQL 16。应用稳定启动链：
 
 ```text
-Render
-  -> uvicorn app:app --host 0.0.0.0 --port $PORT
+腾讯云 Lighthouse
+  -> Docker Compose app 容器
+  -> uvicorn app:app
   -> app.py
   -> changying.production
   -> changying.compat.legacy
   -> app_v924.py + 已抽离模块
 ```
 
+Render 是历史环境，不是当前生产入口。2026-12-12 复核时，Render Web 仍公开且自动跟随 `main`，对应 PostgreSQL 18 由用户暂停；提交合并到 `main` 仍可能触发 Render 部署，但这不代表腾讯云已部署或验收。
+
 生产约束：
 - `app.py` 保持极薄；
 - 不随意修改 `render.yaml`、`changying/production.py`、Secrets 或环境变量；
 - 测试禁止连接生产 PostgreSQL；
-- main 合并会触发 Render 自动部署，**不要再手动触发同一提交的第二次部署**；
-- 生产验收至少确认：对应 commit 的 deploy = `live`、`/health` 200、`/v1` 200。
+- main 合并会触发历史 Render 服务自动部署；**不要手动重复触发同一提交的 Render 部署**；
+- 腾讯云发布按迁移 SOP 操作，并核对运行版本与目标 commit 一致、`/health`、`/health/db`、`/v1` 均为 200；
+- Render 的部署状态只记录为历史环境状态，不替代腾讯云生产验收。
 
 ## 3. 固定执行协议
 
 每个任务都按以下状态机推进，不得跳步：
 
-1. **recover**：先读 Issue #174，再读取 GitHub main 与 Render 当前状态，确认真实断点；
+1. **recover**：先读 Issue #174，再读取 GitHub main、腾讯云当前状态与 Render 历史服务状态，确认真实断点；
 2. **inspect**：锁定准确 main SHA、相关文件和既有测试；
 3. **branch**：从准确 main SHA 创建隔离分支；
 4. **implement**：单一目标、小 diff，避免顺手改无关代码；
@@ -49,8 +53,8 @@ Render
 6. **ci**：等待 PR-head CI；CI 不绿不合并；
 7. **merge-check**：合并前重新读取 main 与 PR mergeable/head SHA；
 8. **merge**：使用 expected head SHA 合并；
-9. **deploy**：仅观察 Render 自动部署，不重复触发；
-10. **production-check**：核对 deploy commit、live、`/health` 200、`/v1` 200；
+9. **deploy**：按腾讯云迁移 SOP 发布；同时观察 Render 历史服务自动部署，不重复触发；
+10. **production-check**：核对腾讯云运行 commit 与目标一致、`/health` 200、`/health/db` 200、`/v1` 200；
 11. **checkpoint**：把 current_task/base_sha/branch/PR/deploy/validation 写回 Issue #174；
 12. **next**：只有上一任务已完成或明确转为 recovery，才进入下一个任务。
 
@@ -79,7 +83,7 @@ Render
 - POST/PUT/PATCH/DELETE 路由改造；
 - ORM model / schema migration；
 - JWT、登录、密码、角色权限改造；
-- Render/Secrets/生产入口修改。
+  - Render/Tencent Cloud 设置、Secrets、生产入口修改。
 
 自动守卫见 `scripts/harness_guard.py` 与 `.github/workflows/harness-guard.yml`。
 
@@ -92,7 +96,7 @@ Render
 - 登录/JWT/权限；
 - 付款/收费；
 - 删除、覆盖、公开发布；
-- Render 环境变量或生产配置。
+- Render 或腾讯云环境变量及生产配置。
 
 任何敏感值不得写入 Issue、PR、测试、日志或聊天。
 
@@ -113,7 +117,7 @@ Render
 - diff 与任务边界一致；
 - PR CI success；
 - main 已包含目标提交；
-- 对应 Render 自动部署已 live；
+- 腾讯云已运行目标 commit，且三个健康探针通过；
 - `/health` 200；
 - `/v1` 200；
 - Issue #174 已更新为最新断点。
@@ -138,7 +142,7 @@ Render
    - **简单的是非、进度或状态问题**：直接回答，末尾附一行“产品知识：……”。
 3. **主动提醒，不只执行。** 下面三种情况必须指出：需求与产品原则冲突；改动会牵连到维护者没提的模块；有更简单或更一致的做法。说明后，由维护者决定。
 4. **反馈逐条对照。** 一条反馈里有几个诉求，就逐条回应、逐条验收（同 §7.4）。
-5. **合并授权。** 维护者说“合并”即为合并授权，其余流程仍按 §3 执行。红色事项（指南 §7）执行前必须写明后果和回退办法，取得维护者的明确确认。维护者同时持有 GitHub、Render 和各服务商账号：账号上的操作（付款、Render 设置、密钥轮换）由 agent 写出逐步说明，维护者在网页上自己操作；agent 不代为操作，不索要、不接收、不记录任何密钥值。
+5. **合并授权。** 维护者说“合并”即为合并授权，其余流程仍按 §3 执行。红色事项（指南 §7）执行前必须写明后果和回退办法，取得维护者的明确确认。维护者同时持有 GitHub、Render、腾讯云和各服务商账号：账号上的操作（付款、Render/腾讯云控制台设置、密钥轮换）由 agent 写出逐步说明，维护者在网页上自己操作；agent 不代为操作，不索要、不接收、不记录任何密钥值。
 6. **建议报给业务负责人的事。** 涉及产品方向、新模块、收费或对外承诺的，建议维护者在周报里报给业务负责人，不要替他们做决定。
 7. **保持指南和实操沙盒最新。**
    - 改动若改变了模块的功能、入口、规则或当前状态，同步更新 `docs/maintainer/README.md` 的相关小节。指南在 `docs/` 下，需要人工合并，PR 描述里注明这一点。
