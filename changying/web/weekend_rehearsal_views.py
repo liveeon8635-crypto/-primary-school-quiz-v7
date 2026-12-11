@@ -12,7 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from changying.security.api_rate import AI_SPEECH_LIMITER, AI_TEXT_LIMITER
-from changying.services.guardian_consent import teaching_document_ai_egress_approved
+from changying.services.guardian_consent import (
+    TEACHING_DOCUMENT_EGRESS_DENIED_DETAIL,
+    teaching_document_ai_egress_approved,
+)
 from changying.services import weekend_rehearsal as rehearsal
 from changying.services.domestic_tts import synthesize_domestic_tts
 from changying.services.weekend_course_types import course_type_for
@@ -23,7 +26,6 @@ from changying.web.weekend_rehearsal_pages import rehearsal_page_html
 
 class StartBody(BaseModel):
     lessonId: int
-    persona: str = "curious"
 
 
 class StageBody(BaseModel):
@@ -36,7 +38,6 @@ class ReplyBody(BaseModel):
 
 class TTSBody(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
-    persona: str = "curious"
 
 
 def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
@@ -67,9 +68,14 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             return implementation._ai_call(db, user, "weekend_rehearsal", prompt, timeout=timeout)
         return call
 
+    def require_rehearsal_ai_egress() -> None:
+        if not teaching_document_ai_egress_approved():
+            raise HTTPException(403, TEACHING_DOCUMENT_EGRESS_DENIED_DETAIL)
+
     @router.post("/start")
     def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        require_rehearsal_ai_egress()
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         lesson = db.scalar(select(Lesson).where(Lesson.id == body.lessonId, Lesson.school_id == user.school_id))
         if lesson is None:
@@ -134,8 +140,10 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 school_id=int(user.school_id), teacher_id=int(user.id), lesson=lesson_data,
                 grade=getattr(program, "grade", ""), stages=stages_for(course_type),
                 questions=rehearsal_questions,
-                persona=body.persona, llm_call=llm(db, user),
+                llm_call=llm(db, user),
             )
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
@@ -147,29 +155,39 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     @router.post("/{session_id}/stage")
     def change_stage(session_id: str, body: StageBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        require_rehearsal_ai_egress()
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
             return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id), llm(db, user))
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
 
     @router.post("/{session_id}/reply")
     def reply(session_id: str, body: ReplyBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        require_rehearsal_ai_egress()
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
             return rehearsal.teacher_reply(session_id, body.text, int(user.school_id), int(user.id), llm(db, user))
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
     @router.post("/{session_id}/finish")
     def finish(session_id: str, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
+        require_rehearsal_ai_egress()
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
-        return rehearsal.finish_and_report(session_id, int(user.school_id), int(user.id), llm(db, user))
+        try:
+            return rehearsal.finish_and_report(session_id, int(user.school_id), int(user.id), llm(db, user))
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
 
     @router.post("/tts")
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
@@ -182,8 +200,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 "detail": "云端语音合成尚未获批，已切换浏览器朗读。",
             })
         try:
-            voice = "zh-CN-YunxiNeural" if body.persona == "careless" else "zh-CN-XiaoyiNeural"
-            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice=voice)
+            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice="zh-CN-XiaoyiNeural")
             return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         except Exception:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "语音合成暂不可用，请使用浏览器朗读。"})
