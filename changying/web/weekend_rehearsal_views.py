@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from changying.security.api_rate import AI_SPEECH_LIMITER, AI_TEXT_LIMITER
 from changying.services.guardian_consent import (
@@ -18,14 +18,22 @@ from changying.services.guardian_consent import (
 )
 from changying.services import weekend_rehearsal as rehearsal
 from changying.services.domestic_tts import synthesize_domestic_tts
-from changying.services.weekend_course_types import course_type_for
+from changying.services.weekend_course_types import course_type_for, practice_stage
 from changying.services.weekend_stages import stages_for
-from changying.web.weekend_courseware import items_of, register_courseware_table
+from changying.web.weekend_courseware import (
+    draft_practice_courseware_pages,
+    items_of,
+    practice_courseware_pages,
+    practice_courseware_sources,
+    register_courseware_table,
+    stage_pages,
+)
 from changying.web.weekend_rehearsal_pages import rehearsal_page_html
 
 
 class StartBody(BaseModel):
     lessonId: int
+    studentRole: str = "engaged"
 
 
 class StageBody(BaseModel):
@@ -36,7 +44,13 @@ class ReplyBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class StudentRoleBody(BaseModel):
+    role: str
+
+
 class TTSBody(BaseModel):
+    sessionId: str = Field(min_length=16, max_length=64)
+    messageId: str = Field(min_length=16, max_length=64)
     text: str = Field(min_length=1, max_length=1200)
 
 
@@ -64,13 +78,47 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             raise HTTPException(404, "没有找到这次演练") from None
 
     def llm(db: Any, user: Any):
-        def call(prompt: str, timeout: int) -> str:
-            return implementation._ai_call(db, user, "weekend_rehearsal", prompt, timeout=timeout)
+        def call(prompt: str, timeout: int, images: list[str] | None = None) -> str:
+            return implementation._ai_call(
+                db,
+                user,
+                "weekend_rehearsal",
+                prompt,
+                images=images,
+                timeout=timeout,
+            )
         return call
 
     def require_rehearsal_ai_egress() -> None:
         if not teaching_document_ai_egress_approved():
             raise HTTPException(403, TEACHING_DOCUMENT_EGRESS_DENIED_DETAIL)
+
+    def safe_options(raw: Any) -> list[str]:
+        try:
+            values = json.loads(raw or "[]")
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(values, list):
+            return []
+        return [str(value).strip()[:180] for value in values[:8] if str(value or "").strip()]
+
+    def safe_figure(raw: Any) -> dict[str, str] | None:
+        value = raw
+        if isinstance(raw, str):
+            try:
+                value = json.loads(raw or "{}")
+            except (TypeError, ValueError):
+                return None
+        if not isinstance(value, dict) or value.get("type") != "uploaded_image":
+            return None
+        data_url = rehearsal._safe_image_data_url(value.get("data_url") or value.get("dataUrl"))
+        if not data_url:
+            return None
+        return {
+            "type": "uploaded_image",
+            "data_url": data_url,
+            "alt": str(value.get("alt") or "本课题目插图")[:120],
+        }
 
     @router.post("/start")
     def start(body: StartBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -82,50 +130,245 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             raise HTTPException(404, "没有找到这节课")
         program = db.get(Program, lesson.program_id)
         course_type = course_type_for(db, implementation, lesson) or "general"
-        questions = db.scalars(select(Question).where(
-            Question.school_id == user.school_id, Question.lesson_id == lesson.id,
-            Question.active.is_(True), Question.stage != "removed",
-        ).order_by(Question.id).limit(12)).all()
-        rehearsal_questions = [{"stem": question.stem, "knowledge": question.knowledge} for question in questions]
+        question_filters = (
+            Question.school_id == user.school_id,
+            Question.lesson_id == lesson.id,
+        )
+        count_filters = (
+            *question_filters,
+            or_(Question.stage != "removed", Question.stage.is_(None)),
+        )
+        question_status_rows = db.execute(select(
+            Question.stage,
+            Question.active,
+            func.count(Question.id),
+        ).where(
+            *count_filters,
+        ).group_by(Question.stage, Question.active)).all()
+        question_stage_counts = [
+            (question_stage, bool(active), int(count or 0))
+            for question_stage, active, count in question_status_rows
+        ]
+        approved_question_count = sum(count for _, active, count in question_stage_counts if active)
+        pending_question_count = sum(count for _, active, count in question_stage_counts if not active)
+        practice_no = practice_stage(course_type)
+        selected_questions = {}
+        for stage in stages_for(course_type):
+            accepted_stages = {str(stage["no"])}
+            if stage["no"] == practice_no:
+                accepted_stages.update({"", "lesson"})
+            if (
+                course_type in {"math", "general"}
+                and stage.get("key") in {"review", "interact"}
+            ):
+                accepted_stages.add(str(practice_no))
+            stage_filter = Question.stage.in_(sorted(accepted_stages))
+            if stage["no"] == practice_no:
+                stage_filter = or_(
+                    stage_filter,
+                    Question.stage.is_(None),
+                )
+            rows = db.scalars(select(Question).where(
+                *question_filters,
+                Question.active.is_(True),
+                stage_filter,
+            ).order_by(Question.id).limit(24)).all()
+            for question in rows:
+                selected_questions[question.id] = question
+        questions = list(selected_questions.values())
+        rehearsal_questions = [{
+            "stage": str(question.stage or "lesson"),
+            "stem": question.stem,
+            "knowledge": question.knowledge,
+            "options": safe_options(question.options_json),
+            "figure": safe_figure(question.figure_json),
+        } for question in questions]
+        question_review = {
+            "approved_count": int(approved_question_count),
+            "pending_count": int(pending_question_count),
+            "approved_questions": [
+                {
+                    "stage": str(question.stage or "lesson"),
+                    "stem": str(question.stem or "").strip(),
+                    "knowledge": str(question.knowledge or "").strip(),
+                    "options": safe_options(question.options_json),
+                }
+                for question in questions
+            ],
+        }
+        written_approved_count = 0
+        written_pending_count = 0
         written_table = implementation.Base.metadata.tables.get("weekend_written_questions")
         if written_table is not None:
-            written_rows = db.execute(select(written_table.c.stem).where(
+            written_rows = db.execute(select(
+                written_table.c.stem,
+                written_table.c.hints_json,
+            ).where(
                 written_table.c.school_id == user.school_id,
                 written_table.c.lesson_id == lesson.id,
                 written_table.c.session_id == 0,
-            ).order_by(written_table.c.id).limit(12)).all()
+                written_table.c.teacher_id == user.id,
+            ).order_by(written_table.c.id)).all()
             for row in written_rows:
-                if row.stem and str(row.stem).strip():
-                    rehearsal_questions.append({"stem": str(row.stem).strip(), "knowledge": getattr(lesson, "core_target", "") or ""})
-        if not rehearsal_questions and getattr(lesson, "examples_json", ""):
-            try:
-                for ex in json.loads(lesson.examples_json or "[]"):
-                    stem = ex.get("stem") or ex.get("question") or ex.get("text") if isinstance(ex, dict) else str(ex)
-                    if stem and str(stem).strip():
-                        rehearsal_questions.append({"stem": str(stem).strip(), "knowledge": getattr(lesson, "core_target", "") or ""})
-            except Exception:
-                pass
+                try:
+                    metadata = json.loads(row.hints_json or "{}")
+                except (TypeError, ValueError):
+                    metadata = {}
+                if isinstance(metadata, dict) and metadata.get("approved"):
+                    stem = str(row.stem or "").strip()
+                    if stem:
+                        question = {
+                            "stage": str(practice_no),
+                            "stem": stem,
+                            "knowledge": getattr(lesson, "core_target", "") or "",
+                            "options": [],
+                            "figure": safe_figure(metadata.get("figure")),
+                        }
+                        question_review["approved_count"] += 1
+                        written_approved_count += 1
+                        if len(rehearsal_questions) < 24:
+                            rehearsal_questions.append(question)
+                        if len(question_review["approved_questions"]) < 24:
+                            question_review["approved_questions"].append({
+                                key: value for key, value in question.items() if key != "figure"
+                            })
+                elif row.stem and str(row.stem).strip():
+                    question_review["pending_count"] += 1
+                    written_pending_count += 1
+        question_stage_counts.extend([
+            (str(practice_no), True, written_approved_count),
+            (str(practice_no), False, written_pending_count),
+        ])
+        question_review["by_stage"] = {}
+        for stage in stages_for(course_type):
+            stage_counts = {
+                active: sum(
+                    count for question_stage, row_active, count in question_stage_counts
+                    if row_active is active
+                    and rehearsal.question_matches_stage(question_stage, stage, course_type)
+                )
+                for active in (True, False)
+            }
+            stage_review_questions = [
+                item for item in question_review["approved_questions"]
+                if rehearsal.question_matches_stage(item.get("stage"), stage, course_type)
+            ]
+            question_review["by_stage"][str(stage["no"])] = {
+                "approved_count": stage_counts[True],
+                "pending_count": stage_counts[False],
+                "approved_questions": stage_review_questions,
+            }
         courseware_rows = db.execute(select(courseware_table).where(
             courseware_table.c.school_id == user.school_id,
             courseware_table.c.lesson_id == lesson.id,
-            courseware_table.c.approved_json.isnot(None),
         ).order_by(courseware_table.c.stage_no, courseware_table.c.id)).all()
+        courseware_teacher_id = (
+            int(courseware_rows[0].teacher_id) if courseware_rows else int(user.id)
+        )
+        source_pages_by_stage = {}
+        practice_sources = None
+
+        def source_pages(stage_no: int, draft: bool = False) -> list[str]:
+            cache_key = (stage_no, draft)
+            if cache_key not in source_pages_by_stage:
+                if stage_no == practice_no:
+                    source_pages_by_stage[cache_key] = (
+                        draft_practice_courseware_pages(
+                            implementation, db, lesson, courseware_teacher_id,
+                        )
+                        if draft
+                        else practice_courseware_pages(
+                            implementation, db, lesson, courseware_teacher_id,
+                        )
+                    )
+                else:
+                    source_pages_by_stage[cache_key] = stage_pages(
+                        lesson, stage_no, course_type,
+                    )
+            return source_pages_by_stage[cache_key]
+
+        def current_source_text(
+            stage_no: int,
+            page: Any,
+            *,
+            draft: bool = False,
+        ) -> str | None:
+            pages = source_pages(stage_no, draft)
+            if page is None:
+                return pages[0] if len(pages) == 1 else None
+            try:
+                page_index = int(page)
+            except (TypeError, ValueError):
+                return None
+            return pages[page_index] if 0 <= page_index < len(pages) else None
+
         approved_courseware = []
         for row in courseware_rows:
             for item in items_of(row, hydrate=False):
                 approved = item.get("approved")
-                if approved is None:
-                    continue
                 try:
                     stage_no = int(item.get("stage") or row.stage_no)
                 except (TypeError, ValueError):
                     continue
+                status = item.get("status")
+                current_text = current_source_text(stage_no, item.get("page"))
+                approved_text = str(
+                    item.get("approvedPageText")
+                    or (item.get("pageText") if status == "approved" else "")
+                    or ""
+                )
+                draft_text = str(item.get("pageText") or "") if status == "draft" else ""
+                approved_pages = source_pages(stage_no)
+                draft_pages = source_pages(stage_no, draft=True)
+                approved_current_text = current_source_text(stage_no, item.get("page"))
+                draft_current_text = current_source_text(
+                    stage_no, item.get("page"), draft=True,
+                )
+                source_linked = bool(approved_pages or draft_pages)
+                if item.get("page") is None and not approved_pages and approved_text:
+                    approved_current_text = approved_text
+                if item.get("page") is None and not draft_pages and draft_text:
+                    draft_current_text = draft_text
+                approved_is_current = bool(
+                    approved_current_text is not None
+                    and approved_text.strip() == approved_current_text.strip()
+                )
+                draft_is_current = bool(
+                    draft_current_text is not None
+                    and draft_text.strip() == draft_current_text.strip()
+                )
+                if stage_no == practice_no and item.get("page") is not None and approved_text:
+                    if practice_sources is None:
+                        practice_sources = practice_courseware_sources(
+                            implementation, db, lesson, courseware_teacher_id,
+                        )
+                    signatures = [
+                        signature for stem, signature in practice_sources
+                        if stem.strip() == approved_text.strip()
+                    ]
+                    approved_is_current = (
+                        approved_is_current
+                        and len(signatures) == 1
+                        and item.get("approvedAnswerBinding") == signatures[0]
+                    )
+                is_effective_approved = (
+                    status in {"approved", "draft"}
+                    and approved_is_current
+                    and isinstance(approved, dict)
+                )
+                params = item.get("params")
                 approved_courseware.append({
                     "stage": stage_no,
                     "page": item.get("page"),
-                    "status": item.get("status"),
-                    "page_text": str(item.get("approvedPageText") or item.get("pageText") or ""),
-                    "content": approved,
+                    "status": status,
+                    "page_text": approved_text,
+                    "current_page_text": current_text or "" if source_linked else "",
+                    "source_linked": source_linked,
+                    "approved_is_current": approved_is_current,
+                    "content": approved if is_effective_approved else None,
+                    "draft_page_text": draft_text,
+                    "draft_is_current": draft_is_current,
+                    "draft_content": params if status == "draft" and isinstance(params, dict) else None,
                 })
         lesson_data = {
             key: getattr(lesson, key, "") for key in (
@@ -133,13 +376,49 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 "reading_plan", "writing_plan", "closure_training",
             )
         }
+        lesson_data["program_id"] = int(lesson.program_id)
         lesson_data["course_type"] = course_type
         lesson_data["approved_courseware"] = approved_courseware
+        if course_type == "writing":
+            from changying.services.writing_lesson import writing_package
+
+            _, package = writing_package(implementation, db, lesson.id)
+            role_stages = {
+                "review": 1,
+                "model": 2,
+                "model_image": 2,
+                "picture": 3,
+                "method": 4,
+                "task": 5,
+                "feedback": 6,
+            }
+            package_nodes = package.get("nodes", []) if isinstance(package, dict) else []
+            lesson_data["writing_package_approved"] = bool(
+                isinstance(package, dict) and package.get("approved")
+            )
+            lesson_data["writing_package_review_status"] = (
+                "作文素材整包已审核"
+                if lesson_data["writing_package_approved"]
+                else "作文素材待审核"
+            )
+            lesson_data["writing_package_materials"] = [
+                {
+                    "stage": role_stages.get(node.get("role"), 0),
+                    "role": node.get("role"),
+                    "status": node.get("status") or "pending",
+                    "text": node.get("text") or "",
+                    "data_url": node.get("dataUrl") if node.get("kind") == "image" else "",
+                    "alt": node.get("alt") or node.get("role") or "作文图片素材",
+                }
+                for node in package_nodes
+                if isinstance(node, dict) and role_stages.get(node.get("role"))
+            ]
         try:
             return rehearsal.start_rehearsal(
                 school_id=int(user.school_id), teacher_id=int(user.id), lesson=lesson_data,
                 grade=getattr(program, "grade", ""), stages=stages_for(course_type),
-                questions=rehearsal_questions,
+                questions=rehearsal_questions, question_review=question_review,
+                student_role=body.studentRole,
                 llm_call=llm(db, user),
             )
         except rehearsal.RehearsalAIUnavailable as exc:
@@ -165,6 +444,21 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
 
+    @router.post("/{session_id}/role")
+    def change_role(session_id: str, body: StudentRoleBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
+        need(user, "teacher")
+        require_rehearsal_ai_egress()
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
+        owner(user, session_id)
+        try:
+            return rehearsal.change_student_role(
+                session_id, body.role, int(user.school_id), int(user.id), llm(db, user),
+            )
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
     @router.post("/{session_id}/reply")
     def reply(session_id: str, body: ReplyBody, user: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(user, "teacher")
@@ -188,10 +482,22 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             return rehearsal.finish_and_report(session_id, int(user.school_id), int(user.id), llm(db, user))
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     @router.post("/tts")
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
+        session = owner(user, body.sessionId)
+        is_student_reply = any(
+            message.get("id") == body.messageId
+            and message.get("role") == "student"
+            and message.get("source") == "ai"
+            and message.get("text") == body.text
+            for message in session.get("messages", [])
+        )
+        if not is_student_reply:
+            raise HTTPException(403, "只允许朗读本次演练中的模拟学生回复。")
         AI_SPEECH_LIMITER.check(user, "rehearsal_tts")
         if not teaching_document_ai_egress_approved():
             return JSONResponse({

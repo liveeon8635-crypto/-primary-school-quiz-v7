@@ -2,19 +2,50 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
+from copy import deepcopy
+from functools import wraps
+from inspect import signature
 from typing import Any, Callable
 
-from changying.services.weekend_stages import stage_content, stages_for
+from changying.services.weekend_stages import stages_for
 
 _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
 logger = logging.getLogger(__name__)
+_MAX_REHEARSAL_IMAGES = 2
+_MAX_REHEARSAL_IMAGE_BYTES = 900 * 1024
+_MAX_REHEARSAL_IMAGE_CHARS = 1_250_000
+_IMAGE_DATA_URL_RE = re.compile(
+    r"data:image/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}"
+)
+_TEACHER_ADVICE_RE = re.compile(
+    r"作为(?:老师|教师)|教学建议|课堂建议|教师建议|建议老师|建议教师|"
+    r"老师可以|教师可以|建议您|请老师|你可以让学生|引导学生"
+)
+
+STUDENT_PROFILES = {
+    "engaged": {
+        "label": "能跟上课程",
+        "guidance": "能尝试回答，并结合课件、例题或题目说出依据；理解后自然继续，不故意答错。",
+    },
+    "misconception": {
+        "label": "有常见疑问",
+        "guidance": "围绕当前材料提出一个合理的疑问；只有材料确实支持时才呈现常见误解，不能凭空编造错误。",
+    },
+    "hesitant": {
+        "label": "表达比较犹豫",
+        "guidance": "先用简短、略犹豫的话表达部分理解；教师追问后逐步说出材料依据，不反复只说不知道。",
+    },
+}
 
 
 class RehearsalAIUnavailable(RuntimeError):
@@ -25,9 +56,9 @@ _STAGE_MATERIAL_FIELDS = {
         "warmup": ("teacher_plan", "core_target"),
         "intro": ("core_target", "teacher_plan", "ppt_json"),
         "examples": ("examples_json", "teacher_plan"),
-        "practice": ("core_target", "teacher_plan"),
-        "review": ("core_target", "teacher_plan"),
-        "interact": ("teacher_plan", "core_target"),
+        "practice": (),
+        "review": (),
+        "interact": (),
         "homework": ("core_target", "closure_training"),
     },
     "reading": {
@@ -76,9 +107,44 @@ _FLOW_TERMS = (
 )
 
 
-def _question_for_stage(session: dict[str, Any]) -> dict[str, Any]:
-    questions = session.get("questions") or []
-    return questions[0] if questions else {}
+def _questions_for_stage(
+    session: dict[str, Any],
+    stage: dict[str, Any],
+) -> list[dict[str, Any]]:
+    course_type = str((session.get("lesson_context") or {}).get("course_type") or "math")
+    return [
+        item for item in session.get("questions", [])
+        if (
+            isinstance(item, dict)
+            and str(item.get("stem") or "").strip()
+            and question_matches_stage(item.get("stage"), stage, course_type)
+        )
+    ]
+
+
+def question_matches_stage(question_stage: Any, stage: dict[str, Any], course_type: str) -> bool:
+    from changying.services.weekend_course_types import practice_stage
+
+    course_type = "math" if course_type == "legacy" else course_type
+    try:
+        stage_no = int(stage.get("no") or 0)
+        practice_no = practice_stage(course_type)
+    except (TypeError, ValueError):
+        return False
+    raw_question_stage = str(question_stage or "lesson").strip().lower()
+    try:
+        assigned_stage = int(raw_question_stage)
+    except ValueError:
+        if raw_question_stage not in {"", "lesson"}:
+            return False
+        assigned_stage = practice_no
+    if stage_no == assigned_stage:
+        return True
+    return (
+        assigned_stage == practice_no
+        and course_type in {"math", "general"}
+        and stage.get("key") in {"review", "interact"}
+    )
 
 
 def _clean_lesson_content(raw: Any) -> list[str]:
@@ -86,8 +152,8 @@ def _clean_lesson_content(raw: Any) -> list[str]:
         lines = []
         for key in (
             "title", "heading", "stem", "question", "problem", "text", "body",
-            "passage", "material", "steps", "slides", "content", "prompt",
-            "caption", "description", "summary", "audioText", "cards", "rows",
+            "passage", "material", "slides", "steps", "content", "prompt", "subtitle",
+            "caption", "description", "summary", "audioText", "cards", "rows", "options",
             "labels", "boxes", "branches", "marks", "terms", "words", "phrase",
             "translation", "example", "alt", "figure", "stepFigures", "sourceFigure",
             "type", "shape", "center", "points", "width", "height", "base", "totalArea",
@@ -111,17 +177,135 @@ def _clean_lesson_content(raw: Any) -> list[str]:
         except (TypeError, ValueError):
             lines = re.split(r"[\r\n；]+", text)
     cleaned = []
+    in_answer_section = False
     for line in lines:
+        is_heading = bool(re.match(r"^\s*#{1,6}\s+", line))
+        if in_answer_section:
+            if not is_heading:
+                continue
+            in_answer_section = False
         line = re.sub(r"^\s*#{1,6}\s*", "", line).strip()
+        answer_marker = re.search(
+            r"(?:教师专用答案|参考答案|标准答案|正确答案|参考解答|答案|解析|"
+            r"评分要点|评分标准|教师备注|教师提示)\s*[:：]",
+            line,
+            flags=re.IGNORECASE,
+        )
+        if answer_marker:
+            prefix = line[:answer_marker.start()].strip()
+            if not prefix:
+                in_answer_section = True
+                continue
+            line = prefix
         line = re.sub(r"\(?\b\d+\s*[-–至到]\s*\d+\s*分钟\)?", "", line)
         line = re.sub(r"\(?\b\d+\s*分钟\)?", "", line)
-        if not line or line.startswith("#") or any(term in line for term in _FLOW_TERMS):
+        if not line or line.startswith("#") or line in _FLOW_TERMS:
             continue
-        if len(line) > 180:
-            line = line[:180]
+        if len(line) > 3000:
+            line = line[:3000]
         if line not in cleaned:
             cleaned.append(line)
     return cleaned
+
+
+def _writing_package_lines(items: Any, stage_no: int) -> list[str]:
+    lines = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("status") == "ignored":
+            continue
+        try:
+            if int(item.get("stage") or 0) != int(stage_no):
+                continue
+        except (TypeError, ValueError):
+            continue
+        lines.extend(_clean_lesson_content(item.get("text")))
+        if item.get("source"):
+            lines.extend(_clean_lesson_content(item.get("source")))
+        if _safe_image_data_url(item.get("data_url") or item.get("dataUrl")):
+            role = str(item.get("role") or "图片")
+            lines.append(f"本环节包含{role}图片素材，请结合图片内容模拟学生反应")
+    return list(dict.fromkeys(lines))
+
+
+def _safe_image_data_url(raw: Any) -> str:
+    value = str(raw or "")
+    if len(value) > _MAX_REHEARSAL_IMAGE_CHARS or not _IMAGE_DATA_URL_RE.fullmatch(value):
+        return ""
+    try:
+        payload = base64.b64decode(value.partition(",")[2], validate=True)
+    except (binascii.Error, ValueError):
+        return ""
+    if not payload or len(payload) > _MAX_REHEARSAL_IMAGE_BYTES:
+        return ""
+    return value
+
+
+def _image_materials(candidates: list[tuple[str, Any]]) -> list[dict[str, str]]:
+    images = []
+    seen = set()
+    pending = [(label, value, 0) for label, value in candidates]
+    while pending and len(images) < _MAX_REHEARSAL_IMAGES:
+        label, value, depth = pending.pop(0)
+        if depth > 8:
+            continue
+        if isinstance(value, dict):
+            data_url = _safe_image_data_url(value.get("data_url") or value.get("dataUrl"))
+            if data_url and data_url not in seen:
+                alt = str(value.get("alt") or value.get("caption") or label or "本环节图片")[:120]
+                images.append({"data_url": data_url, "label": str(label or "本环节图片")[:120], "alt": alt})
+                seen.add(data_url)
+            for key, child in value.items():
+                if isinstance(child, (dict, list)):
+                    pending.append((str(value.get("role") or label or key), child, depth + 1))
+        elif isinstance(value, list):
+            pending.extend((label, child, depth + 1) for child in value if isinstance(child, (dict, list)))
+    return images
+
+
+def _stage_image_materials(
+    courseware: Any,
+    writing_materials: Any,
+    questions: Any,
+    stage: dict[str, Any],
+    course_type: str,
+) -> list[dict[str, str]]:
+    stage_no = int(stage.get("no") or 0)
+    candidates: list[tuple[str, Any]] = []
+    stage_courseware = []
+    for item in courseware if isinstance(courseware, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            if int(item.get("stage") or 0) == stage_no:
+                stage_courseware.append(item)
+        except (TypeError, ValueError):
+            continue
+    has_current_approved = any(
+        item.get("status") in {"approved", "draft"}
+        and item.get("approved_is_current", True)
+        and isinstance(item.get("content"), dict)
+        for item in stage_courseware
+    )
+    for item in stage_courseware:
+        if has_current_approved:
+            if item.get("status") in {"approved", "draft"} and item.get("approved_is_current", True):
+                candidates.append(("已审核课件图示", item.get("content")))
+        elif item.get("status") == "draft" and item.get("draft_is_current", True):
+            candidates.append(("待审核课件草稿图示", item.get("draft_content")))
+    for item in writing_materials if isinstance(writing_materials, list) else []:
+        if not isinstance(item, dict) or item.get("status") == "ignored":
+            continue
+        try:
+            if int(item.get("stage") or 0) == stage_no:
+                candidates.append((str(item.get("role") or "作文素材图片"), item))
+        except (TypeError, ValueError):
+            continue
+    for item in questions if isinstance(questions, list) else []:
+        if isinstance(item, dict) and question_matches_stage(item.get("stage"), stage, course_type):
+            candidates.append(("已审核习题插图", item.get("figure")))
+    return _image_materials(candidates)
 
 
 def _approved_courseware_lines(items: Any, stage_no: int) -> list[str]:
@@ -134,29 +318,117 @@ def _approved_courseware_lines(items: Any, stage_no: int) -> list[str]:
                 continue
         except (TypeError, ValueError):
             continue
-        if item.get("status") != "approved" or not isinstance(
-            item.get("content", item.get("approved")), dict
-        ):
+        content = item.get("content")
+        is_live_approved = (
+            item.get("status") == "approved"
+            and item.get("approved_is_current", True)
+            and isinstance(content, dict)
+        )
+        is_previous_approved = (
+            item.get("status") == "draft"
+            and item.get("approved_is_current", True)
+            and isinstance(content, dict)
+        )
+        if not (is_live_approved or is_previous_approved):
             continue
         lines.extend(_clean_lesson_content(item.get("page_text")))
-        lines.extend(_clean_lesson_content(item.get("content", item.get("approved"))))
+        lines.extend(_clean_lesson_content(content))
     return list(dict.fromkeys(lines))
 
 
 def _has_approved_courseware(items: Any, stage_no: int) -> bool:
+    return bool(_approved_courseware_lines(items, stage_no))
+
+
+def _draft_courseware_lines(items: Any, stage_no: int) -> list[str]:
+    lines = []
     for item in items if isinstance(items, list) else []:
-        if (
-            not isinstance(item, dict)
-            or item.get("status") != "approved"
-            or not isinstance(item.get("content", item.get("approved")), dict)
-        ):
+        if not isinstance(item, dict) or item.get("status") != "draft":
             continue
         try:
-            if int(item.get("stage") or 0) == int(stage_no):
-                return True
+            if int(item.get("stage") or 0) != int(stage_no):
+                continue
         except (TypeError, ValueError):
             continue
-    return False
+        if not item.get("draft_is_current", True):
+            continue
+        draft_text = _clean_lesson_content(item.get("draft_page_text"))
+        draft_content = _clean_lesson_content(item.get("draft_content"))
+        if draft_text or draft_content:
+            lines.extend(draft_text)
+            lines.extend(draft_content)
+    return list(dict.fromkeys(lines))
+
+
+def _courseware_review(items: Any, stage_no: int) -> tuple[str, list[dict[str, Any]]]:
+    review_items = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            if int(item.get("stage") or 0) != int(stage_no):
+                continue
+        except (TypeError, ValueError):
+            continue
+        status = item.get("status")
+        approved_is_current = bool(item.get("approved_is_current", True))
+        draft_is_current = bool(item.get("draft_is_current", True))
+        approved_content = list(dict.fromkeys(
+            _clean_lesson_content(item.get("page_text"))
+            + _clean_lesson_content(item.get("content"))
+        ))
+        has_approved = (
+            bool(approved_content)
+            and status in {"approved", "draft"}
+            and approved_is_current
+        )
+        draft_content = list(dict.fromkeys(
+            _clean_lesson_content(item.get("draft_page_text"))
+            + _clean_lesson_content(item.get("draft_content"))
+        ))
+        has_draft = bool(draft_content) and status == "draft" and draft_is_current
+        if status == "approved" and has_approved:
+            label = (
+                "已审核通过"
+                if item.get("source_linked", True)
+                else "已审核通过；未关联教案页"
+            )
+        elif status == "approved" and not approved_is_current:
+            label = "教案已变化；原审核课件暂停使用，待复核"
+        elif status == "draft" and has_approved and has_draft:
+            label = "新草稿待审核；课堂仍使用旧审核版"
+        elif status == "draft" and has_draft and approved_content and not approved_is_current:
+            label = "待审核新稿；旧审核版因教案变化暂停使用"
+        elif status == "draft" and has_draft:
+            label = "待审核草稿；仅用于教师预演"
+        elif status == "draft" and has_approved:
+            label = "当前版本待审核；保留旧审核版"
+        elif status == "draft" and not draft_is_current:
+            label = "教案已变化；待更新草稿并重新审核"
+        elif status == "draft":
+            label = "待审核草稿；当前页内容为空"
+        else:
+            label = "审核状态待核对"
+        review_items.append({
+            "page": item.get("page"),
+            "status": status,
+            "label": label,
+            "current_text": str(item.get("current_page_text") or "")[:3000],
+            "approved_text": "；".join(approved_content) if has_approved else "",
+            "draft_text": "；".join(draft_content) if has_draft else "",
+        })
+    if not review_items:
+        return "未配置课件", []
+    labels = {item["label"] for item in review_items}
+    if labels == {"已审核通过"}:
+        return "已审核通过", review_items
+    if labels <= {"已审核通过", "已审核通过；未关联教案页"}:
+        return "已审核课件；部分未关联教案页", review_items
+    if "审核状态待核对" in labels:
+        return "有课件审核状态待核对", review_items
+    if any("待审核" in label for label in labels):
+        return "含待审核课件", review_items
+    return "已审核通过", review_items
 
 
 def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
@@ -175,23 +447,60 @@ def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
     if has_courseware:
         candidates.extend(courseware)
     else:
-        if key in {"warmup", "recall"}:
-            candidates.extend(_clean_lesson_content(session.get("lesson_title")))
+        candidates.extend(_draft_courseware_lines(approved_courseware, stage_no))
+        candidates.extend(_writing_package_lines(
+            context.get("writing_package_materials"),
+            stage_no,
+        ))
         for field in preferred_fields:
             candidates.extend(
-                item[:180]
+                item[:1200]
                 for item in _clean_lesson_content(context.get(field))[:3]
                 if not any(term in item for term in _FLOW_TERMS)
             )
         candidates.extend(prepared)
-    if key in {"practice", "review", "integrated_practice", "writing_practice"}:
-        question = _question_for_stage(session)
-        stem = str(question.get("stem") or "").strip()
-        if stem and (not has_courseware or any(stem in line or line in stem for line in courseware)):
-            candidates.extend(_clean_lesson_content(question.get("knowledge")))
-            candidates.append(stem[:180])
+    for image in stage.get("_images", []):
+        image_description = str(image.get("alt") or image.get("label") or "本环节图片").strip()
+        if image_description:
+            candidates.append(f"{image.get('label') or '本环节图片'}：{image_description}")
+    for question in _questions_for_stage(session, stage):
+        candidates.extend(_clean_lesson_content(question.get("knowledge")))
+        candidates.extend(_clean_lesson_content(question.get("stem"))[:1])
+        candidates.extend(_clean_lesson_content(question.get("options")))
     unique = list(dict.fromkeys(item for item in candidates if item))
-    return "；".join(unique)[:720]
+    return "；".join(unique)[:3600]
+
+
+def _material_status(session: dict[str, Any], stage: dict[str, Any]) -> str:
+    context = session.get("lesson_context") or {}
+    courseware = context.get("approved_courseware")
+    stage_no = stage.get("no") or 0
+    if _has_approved_courseware(courseware, stage_no):
+        return "已审核课件"
+    has_draft = bool(_draft_courseware_lines(courseware, stage_no))
+    has_questions = bool(_questions_for_stage(session, stage))
+    has_writing_material = bool(_writing_package_lines(
+        context.get("writing_package_materials"),
+        stage_no,
+    ))
+    course_type = str(context.get("course_type") or "")
+    if course_type == "legacy":
+        course_type = "math"
+    lesson_fields = _STAGE_MATERIAL_FIELDS.get(course_type, {}).get(str(stage.get("key")), ())
+    has_lesson_material = any(_clean_lesson_content(context.get(field)) for field in lesson_fields)
+    if has_draft and has_questions:
+        return "待审核课件草稿（仅教师预演）和已审核练习"
+    if has_draft:
+        return "待审核课件草稿（仅教师预演）"
+    if has_writing_material:
+        return f"{context.get('writing_package_review_status') or '作文素材待审核'}；仅供教师预演"
+    if has_questions and has_lesson_material:
+        return "教案材料和已审核练习；本环节课件未审核"
+    if has_questions:
+        return "已审核练习；本环节课件未审核"
+    if _stage_material(session, stage):
+        return "教案材料；本环节课件未审核"
+    return "本环节缺少可用内容"
 
 
 def _log_llm_failure(operation: str, llm_call: Callable[..., str] | None, exc: Exception | None = None) -> None:
@@ -209,11 +518,15 @@ def _invoke_ai(
     prompt: str,
     timeout: int,
     operation: str,
+    images: list[dict[str, str]] | None = None,
 ) -> str:
     if llm_call is None:
         _log_llm_failure(operation, llm_call)
         raise RehearsalAIUnavailable("网站课堂 AI 未配置或未获授权，当前无法进行模拟互动。")
     try:
+        image_data = [item["data_url"] for item in images or [] if item.get("data_url")]
+        if image_data:
+            return str(llm_call(prompt, timeout=timeout, images=image_data) or "").strip()
         return str(llm_call(prompt, timeout=timeout) or "").strip()
     except Exception as exc:
         _log_llm_failure(operation, llm_call, exc)
@@ -238,38 +551,60 @@ def _stage_prompt(
 ) -> tuple[str, str]:
     material = _stage_material(session, stage)
     material_for_prompt = material or "教师尚未提供可用于本环节的具体材料"
-    assistant_history = [
+    student_history = [
         item["text"] for item in session.get("messages", [])
-        if item.get("role") == "assistant" and item.get("stage") == stage.get("no")
+        if item.get("role") == "student" and item.get("stage") == stage.get("no")
     ][-5:]
     stage_goal = stage.get("goal") or stage.get("name") or "理解本课内容"
+    profile = STUDENT_PROFILES[session["student_role"]]
     prompt = (
-        "你是网站内置课堂 AI，是老师进行实时课堂演练的互动搭档；你不是学生角色、演员或虚构人物，也不替老师发言。"
+        "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。你不是老师、教学顾问或课堂助手。"
         f"年级：{session.get('grade') or '未设置'}；"
         f"课程：{session.get('lesson_title') or '未命名课次'}；学科：{session.get('subject') or '本课学科'}；"
         f"当前教学环节：{stage.get('name')}；环节目标：{stage_goal}；"
-        f"本环节已审核课件或对应备课材料：{material_for_prompt}\n"
-        f"此前课堂 AI 在本环节说过的话：{json.dumps(assistant_history, ensure_ascii=False)}\n"
-        "请给老师一个自然、具体的本环节开场回应：点出材料里的具体内容，并提供一个可继续展开的互动切入口，让老师开始讲解。"
-        "不要虚构学生反应、编造课堂事实、替老师作答或给出脱离本课的通用台词。"
-        "不要固定重复同一句，也不要每次都用提问收尾。材料不足时明确说明当前没看到什么。回复简洁自然，不超过120个字；"
-        "严禁复读题干、输出流程说明或引用其他环节的内容。只输出要说的话。"
+        f"模拟学生角色：{profile['label']}；行为：{profile['guidance']}\n"
+        f"当前可见材料（状态：{_material_status(session, stage)}）：{material_for_prompt}\n"
+        f"此前模拟学生在本环节说过的话：{json.dumps(student_history, ensure_ascii=False)}\n"
+        "请以学生第一人称自然开口，说出与当前材料具体相关的一句话，可以是观察、尝试回答或真实疑问，给老师一个开始讲解的机会。"
+        "只模拟合理的学生表达，不给教师建议、不讲授答案、不编造真实学生或课堂事实。"
+        "不要复读题干或课件原句，不要固定说“我不懂”，不要连续重复同一意思。"
+        "若材料不足以支持具体发言，要如实说当前材料不够，不能凭课程标题猜内容。"
+        "回复简洁口语化，不超过120个字；只输出学生说的话。"
     )
-    candidate = _invoke_ai(llm_call, prompt, 12, "stage opening").strip().strip('"“”')
+    candidate = _invoke_ai(
+        llm_call,
+        prompt,
+        12,
+        "stage opening",
+        stage.get("_images"),
+    ).strip().strip('"“”')
     if (
         not candidate
         or len(candidate) > 120
-        or _assistant_line_repeats(candidate, assistant_history)
+        or _assistant_line_repeats(candidate, student_history)
+        or _TEACHER_ADVICE_RE.search(candidate)
     ):
         _log_llm_failure("stage opening", llm_call)
         raise RehearsalAIUnavailable("课堂 AI 回复不符合当前演练要求，请重试。")
     return candidate, "ai"
 
 
-def _assistant_message(session: dict[str, Any], stage: dict[str, Any], llm_call: Callable[..., str] | None = None) -> dict[str, Any]:
+def _assistant_message(
+    session: dict[str, Any],
+    stage: dict[str, Any],
+    llm_call: Callable[..., str] | None = None,
+) -> dict[str, Any] | None:
+    if not _stage_material(session, stage):
+        return None
     text, source = _stage_prompt(session, stage, llm_call)
-    message = {"role": "assistant", "stage": stage["no"], "text": text, "source": source}
-    session["messages"].append(message)
+    message = {
+        "id": uuid.uuid4().hex,
+        "role": "student",
+        "profile": session["student_role"],
+        "stage": stage["no"],
+        "text": text,
+        "source": source,
+    }
     return message
 
 
@@ -281,6 +616,8 @@ def start_rehearsal(
     grade: Any,
     stages: list[dict[str, Any]] | None = None,
     questions: list[dict[str, Any]] | None = None,
+    question_review: dict[str, Any] | None = None,
+    student_role: str = "engaged",
     llm_call: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
     subject = str(lesson.get("subject") or "").strip()
@@ -294,31 +631,142 @@ def start_rehearsal(
             course_type = "general"
     elif course_type not in {"math", "legacy", "reading", "writing", "english", "general"}:
         course_type = "general"
+    if student_role not in STUDENT_PROFILES:
+        raise ValueError("请选择有效的模拟学生角色")
+    material_course_type = "math" if course_type == "legacy" else course_type
     course_stages = stages or stages_for(course_type)
     course_stages = [dict(stage) for stage in course_stages]
     if not course_stages:
         raise ValueError("该课次没有可用的教学环节")
+    material_keys = (
+        "teacher_plan", "ppt_json", "examples_json", "reading_plan", "writing_plan",
+        "closure_training",
+    )
+    writing_materials = lesson.get("writing_package_materials") or []
+    has_lesson_material = any(_clean_lesson_content(lesson.get(key)) for key in material_keys)
+    has_lesson_material = has_lesson_material or any(
+        isinstance(item, dict)
+        and item.get("status") != "ignored"
+        and (
+            _clean_lesson_content(item.get("text"))
+            or _safe_image_data_url(item.get("data_url") or item.get("dataUrl"))
+        )
+        for item in writing_materials
+    )
+    courseware_items = lesson.get("approved_courseware") or []
+    has_courseware_material = any(
+        _approved_courseware_lines(courseware_items, stage["no"])
+        or _draft_courseware_lines(courseware_items, stage["no"])
+        for stage in course_stages
+    )
+    has_question_material = any(
+        isinstance(item, dict) and _clean_lesson_content(item.get("stem"))
+        for item in (questions or [])
+    )
+    if not (has_lesson_material or has_courseware_material or has_question_material):
+        raise ValueError("本课没有可预演的教案、课件或已审核习题，请先回周末课备课补充真实内容。")
     now = time.monotonic()
     session_id = uuid.uuid4().hex
     for stage in course_stages:
         approved_courseware = lesson.get("approved_courseware")
         has_courseware = _has_approved_courseware(approved_courseware, stage["no"])
         courseware_lines = _approved_courseware_lines(approved_courseware, stage["no"])
-        lines = (
-            courseware_lines
-            if has_courseware
-            else _clean_lesson_content(stage_content(stage["no"], lesson, course_type))
+        draft_lines = _draft_courseware_lines(approved_courseware, stage["no"])
+        lines = list(courseware_lines if has_courseware else draft_lines)
+        lesson_lines = []
+        if not lines:
+            lesson_lines.extend(_writing_package_lines(
+                writing_materials,
+                stage["no"],
+            ))
+            for field in _STAGE_MATERIAL_FIELDS.get(material_course_type, {}).get(str(stage.get("key")), ()):
+                lesson_lines.extend(_clean_lesson_content(lesson.get(field))[:3])
+            lines.extend(lesson_lines)
+        stage_questions = _questions_for_stage({
+            "questions": questions or [],
+            "lesson_context": {"course_type": material_course_type},
+        }, stage)
+        for question in stage_questions:
+            question_parts = (
+                _clean_lesson_content(question.get("knowledge"))
+                + _clean_lesson_content(question.get("stem"))
+            )
+            options = _clean_lesson_content(question.get("options"))
+            if options:
+                question_parts.append("选项：" + "；".join(options))
+            if question_parts:
+                lines.append("；".join(question_parts))
+        stage["material"] = "；".join(lines)[:3600]
+        stage["_images"] = _stage_image_materials(
+            approved_courseware,
+            writing_materials,
+            questions or [],
+            stage,
+            material_course_type,
         )
-        stage["material"] = "；".join(lines[:8])[:600]
+        if stage["_images"] and not stage["material"]:
+            stage["material"] = "；".join(
+                str(item.get("alt") or item.get("label") or "本环节图片")
+                for item in stage["_images"]
+            )[:3600]
         stage["has_approved_courseware"] = has_courseware
+        stage["lesson_material_review_items"] = [
+            {
+                "role": item.get("role") or "未分类",
+                "label": (
+                    "已忽略（不参与模拟）" if item.get("status") == "ignored"
+                    else "已确认" if item.get("status") == "confirmed"
+                    and lesson.get("writing_package_approved")
+                    else "已逐项确认；整包待审核" if item.get("status") == "confirmed"
+                    else "待确认草稿；仅供教师预演"
+                ),
+                "text": str(item.get("text") or "")[:3000],
+            }
+            for item in writing_materials
+            if isinstance(item, dict) and int(item.get("stage") or 0) == int(stage["no"])
+        ]
+        stage["courseware_review_status"], stage["courseware_review_items"] = _courseware_review(
+            approved_courseware, stage["no"],
+        )
+        stage["material_status"] = (
+            (
+                "已审核课件" if stage["courseware_review_status"] == "已审核通过"
+                else "已审核课件；部分课件页未关联教案"
+            ) if has_courseware
+            else "待审核课件草稿（仅教师预演）和已审核练习" if draft_lines and stage_questions
+            else "待审核课件草稿（仅教师预演）" if draft_lines
+            else (
+                str(lesson.get("writing_package_review_status") or "作文素材待审核")
+                + ("和已审核练习" if stage_questions else "")
+                + "；仅供教师预演"
+            ) if _writing_package_lines(writing_materials, stage["no"])
+            else "教案材料和已审核练习；本环节课件未审核" if lesson_lines and stage_questions
+            else "已审核练习；本环节课件未审核" if stage_questions
+            else "教案材料；本环节课件未审核" if lesson_lines
+            else "本环节缺少可用内容"
+        )
+        stage["question_review"] = (
+            (question_review or {}).get("by_stage", {}).get(str(stage["no"]), {
+                "approved_count": 0,
+                "pending_count": 0,
+                "approved_questions": [],
+            })
+        )
     session = {
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
-        "lesson_id": int(lesson["id"]), "subject": str(lesson.get("subject") or ""),
+        "lesson_id": int(lesson["id"]), "program_id": int(lesson.get("program_id") or 0),
+        "subject": str(lesson.get("subject") or ""),
+        "course_type": course_type,
         "grade": grade, "lesson_title": str(lesson.get("title") or "未命名课次"),
+        "student_role": student_role,
+        "student_role_label": STUDENT_PROFILES[student_role]["label"],
         "stages": course_stages, "current_stage": 1,
         "messages": [], "stage_timings": [], "status": "active",
+        "question_review": question_review or {},
         "report": None, "started_at": now, "_stage_started_at": now,
         "_stage_revision": 0,
+        "_turn_revision": 0,
+        "_lock": threading.RLock(),
         "lesson_context": {
             key: str(course_type if key == "course_type" else lesson.get(key) or "")[:1600]
             for key in (
@@ -328,17 +776,28 @@ def start_rehearsal(
         },
         "questions": list(questions or []),
     }
+    session["lesson_context"]["writing_package_materials"] = [
+        item for item in writing_materials if isinstance(item, dict)
+    ][:48]
+    session["lesson_context"]["writing_package_review_status"] = str(
+        lesson.get("writing_package_review_status") or ""
+    )[:120]
     session["lesson_context"]["approved_courseware"] = [
         item for item in lesson.get("approved_courseware", [])
         if isinstance(item, dict)
     ][:48]
     with _LOCK:
         _SESSIONS[session_id] = session
-        try:
-            _assistant_message(session, course_stages[0], llm_call)
-        except Exception:
+    try:
+        with session["_lock"]:
+            first_message = _assistant_message(session, course_stages[0], llm_call)
+            if first_message:
+                session["messages"].append(first_message)
+    except Exception:
+        with _LOCK:
             _SESSIONS.pop(session_id, None)
-            raise
+        raise
+    with session["_lock"]:
         return _public_session(session)
 
 
@@ -349,15 +808,58 @@ def _owned_session(session_id: str, school_id: int, teacher_id: int) -> dict[str
     return session
 
 
-def _public_session(session: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in session.items() if not key.startswith("_") and key not in {"lesson_context", "questions"}}
-
-
-def get_rehearsal(session_id: str, school_id: int, teacher_id: int) -> dict[str, Any]:
+@contextmanager
+def _locked_session(session_id: str, school_id: int, teacher_id: int):
     with _LOCK:
-        return _public_session(_owned_session(session_id, school_id, teacher_id))
+        session = _owned_session(session_id, school_id, teacher_id)
+        session_lock = session["_lock"]
+    with session_lock:
+        yield session
 
 
+def _serialize_session_operation(function: Callable[..., Any]) -> Callable[..., Any]:
+    operation_signature = signature(function)
+
+    @wraps(function)
+    def serialized(session_id: str, *args: Any, **kwargs: Any) -> Any:
+        bound = operation_signature.bind(session_id, *args, **kwargs)
+        with _locked_session(
+            session_id,
+            int(bound.arguments["school_id"]),
+            int(bound.arguments["teacher_id"]),
+        ):
+            return function(session_id, *args, **kwargs)
+
+    return serialized
+
+
+def _public_session(session: dict[str, Any]) -> dict[str, Any]:
+    public = {
+        key: deepcopy(value)
+        for key, value in session.items()
+        if not key.startswith("_") and key not in {"lesson_context", "questions"}
+    }
+    current_stage = int(session.get("current_stage") or 0)
+    if 1 <= current_stage <= len(session.get("stages", [])):
+        public["current_stage_images"] = deepcopy(
+            session["stages"][current_stage - 1].get("_images", [])
+        )
+    else:
+        public["current_stage_images"] = []
+    public["stages"] = [
+        {key: deepcopy(value) for key, value in stage.items() if not key.startswith("_")}
+        for stage in session.get("stages", [])
+    ]
+    return public
+
+
+@_serialize_session_operation
+def get_rehearsal(session_id: str, school_id: int, teacher_id: int) -> dict[str, Any]:
+    with _locked_session(session_id, school_id, teacher_id) as session:
+        return _public_session(session)
+
+
+@_serialize_session_operation
 def advance_stage(
     session_id: str,
     target_stage: int,
@@ -365,8 +867,7 @@ def advance_stage(
     teacher_id: int,
     llm_call: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
-    with _LOCK:
-        session = _owned_session(session_id, school_id, teacher_id)
+    with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] != "active":
             raise ValueError("演练已结束")
         if not 1 <= int(target_stage) <= len(session["stages"]):
@@ -374,6 +875,7 @@ def advance_stage(
         now = time.monotonic()
         previous_stage = session["current_stage"]
         previous_revision = int(session.get("_stage_revision") or 0)
+        previous_turn_revision = int(session.get("_turn_revision") or 0)
         previous_started = session["_stage_started_at"]
         previous_timing_count = len(session["stage_timings"])
         previous_message_count = len(session["messages"])
@@ -383,15 +885,52 @@ def advance_stage(
         })
         session["current_stage"] = int(target_stage)
         session["_stage_revision"] = previous_revision + 1
+        session["_turn_revision"] = previous_turn_revision + 1
         session["_stage_started_at"] = now
         try:
-            _assistant_message(session, session["stages"][int(target_stage) - 1], llm_call)
+            message = _assistant_message(session, session["stages"][int(target_stage) - 1], llm_call)
+            if message:
+                session["messages"].append(message)
         except Exception:
             session["current_stage"] = previous_stage
             session["_stage_revision"] = previous_revision
+            session["_turn_revision"] = previous_turn_revision
             session["_stage_started_at"] = previous_started
             del session["stage_timings"][previous_timing_count:]
             del session["messages"][previous_message_count:]
+            raise
+        return _public_session(session)
+
+
+@_serialize_session_operation
+def change_student_role(
+    session_id: str,
+    student_role: str,
+    school_id: int,
+    teacher_id: int,
+    llm_call: Callable[..., str] | None = None,
+) -> dict[str, Any]:
+    if student_role not in STUDENT_PROFILES:
+        raise ValueError("请选择有效的模拟学生角色")
+    with _locked_session(session_id, school_id, teacher_id) as session:
+        if session["status"] != "active":
+            raise ValueError("演练已结束")
+        previous_role = session["student_role"]
+        previous_label = session["student_role_label"]
+        previous_turn_revision = int(session.get("_turn_revision") or 0)
+        previous_count = len(session["messages"])
+        session["student_role"] = student_role
+        session["student_role_label"] = STUDENT_PROFILES[student_role]["label"]
+        session["_turn_revision"] = previous_turn_revision + 1
+        try:
+            message = _assistant_message(session, session["stages"][session["current_stage"] - 1], llm_call)
+            if message:
+                session["messages"].append(message)
+        except Exception:
+            session["student_role"] = previous_role
+            session["student_role_label"] = previous_label
+            session["_turn_revision"] = previous_turn_revision
+            del session["messages"][previous_count:]
             raise
         return _public_session(session)
 
@@ -406,52 +945,73 @@ def teacher_reply(
     text = (teacher_text or "").strip()
     if not text or len(text) > 2000:
         raise ValueError("回答需为 1 至 2000 字")
-    with _LOCK:
-        session = _owned_session(session_id, school_id, teacher_id)
+    with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] != "active":
             raise ValueError("演练已结束")
         reply_stage = int(session["current_stage"])
-        stage_revision = int(session.get("_stage_revision") or 0)
-        teacher_message = {"role": "teacher", "stage": reply_stage, "text": text}
-        session["messages"].append(teacher_message)
+        reply_role = session["student_role"]
         stage = session["stages"][reply_stage - 1]
+        if not _stage_material(session, stage):
+            raise ValueError("本环节没有可供预演的教案、课件或已审核习题，请补充本环节材料或切换到有内容的环节。")
+        stage_revision = int(session.get("_stage_revision") or 0)
+        session["_turn_revision"] = int(session.get("_turn_revision") or 0) + 1
+        turn_revision = session["_turn_revision"]
+        teacher_message = {
+            "id": uuid.uuid4().hex,
+            "role": "teacher",
+            "stage": reply_stage,
+            "text": text,
+        }
+        session["messages"].append(teacher_message)
         recent = [
             item for item in session["messages"]
             if item.get("stage") == reply_stage
         ][-6:]
-        prior_assistant_texts = [
+        prior_student_texts = [
             item["text"] for item in session["messages"]
-            if item.get("role") == "assistant" and item.get("stage") == reply_stage
+            if item.get("role") == "student" and item.get("stage") == reply_stage
         ]
         material = _stage_material(session, stage)
-        material_for_prompt = material or "暂无本环节已审核课件或备课材料"
+        material_for_prompt = material or "本环节没有可供学生预演的具体内容"
+        profile = STUDENT_PROFILES[reply_role]
         prompt = (
-            "你是网站内置课堂 AI，是老师的课堂互动搭档，不扮演学生或其他人物。"
-            "只返回 JSON：{\"assistantText\":\"对老师说的口语回复\"}。"
-            "直接回应老师刚才说的话，结合当前课程材料与教学环节，给出有内容的回答、补充或下一步教学建议。"
-            "尽量点明材料中的具体概念、文本、例题或练习；不要只说“好的”“我明白了”，不要复述老师原话。"
-            "不虚构学生回答或课堂事实；材料不足时明确指出缺少什么。不要故意装傻或答错，不要固定每轮都提问。"
-            "回复自然、适合播报，长度不超过160字。"
+            "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。"
+            "只返回 JSON：{\"studentText\":\"模拟学生说的口语回复\"}。"
+            "直接回应老师刚才的话，以学生第一人称表达对当前环节内容的理解、具体疑问或尝试。"
+            "依据当前材料的原文、概念或题目作答，不替老师讲课、不评价老师、不提出教学建议。"
+            "已讲清时自然展示理解；确有歧义时才追问；有常见疑问角色只呈现与材料相符的疑惑，不凭空答错。"
+            "表达犹豫角色逐步说出部分理解，不连续说“我不知道”。不要复读老师原话或固定重复同一句。"
+            "材料不足时明确说还没看到本环节具体内容，不根据课名猜测。"
+            f"模拟学生角色：{profile['label']}；行为：{profile['guidance']}。"
+            "回复口语自然，长度不超过160字。"
             f"\n课程：{session['lesson_title']}；学科：{session['subject']}；年级：{session['grade']}；阶段：{stage['name']}；"
-            f"阶段目标：{stage.get('goal') or ''}；阶段材料：{material_for_prompt}；"
-            "只围绕当前环节材料回应，不提前借用其他环节的内容。"
+            f"阶段目标：{stage.get('goal') or ''}；材料审核状态：{_material_status(session, stage)}；"
+            f"阶段材料：{material_for_prompt}；"
+            "草稿只供教师预演，不代表学生当前已看到；只能按草稿内容模拟学习反应。只围绕当前环节材料回应，不提前借用其他环节内容。"
             f"\n最近对话：{json.dumps(recent, ensure_ascii=False)}"
         )
     result = None
     llm_failure = None
     if llm_call:
         try:
-            raw = llm_call(prompt, timeout=12)
+            raw = _invoke_ai(
+                llm_call,
+                prompt,
+                12,
+                "teacher reply",
+                stage.get("_images"),
+            )
             candidate = json.loads(raw)
-            assistant_text = str(candidate.get("assistantText") or "").strip() if isinstance(candidate, dict) else ""
+            student_text = str(candidate.get("studentText") or "").strip() if isinstance(candidate, dict) else ""
             if (
                 isinstance(candidate, dict)
-                and assistant_text
-                and len(assistant_text) <= 160
-                and not _assistant_line_repeats(assistant_text, prior_assistant_texts)
+                and student_text
+                and len(student_text) <= 160
+                and not _assistant_line_repeats(student_text, prior_student_texts)
+                and not _TEACHER_ADVICE_RE.search(student_text)
             ):
                 result = {
-                    "assistantText": assistant_text,
+                    "studentText": student_text,
                     "source": "ai",
                 }
             else:
@@ -461,24 +1021,33 @@ def teacher_reply(
             result = None
     if result is None:
         _log_llm_failure("teacher reply", llm_call, llm_failure)
-        with _LOCK:
-            session = _owned_session(session_id, school_id, teacher_id)
-            if session["messages"] and session["messages"][-1] is teacher_message:
-                session["messages"].pop()
+        with _locked_session(session_id, school_id, teacher_id) as session:
+            session["messages"] = [
+                item for item in session["messages"] if item is not teacher_message
+            ]
         raise RehearsalAIUnavailable("网站课堂 AI 未返回符合当前课程内容的回复，请重试。")
-    with _LOCK:
-        session = _owned_session(session_id, school_id, teacher_id)
+    with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] != "active":
+            session["messages"] = [
+                item for item in session["messages"] if item is not teacher_message
+            ]
             raise ValueError("演练已结束")
         if (
             int(session["current_stage"]) != reply_stage
             or int(session.get("_stage_revision") or 0) != stage_revision
+            or session["student_role"] != reply_role
+            or int(session.get("_turn_revision") or 0) != turn_revision
         ):
-            raise ValueError("环节已变化，请重新发送本轮回答")
+            session["messages"] = [
+                item for item in session["messages"] if item is not teacher_message
+            ]
+            raise ValueError("环节或模拟学生角色已变化，请重新发送本轮回答")
         session["messages"].append({
-            "role": "assistant",
+            "role": "student",
+            "id": uuid.uuid4().hex,
+            "profile": reply_role,
             "stage": reply_stage,
-            "text": result["assistantText"],
+            "text": result["studentText"],
             "source": result["source"],
         })
         return {**result, "session": _public_session(session)}
@@ -526,28 +1095,76 @@ def _validated_report(candidate: Any) -> dict[str, Any] | None:
     }
 
 
+@_serialize_session_operation
 def finish_and_report(
     session_id: str,
     school_id: int,
     teacher_id: int,
     llm_call: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
-    with _LOCK:
-        session = _owned_session(session_id, school_id, teacher_id)
+    with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] == "finished":
             return _public_session(session)
+        if session["status"] != "active":
+            raise ValueError("演练正在生成报告，请稍后重试")
         now = time.monotonic()
         final_timing = {
             "stage": session["current_stage"],
             "seconds": max(0, round(now - session["_stage_started_at"])),
         }
         timings = [*session["stage_timings"], final_timing]
-        transcript = json.dumps({"messages": session["messages"], "stage_timings": timings}, ensure_ascii=False)
+        review_context = {
+            "lesson_title": session["lesson_title"],
+            "subject": session["subject"],
+            "grade": session["grade"],
+            "student_role": session["student_role_label"],
+            "stages": [
+                {
+                    "stage": stage["no"],
+                    "name": stage["name"],
+                    "goal": stage.get("goal") or "",
+                    "material_status": stage.get("material_status") or "",
+                    "material_used_for_simulation": (stage.get("material") or "")[:500],
+                    "courseware_review_status": stage.get("courseware_review_status") or "",
+                    "courseware_pages": [
+                        {
+                            "page": item.get("page"),
+                            "review_label": item.get("label") or "",
+                        }
+                        for item in stage.get("courseware_review_items", [])
+                    ],
+                }
+                for stage in session["stages"]
+            ],
+            "question_review": {
+                "approved_count": session.get("question_review", {}).get("approved_count", 0),
+                "pending_count": session.get("question_review", {}).get("pending_count", 0),
+            },
+            "messages": session["messages"],
+            "stage_timings": timings,
+        }
+        messages = review_context["messages"]
+        retained_messages = []
+        retained_size = 0
+        for message in reversed(messages):
+            encoded = json.dumps(message, ensure_ascii=False)
+            if retained_messages and retained_size + len(encoded) > 8000:
+                break
+            retained_messages.append(message)
+            retained_size += len(encoded)
+        review_context["messages"] = list(reversed(retained_messages))
+        if len(retained_messages) < len(messages):
+            review_context["older_messages_omitted"] = len(messages) - len(retained_messages)
+        report_turn_revision = int(session.get("_turn_revision") or 0)
+        session["status"] = "finishing"
+        transcript = json.dumps(review_context, ensure_ascii=False)
         prompt = (
-            "请基于以下教师与课堂 AI 的演练逐字稿和阶段用时，返回 JSON，字段 overallScore、clarityScore、"
+            "请基于以下真实课次环节材料、课件审核标记、教师与模拟学生对话和阶段用时，返回 JSON，字段 overallScore、clarityScore、"
             "pacingScore、accuracyScore（0-100整数或 null）、strengths、improvements、sampleScripts。"
-            "没有明确教学材料依据时 accuracyScore 必须为 null；示范话术是给教师使用的课堂引导语，不要虚构学生发言。"
-            "评价需温和、具体，不臆测未出现的信息。\n" + transcript[:14000]
+            "accuracyScore 必须为 null；演练是 AI 模拟，不是真实学生证据。示范话术是给教师使用的课堂引导语。"
+            "评价需温和、具体，检查教师是否结合当前环节实际材料、是否按教学流程推进以及对模拟学生疑问的回应。"
+            "每条内容指出对应环节；不得把待审核课件说成已审核，不得用其他环节内容补当前环节，也不得推断学生真实掌握度。\n"
+            + transcript
         )
     report = None
     llm_failure = None
@@ -559,12 +1176,25 @@ def finish_and_report(
             report = None
     if llm_call and report is None:
         _log_llm_failure("report", llm_call, llm_failure or ValueError("报告结构无效"))
+        with _LOCK:
+            session = _owned_session(session_id, school_id, teacher_id)
+            if session["status"] == "finishing":
+                session["status"] = "active"
         raise RehearsalAIUnavailable("网站课堂 AI 未能生成有效的演练报告，请重试。")
     if llm_call is None:
         _log_llm_failure("report", llm_call)
+        with _LOCK:
+            session = _owned_session(session_id, school_id, teacher_id)
+            if session["status"] == "finishing":
+                session["status"] = "active"
         raise RehearsalAIUnavailable("网站课堂 AI 未配置或未获授权，无法生成演练报告。")
-    with _LOCK:
-        session = _owned_session(session_id, school_id, teacher_id)
+    with _locked_session(session_id, school_id, teacher_id) as session:
+        if (
+            session["status"] != "finishing"
+            or int(session.get("_turn_revision") or 0) != report_turn_revision
+        ):
+            session["status"] = "active"
+            raise ValueError("对话内容已变化，请重新生成报告")
         session["report"] = report
         session["stage_timings"] = timings
         session["status"] = "finished"

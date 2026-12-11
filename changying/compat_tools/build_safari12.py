@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -15,7 +16,7 @@ def collect_variant():
     # Startup feature flags must be set before app import in this fresh process.
     from app import app
     from changying.web.safari12 import SCRIPTS, script_key, normalize_script
-    paths = {'/v1/homework','/join','/v1/classroom-board/1','/v1/classroom-join-code/1','/','/new','/workbench','/start','/parent-accounts','/teacher/ai-settings','/parent/ai-consent-confirm','/classic?legacy=1','/classic?legacy=1&unified=1&from=v1','/classic?legacy=1&unified=1&page=syncLearning','/classic?legacy=1&embedded=1'}
+    paths = {'/v1/homework','/join','/v1/classroom-board/1','/v1/classroom-join-code/1','/','/new','/workbench','/start','/parent-accounts','/teacher/ai-settings','/parent/ai-consent-confirm','/weekend/rehearsal/101','/classic?legacy=1','/classic?legacy=1&unified=1&from=v1','/classic?legacy=1&unified=1&page=syncLearning','/classic?legacy=1&embedded=1'}
     def routes(router):
         for route in router.routes:
             nested = getattr(route, 'original_router', None)
@@ -43,8 +44,14 @@ def collect_variant():
 
 def collect():
     sources, coverage = {}, {}
-    for homework, quick_login in [('0','0'),('0','1'),('1','0'),('1','1')]:
-        env = dict(os.environ, HOMEWORK_ASSISTANT=homework, CLASSROOM_QUICK_LOGIN=quick_login, KNOWLEDGE_MAP='1')
+    for homework, quick_login, approved in product(('0', '1'), repeat=3):
+        env = dict(
+            os.environ,
+            HOMEWORK_ASSISTANT=homework,
+            CLASSROOM_QUICK_LOGIN=quick_login,
+            KNOWLEDGE_MAP='1',
+            TEACHING_DOCUMENT_AI_EGRESS_APPROVED=approved,
+        )
         result = subprocess.run(
             [sys.executable, '-m', 'changying.compat_tools.build_safari12', '--collect'],
             env=env, text=True, capture_output=True, check=True, timeout=90,
