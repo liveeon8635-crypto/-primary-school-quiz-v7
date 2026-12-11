@@ -8,23 +8,17 @@ import re
 import threading
 import time
 import uuid
-from difflib import SequenceMatcher
 from typing import Any, Callable
 
 from changying.services.weekend_stages import stage_content, stages_for
 
-PERSONAS = {
-    "curious": "认真、愿意探索，能说出已有理解，也会针对关键处追问的学生",
-    "careless": "通常能独立完成、偶尔快读漏掉条件，发现后愿意修正的学生",
-    "quiet": "先安静思考，得到鼓励后能简洁说出判断和依据的学生",
-}
 _SESSIONS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.RLock()
 logger = logging.getLogger(__name__)
 
-_KNOWN_REPEATED_STUDENT_LINES = (
-    "老师，我知道这一步要先看条件，可为什么换成这个数以后，结果就会不一样呢？",
-)
+
+class RehearsalAIUnavailable(RuntimeError):
+    pass
 
 _STUDENT_RESPONSE_FOCUS = {
     "math": {
@@ -82,50 +76,6 @@ _DEFAULT_STUDENT_RESPONSE_FOCUS = {
     "wrapup": "总结记住的内容和还要巩固的地方",
 }
 
-_FALLBACK_STAGE_TEMPLATES = {
-    "math": {
-        "warmup": "以前学过的内容我想起来了；看到“{topic}”，我觉得它和今天这节课有联系。",
-        "intro": "“{topic}”是今天要弄明白的，我现在理解成要先看清条件再动手。",
-        "examples": "例题里“{topic}”这部分我看懂了一点，还想知道第一步为什么这样安排。",
-        "practice": "题目里的“{topic}”我准备自己做一遍，做完再把结果放回题目里核对。",
-        "review": "回头检查“{topic}”这题时，我还要确认答案有没有回应题目真正问的事。",
-        "interact": "换个角度看“{topic}”，我想比较两种做法哪里相同、哪里不同。",
-        "homework": "今天“{topic}”这个方法我记下来了，回去想再找一道相似题练练。",
-    },
-    "reading": {
-        "recall": "以前学过的阅读方法我想起来了；读到“{topic}”，我会回原文找依据。",
-        "short_reading": "短文里“{topic}”这处线索我注意到了，想联系前后句说说它说明什么。",
-        "long_reading": "读到“{topic}”时，我把前后的事情连起来看，才好判断人物有什么变化。",
-        "key_points": "“{topic}”看起来是个关键线索，我想用原文里的句子说明自己的判断。",
-        "integrated_practice": "这道阅读题提到“{topic}”，我打算先找对应句子，再把理由说完整。",
-        "feedback": "今天我用“{topic}”练了找线索，回去还想试试能不能自己概括全文。",
-    },
-    "writing": {
-        "recall": "上次写作时我学过找细节；围绕“{topic}”，我想先定一个具体场景。",
-        "model": "范文里的“{topic}”让我看到细节怎么带出感受，我想学这个写法。",
-        "picture_writing": "看到“{topic}”的画面，我想到先写看见的东西，再补上动作和声音。",
-        "techniques": "我准备把“{topic}”写得更具体，用一个动作或对话让读者看见。",
-        "writing_practice": "围绕“{topic}”写一段时，我想先交代事情，再挑最有意思的细节展开。",
-        "feedback": "这次“{topic}”里我写出了一处细节，还想读读看它有没有表达出主题。",
-    },
-    "english": {
-        "warmup": "我还记得“{topic}”里的几个词，想试试用它们说一个完整句子。",
-        "vocab_dialogue": "“{topic}”里的词我想放进对话里用一用，再看看句子表达的意思。",
-        "reading_story": "读到“{topic}”时，我会找找前后句有什么线索，再说说发生了什么。",
-        "grammar_patterns": "这个句型我想拿“{topic}”里的词替换练习，再核对词序和意思。",
-        "integrated_practice": "这道练习里有“{topic}”，我先读懂内容，再按本课句型试着回答。",
-        "wrapup_feedback": "今天“{topic}”里的词句我记住了一些，回去还想再读一遍。",
-    },
-    "general": {
-        "warmup": "看到“{topic}”，我想起以前遇到过类似的情况，想把两次发现对照一下。",
-        "intro": "今天要了解的“{topic}”我有点印象，我先说说自己观察到的特点。",
-        "examples": "例子里的“{topic}”给了我线索，我想按顺序讲讲自己发现了什么。",
-        "practice": "我想按要求记录“{topic}”里的变化，再用材料中的现象说明理由。",
-        "review": "回看“{topic}”时，我想把刚才的判断和材料再对照一遍。",
-        "wrapup": "今天关于“{topic}”我记住了一个发现，还想找生活里的例子验证一下。",
-    },
-}
-
 _STAGE_MATERIAL_FIELDS = {
     "math": {
         "warmup": ("teacher_plan", "core_target"),
@@ -169,40 +119,6 @@ _STAGE_MATERIAL_FIELDS = {
         "wrapup": ("core_target", "closure_training"),
     },
 }
-
-_GENERIC_CONTEXT_ANCHORS = {
-    "本课", "本节", "老师", "学生", "材料", "内容", "任务", "环节",
-    "知识", "重点", "相关", "自己", "想法", "方法", "依据", "问题",
-    "因为", "所以", "先", "再", "可以", "觉得", "知道", "理解", "完成",
-    "回答", "作答", "观察", "说明", "回顾", "结合", "告诉", "试试",
-    "一个", "今天", "这一步", "怎么", "什么", "感觉", "结果", "原因",
-}
-
-_STAGE_RESPONSE_CUES = {
-    "warmup": ("上次", "上节", "以前", "想起", "记得", "回想", "复习"),
-    "recall": ("上次", "上节", "以前", "想起", "记得", "回想", "复习"),
-    "intro": ("明白", "理解", "意思", "重点", "表示", "学到", "就是说"),
-    "examples": ("例题", "示例", "第一步", "步骤", "依据", "我看到", "发现", "观察"),
-    "practice": ("题目", "条件", "尝试", "我试", "我先", "答案", "算出", "作答"),
-    "review": ("核对", "检查", "订正", "结果", "理由", "对照", "改正", "发现"),
-    "interact": ("比较", "相同", "不同", "另一种", "两种", "讨论", "同学", "大家"),
-    "homework": ("记住", "今天", "回去", "巩固", "练习", "作业", "还要"),
-    "short_reading": ("短文", "线索", "原文", "上下文", "句子", "人物", "段落"),
-    "long_reading": ("故事", "人物", "事件", "变化", "绘本", "情节", "前后"),
-    "key_points": ("阅读方法", "文本证据", "原文", "线索", "依据", "方法"),
-    "integrated_practice": ("练习", "题目", "作答", "回答", "文本", "依据", "完成"),
-    "feedback": ("收获", "满意", "练习", "还想", "修改", "复习", "学到"),
-    "model": ("范文", "表达", "细节", "写法", "句子", "作者"),
-    "picture_writing": ("画面", "图片", "场景", "动作", "看到", "细节"),
-    "techniques": ("写法", "方法", "句子", "动作", "对话", "细节"),
-    "writing_practice": ("主题", "写", "段落", "场景", "细节", "表达"),
-    "vocab_dialogue": ("词汇", "单词", "对话", "句子", "情景", "表达", "say ", "ask ", "answer "),
-    "reading_story": ("故事", "人物", "事件", "绘本", "发生", "前后"),
-    "grammar_patterns": ("句型", "语法", "词序", "问句", "回答", "句子", "what ", "where ", "can "),
-    "wrapup_feedback": ("收获", "记住", "词句", "练习", "总结", "反馈"),
-    "wrapup": ("总结", "收获", "巩固", "练习", "记住"),
-}
-
 
 _FLOW_TERMS = (
     "课程定位与节奏分配", "在自己的设备上独立完成", "请有代表性的同学讲解思路",
@@ -349,62 +265,6 @@ def _student_response_focus(session: dict[str, Any], stage: dict[str, Any]) -> s
     )
 
 
-def _has_context_anchor(candidate: str, sources: list[str]) -> bool:
-    normalized_candidate = re.sub(r"[\W_]+", "", candidate).casefold()
-    if not normalized_candidate:
-        return False
-    for source in sources:
-        for token in re.findall(r"[A-Za-z0-9]+|[\u4e00-\u9fff]{2,}", str(source or "")):
-            normalized_token = re.sub(r"[\W_]+", "", token).casefold()
-            if len(normalized_token) >= 3 and normalized_token in normalized_candidate:
-                return True
-            for width in (4, 3, 2):
-                for index in range(len(normalized_token) - width + 1):
-                    anchor = normalized_token[index:index + width]
-                    if anchor not in _GENERIC_CONTEXT_ANCHORS and anchor in normalized_candidate:
-                        return True
-    return False
-
-
-def _has_stage_response_cue(candidate: str, stage: dict[str, Any]) -> bool:
-    cues = _STAGE_RESPONSE_CUES.get(str(stage.get("key") or ""), ())
-    if not cues:
-        return True
-    normalized_candidate = candidate.casefold()
-    return any(cue.casefold() in normalized_candidate for cue in cues)
-
-
-def _fallback_stage_line(
-    session: dict[str, Any],
-    stage: dict[str, Any],
-    student_history: list[str],
-) -> str:
-    material = _stage_material(session, stage)
-    if not material:
-        return f"老师，我还没看到“{str(stage.get('name') or '本环节')[:8]}”的具体课件内容，可以给我看一下再回答吗？"
-    material_hint = (material.split("；", 1)[0] or session.get("lesson_title") or "本课材料")[:10]
-    context = session.get("lesson_context") or {}
-    course_type = str(context.get("course_type") or "general")
-    if course_type == "legacy":
-        course_type = "math"
-    stage_key = str(stage.get("key") or "")
-    template = (
-        _FALLBACK_STAGE_TEMPLATES.get(course_type, {}).get(stage_key)
-        or _FALLBACK_STAGE_TEMPLATES["general"].get(stage_key)
-        or "“{topic}”这一步我会按“{goal}”完成，再结合材料说清自己的依据。"
-    )
-    candidates = (template.format(topic=material_hint, goal=stage.get("goal") or "本环节任务"),)
-    start_index = (len(student_history) + int(stage.get("no") or 1)) % len(candidates)
-    for offset in range(len(candidates)):
-        candidate = candidates[(start_index + offset) % len(candidates)]
-        if not _student_line_repeats(candidate, student_history):
-            return candidate
-    return template.format(
-        topic=material_hint,
-        goal=stage.get("goal") or "本环节任务",
-    )
-
-
 def _log_llm_failure(operation: str, llm_call: Callable[..., str] | None, exc: Exception | None = None) -> None:
     if llm_call is None:
         reason = "caller_not_configured"
@@ -412,20 +272,32 @@ def _log_llm_failure(operation: str, llm_call: Callable[..., str] | None, exc: E
         reason = f"exception:{type(exc).__name__}"
     else:
         reason = "unusable_response"
-    logger.warning("Weekend rehearsal %s using local fallback (%s)", operation, reason)
+    logger.warning("Weekend rehearsal %s failed; no simulated reply was generated (%s)", operation, reason)
+
+
+def _invoke_ai(
+    llm_call: Callable[..., str] | None,
+    prompt: str,
+    timeout: int,
+    operation: str,
+) -> str:
+    if llm_call is None:
+        _log_llm_failure(operation, llm_call)
+        raise RehearsalAIUnavailable("网站课堂 AI 未配置或未获授权，当前无法进行模拟互动。")
+    try:
+        return str(llm_call(prompt, timeout=timeout) or "").strip()
+    except Exception as exc:
+        _log_llm_failure(operation, llm_call, exc)
+        raise RehearsalAIUnavailable("网站课堂 AI 调用失败，请重试。") from None
 
 
 def _student_line_repeats(candidate: str, previous_lines: list[str]) -> bool:
     normalized = re.sub(r"[\W_]+", "", candidate).casefold()
     if not normalized:
         return True
-    for previous in (*previous_lines, *_KNOWN_REPEATED_STUDENT_LINES):
+    for previous in previous_lines:
         prior = re.sub(r"[\W_]+", "", str(previous or "")).casefold()
         if normalized == prior:
-            return True
-        if min(len(normalized), len(prior)) >= 12 and SequenceMatcher(
-            None, normalized, prior, autojunk=False
-        ).ratio() >= 0.82:
             return True
     return False
 
@@ -448,36 +320,27 @@ def _stage_prompt(
     stage_goal = stage.get("goal") or stage.get("name") or "理解本课内容"
     response_focus = _student_response_focus(session, stage)
     prompt = (
-        f"请扮演小学{session.get('grade') or '五'}年级真人学生，学生人设是“{session['persona_description']}”。"
+        f"你是网站内置课堂 AI，参与老师的实时课堂演练。"
+        f"年级：{session.get('grade') or '未设置'}；"
         f"课程：{session.get('lesson_title') or '未命名课次'}；学科：{session.get('subject') or '本课学科'}；"
         f"当前教学环节：{stage.get('name')}；环节目标：{stage_goal}；"
-        f"本环节学生回应任务：{response_focus}；本环节教案材料或真题：{material_for_prompt}\n"
+        f"本环节学生回应任务：{response_focus}；本环节已审核课件或对应备课材料：{material_for_prompt}\n"
         f"此前学生说过的话：{json.dumps(recent_students, ensure_ascii=False)}\n"
-        "像真实小学生一样完成本环节回应任务，结合学科和材料自然表达理解、尝试、观察、依据或具体困惑。"
-        "结合本环节已审核课件或备课材料中的具体词语、数据、例句或细节作答，不借用其他环节的内容。"
-        "每次选合适的表达方式，不要每轮都提问，不要为了制造错题而故意装作不懂。"
-        "材料充足时至少提到其中一个具体细节；材料不足时说明还没看到具体材料并请老师出示，不要编造。"
-        "不得复用学生历史原句或固定的通用疑问模板，也不要说与当前环节无关的话。"
-        "只输出学生说的话，25至55个汉字；严禁复读整道题干，严禁出现#、分钟、括号时间或流程说明。"
+        "请直接对老师说话，给出自然、具体、像课堂学生会说的回应；结合当前环节材料并承接已有对话。"
+        "不要扮演固定人物，不装傻，不故意答错或装不懂，也不要每轮都提问。"
+        "材料不足时坦白说明看不到具体内容，不要编造。回复应简洁自然，不超过80个字；"
+        "严禁复读题干、输出流程说明或引用其他环节的内容。只输出要说的话。"
     )
-    if llm_call:
-        try:
-            candidate = str(llm_call(prompt, timeout=12)).strip().strip('"“”')
-            context_sources = [material]
-            if (
-                25 <= len(candidate) <= 55
-                and not _student_line_repeats(candidate, student_history)
-                and _has_context_anchor(candidate, context_sources)
-                and _has_stage_response_cue(candidate, stage)
-                and not any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS))
-            ):
-                return candidate, "ai"
-            _log_llm_failure("student turn", llm_call)
-        except Exception as exc:
-            _log_llm_failure("student turn", llm_call, exc)
-    else:
+    candidate = _invoke_ai(llm_call, prompt, 12, "student turn").strip().strip('"“”')
+    if (
+        not candidate
+        or len(candidate) > 80
+        or _student_line_repeats(candidate, student_history)
+        or any(token in candidate for token in ("#", "分钟", *_FLOW_TERMS))
+    ):
         _log_llm_failure("student turn", llm_call)
-    return _fallback_stage_line(session, stage, student_history), "local"
+        raise RehearsalAIUnavailable("课堂 AI 回复不符合当前演练要求，请重试。")
+    return candidate, "ai"
 
 
 def _submission(
@@ -487,100 +350,32 @@ def _submission(
 ) -> dict[str, Any]:
     question = _question_for_stage(session)
     stem = str(question.get("stem") or "本课关键知识练习").strip()[:180]
-    topic_lines = _clean_lesson_content(question.get("knowledge"))
-    if not topic_lines:
-        topic_lines = _clean_lesson_content(stage.get("material"))
-    topic = (topic_lines[0] if topic_lines else stem).strip(" ，。！？；:：")[:18] or stem[:18]
-    subject = str(session.get("subject") or "").strip()
-    course_type = str(session.get("lesson_context", {}).get("course_type") or "")
-    variant = (int(stage.get("no") or 1) + len(session.get("mock_submissions", []))) % 3
-    if course_type == "writing" or (
-        not course_type and stage.get("key") in {"model", "picture_writing", "techniques", "writing_practice"}
-    ):
-        answers = (
-            f"围绕“{topic}”，我先确定想写的场景，再补上具体细节和感受。",
-            f"写“{topic}”时，我先按事情发生的顺序组织内容，再挑一处细节展开。",
-            f"我先用“{topic}”写出一个完整片段，再检查它是否表达了主题。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未评价文章质量和表达效果。"
-    elif course_type == "reading" or (
-        not course_type and stage.get("key") in {"short_reading", "long_reading", "key_points"}
-    ):
-        answers = (
-            f"我先从“{topic}”找到相关线索，再用完整的话说明判断依据。",
-            f"围绕“{topic}”，我回到文本找句子，再结合上下文组织答案。",
-            f"我根据“{topic}”里的信息作出判断，并补上对应的原文依据。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未核验文本依据和答案完整性。"
-    elif course_type == "english" or subject in {"英语", "English", "english"}:
-        answers = (
-            f"我先读懂“{topic}”里的关键词，再用本课句型把意思说完整。",
-            f"看到“{topic}”，我先找关键词，再把它放进完整句子里表达。",
-            f"我用“{topic}”试着说一句自己的话，再核对词序和句意。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未核对语法、词序和句意。"
-    elif course_type in {"math", "legacy"} or subject in {"数学", "math"} or (
-        not course_type and not subject
-    ):
-        answers = (
-            f"做“{topic}”时，我先把已知条件列出来，再按题目要求选择方法。",
-            f"我先理清“{topic}”里的数量关系，再写出计算步骤并检查结果。",
-            f"围绕“{topic}”，我把题目条件和要解决的问题对应起来后再作答。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未核验计算结果。"
-    elif stage.get("key") in {"short_reading", "long_reading", "key_points"}:
-        answers = (
-            f"我先从“{topic}”找到相关线索，再用完整的话说明判断依据。",
-            f"围绕“{topic}”，我回到文本找句子，再结合上下文组织答案。",
-            f"我根据“{topic}”里的信息作出判断，并补上对应的原文依据。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未核验文本依据和答案完整性。"
-    else:
-        answers = (
-            f"我先根据“{topic}”整理已知信息，再按题目要求给出答案和依据。",
-            f"围绕“{topic}”，我把相关线索理清后写下自己的判断。",
-            f"我先用“{topic}”里的信息组织答案，再对照要求检查有没有漏项。",
-        )
-        answer = answers[variant]
-        feedback = "本地模式未核验答案正误和依据。"
-    answer_feedback = f"围绕“{topic}”的初步作答已生成；{feedback}"
-    if llm_call and question.get("stem"):
-        prompt = (
-            f"你是小学{session.get('grade') or '五'}年级{session.get('subject')}学生，按“{session['persona_description']}”的人设真实作答。"
-            f"当前环节是“{stage.get('name')}”，环节目标是“{stage.get('goal')}”，本课相关材料是“{topic}”。"
-            f"针对真题“{stem}”，返回 JSON，字段只有 answer。"
-            "answer 要结合题目和学科给出自然、具体的尝试，可以正确、部分正确或出现一种合理的小失误；不要为了制造错题而故意装不懂。"
-            "不要复述题干、不要评价正误、不要编造错因，也不要输出正确答案。"
-        )
-        try:
-            result = json.loads(llm_call(prompt, timeout=12))
-            if isinstance(result, dict) and result.get("answer"):
-                candidate_answer = str(result["answer"]).strip()[:120]
-                previous_answers = [
-                    item["answer"]
-                    for submission in session.get("mock_submissions", [])
-                    for item in submission.get("answers", [])
-                ]
-                if not _student_line_repeats(candidate_answer, previous_answers):
-                    answer = candidate_answer
-                    answer_feedback = "AI 生成的练习性模拟作答未经过系统判分，不能据此认定学生答错。"
-                else:
-                    _log_llm_failure("mock answer", llm_call)
-            else:
-                _log_llm_failure("mock answer", llm_call)
-        except Exception as exc:
-            _log_llm_failure("mock answer", llm_call, exc)
-    elif question.get("stem"):
+    material = _stage_material(session, stage)
+    prompt = (
+        f"你是网站内置课堂 AI，正在参与小学{session.get('grade') or '未设置'}年级{session.get('subject') or '本学科'}课堂互动。"
+        f"课程：{session.get('lesson_title') or '未命名课次'}；环节：{stage.get('name')}；"
+        f"目标：{stage.get('goal') or ''}；当前环节材料：{material or '教师尚未提供具体材料'}；"
+        f"题目：{stem}\n"
+        "请生成像真实课堂学生会说的自然作答，结合题目与材料；不要扮演固定人物，不装傻或故意答错。"
+        "只返回 JSON：{\"answer\":\"学生实际会说或写的作答\"}。不要编造错因或判定正误。"
+    )
+    try:
+        result = json.loads(_invoke_ai(llm_call, prompt, 12, "mock answer"))
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        _log_llm_failure("mock answer", llm_call, exc)
+        raise RehearsalAIUnavailable("网站课堂 AI 没有返回有效的练习作答，请重试。") from None
+    answer = str(result.get("answer") or "").strip()[:120] if isinstance(result, dict) else ""
+    if not answer:
         _log_llm_failure("mock answer", llm_call)
+        raise RehearsalAIUnavailable("网站课堂 AI 没有返回练习作答，请重试。")
     return {
-        "studentName": "模拟学生",
+        "studentName": "课堂 AI",
         "stage": stage["no"],
-        "answers": [{"question": stem, "answer": answer, "likelyError": answer_feedback}],
+        "answers": [{
+            "question": stem,
+            "answer": answer,
+            "likelyError": "AI 生成的模拟作答未经系统判分，不代表真实学生结果。",
+        }],
     }
 
 
@@ -588,7 +383,7 @@ def _student_message(session: dict[str, Any], stage: dict[str, Any], llm_call: C
     text, source = _stage_prompt(session, stage, llm_call)
     message = {"role": "student", "stage": stage["no"], "text": text, "source": source}
     session["messages"].append(message)
-    if stage["key"] in {"practice", "review", "integrated_practice", "writing_practice"}:
+    if stage["key"] in {"practice", "review", "integrated_practice", "writing_practice"} and _question_for_stage(session):
         submission = _submission(session, stage, llm_call)
         session["mock_submissions"].append(submission)
         message["mockSubmission"] = submission
@@ -603,11 +398,8 @@ def start_rehearsal(
     grade: Any,
     stages: list[dict[str, Any]] | None = None,
     questions: list[dict[str, Any]] | None = None,
-    persona: str = "curious",
     llm_call: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
-    if persona not in PERSONAS:
-        raise ValueError("persona 不受支持")
     subject = str(lesson.get("subject") or "").strip()
     course_type = str(lesson.get("course_type") or "").strip()
     if not course_type:
@@ -640,7 +432,7 @@ def start_rehearsal(
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
         "lesson_id": int(lesson["id"]), "subject": str(lesson.get("subject") or ""),
         "grade": grade, "lesson_title": str(lesson.get("title") or "未命名课次"),
-        "stages": course_stages, "current_stage": 1, "persona": persona, "persona_description": PERSONAS[persona],
+        "stages": course_stages, "current_stage": 1,
         "messages": [], "mock_submissions": [], "stage_timings": [], "status": "active",
         "report": None, "started_at": now, "_stage_started_at": now,
         "_stage_revision": 0,
@@ -659,7 +451,11 @@ def start_rehearsal(
     ][:48]
     with _LOCK:
         _SESSIONS[session_id] = session
-        _student_message(session, course_stages[0], llm_call)
+        try:
+            _student_message(session, course_stages[0], llm_call)
+        except Exception:
+            _SESSIONS.pop(session_id, None)
+            raise
         return _public_session(session)
 
 
@@ -693,62 +489,30 @@ def advance_stage(
         if not 1 <= int(target_stage) <= len(session["stages"]):
             raise ValueError(f"阶段需在 1 至 {len(session['stages'])} 之间")
         now = time.monotonic()
+        previous_stage = session["current_stage"]
+        previous_revision = int(session.get("_stage_revision") or 0)
+        previous_started = session["_stage_started_at"]
+        previous_timing_count = len(session["stage_timings"])
+        previous_message_count = len(session["messages"])
+        previous_submission_count = len(session["mock_submissions"])
         session["stage_timings"].append({
-            "stage": session["current_stage"],
+            "stage": previous_stage,
             "seconds": max(0, round(now - session["_stage_started_at"])),
         })
         session["current_stage"] = int(target_stage)
-        session["_stage_revision"] = int(session.get("_stage_revision") or 0) + 1
+        session["_stage_revision"] = previous_revision + 1
         session["_stage_started_at"] = now
-        _student_message(session, session["stages"][int(target_stage) - 1], llm_call)
+        try:
+            _student_message(session, session["stages"][int(target_stage) - 1], llm_call)
+        except Exception:
+            session["current_stage"] = previous_stage
+            session["_stage_revision"] = previous_revision
+            session["_stage_started_at"] = previous_started
+            del session["stage_timings"][previous_timing_count:]
+            del session["messages"][previous_message_count:]
+            del session["mock_submissions"][previous_submission_count:]
+            raise
         return _public_session(session)
-
-
-def _fallback_reply(text: str, session: dict[str, Any]) -> tuple[str, str]:
-    stage = session["stages"][session["current_stage"] - 1]
-    material = _stage_material(session, stage)
-    goal = stage.get("goal") or stage.get("name") or "理解本课内容"
-    focus = _student_response_focus(session, stage)
-    recent_students = [
-        item["text"] for item in session.get("messages", [])
-        if item.get("role") == "student"
-    ]
-    teacher_point = re.sub(r"\s+", " ", text).strip(" ，。！？；")[:16] or "你刚才讲的方法"
-    if not material:
-        student_text = (
-            f"我先按你说的“{teacher_point}”想一想；能给我看“{str(stage.get('name') or '本环节')[:8]}”"
-            "这一步课件上的具体内容吗？"
-        )
-        hint = f"请展示“{stage.get('name') or '本环节'}”的具体课件或备课材料，再让学生结合内容回应。"
-        return student_text[:80], hint[:240]
-    material_hint = material.split("；", 1)[0][:10]
-    stage_name = str(stage.get("name") or "本环节")[:8]
-    student_candidates = (
-        f"你刚说“{teacher_point}”，我把它用在“{material_hint}”上，接着{focus}。",
-        f"围绕“{material_hint}”，我照你说的“{teacher_point}”再试试{focus}。",
-        f"我记住“{teacher_point}”了，在“{stage_name}”这一步继续围绕“{material_hint}”{focus}。",
-        f"听了“{teacher_point}”，我想回到“{material_hint}”再按本环节要求试一遍。",
-    )
-    student_count = sum(item.get("role") == "student" for item in session["messages"])
-    student_turn = student_count + 1
-    start_index = (student_count + int(stage.get("no") or 1)) % len(student_candidates)
-    student_text = next(
-        (
-            student_candidates[(start_index + offset) % len(student_candidates)]
-            for offset in range(len(student_candidates))
-            if not _student_line_repeats(
-                student_candidates[(start_index + offset) % len(student_candidates)],
-                recent_students,
-            )
-            and _has_context_anchor(
-                student_candidates[(start_index + offset) % len(student_candidates)],
-                [material],
-            )
-        ),
-        f"这次我第{student_turn}次拿“{material_hint}”对照“{teacher_point}”，按“{stage_name}”的任务把想法说具体。",
-    )
-    hint = f"结合学生提到的“{material_hint}”和本环节目标“{goal}”，请他说明刚才尝试的依据。"
-    return student_text[:80], hint[:240]
 
 
 def teacher_reply(
@@ -767,7 +531,8 @@ def teacher_reply(
             raise ValueError("演练已结束")
         reply_stage = int(session["current_stage"])
         stage_revision = int(session.get("_stage_revision") or 0)
-        session["messages"].append({"role": "teacher", "stage": reply_stage, "text": text})
+        teacher_message = {"role": "teacher", "stage": reply_stage, "text": text}
+        session["messages"].append(teacher_message)
         stage = session["stages"][reply_stage - 1]
         recent = [
             item for item in session["messages"]
@@ -781,10 +546,10 @@ def teacher_reply(
         material_for_prompt = material or "暂无本环节已审核课件或备课材料"
         response_focus = _student_response_focus(session, stage)
         prompt = (
-            f"你扮演{session['persona_description']}，并给教师演练教练提示。只根据当前环节材料回答，不编造知识。"
+            "你是网站内置课堂 AI，面向老师参与实时课堂演练。"
             "返回 JSON：studentText（口语短反馈，不超过80字）、coachHint（具体、友善的一句提示）。"
             f"这轮回应任务是“{response_focus}”。自然承接老师刚才的讲解，回应中要带上课程材料或老师话语里的具体词语。"
-            "可以表达理解、应用、观察、依据或具体困难；不要每轮都以提问收尾，不要为了制造错题而故意装作不懂。"
+            "给出像课堂学生会说的自然回应；不扮演固定人物，不装傻，不故意答错或装不懂，也不要每轮都以提问收尾。"
             "不得复用历史学生原句，不能给脱离本课的通用追问；没有材料依据时说明还没看到具体内容。"
             f"\n课程：{session['lesson_title']}；学科：{session['subject']}；年级：{session['grade']}；阶段：{stage['name']}；"
             f"阶段目标：{stage.get('goal') or ''}；阶段材料：{material_for_prompt}；"
@@ -801,25 +566,27 @@ def teacher_reply(
             if (
                 isinstance(candidate, dict)
                 and student_text
+                and len(str(candidate.get("studentText") or "").strip()) <= 80
                 and candidate.get("coachHint")
                 and not _student_line_repeats(student_text, prior_student_texts)
-                and _has_context_anchor(student_text, [material or text])
-                and _has_context_anchor(student_text, [text])
-                and _has_stage_response_cue(student_text, stage)
             ):
                 result = {
                     "studentText": student_text,
                     "coachHint": str(candidate["coachHint"])[:240],
                     "source": "ai",
                 }
+            else:
+                llm_failure = ValueError("课堂 AI 回复未通过格式与上下文校验")
         except Exception as exc:
             llm_failure = exc
             result = None
     if result is None:
         _log_llm_failure("teacher reply", llm_call, llm_failure)
-    if result is None:
-        student_text, hint = _fallback_reply(text, session)
-        result = {"studentText": student_text[:80], "coachHint": hint, "source": "local"}
+        with _LOCK:
+            session = _owned_session(session_id, school_id, teacher_id)
+            if session["messages"] and session["messages"][-1] is teacher_message:
+                session["messages"].pop()
+        raise RehearsalAIUnavailable("网站课堂 AI 未返回符合当前课程内容的回复，请重试。")
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
         if session["status"] != "active":
@@ -836,52 +603,6 @@ def teacher_reply(
             "source": result["source"],
         })
         return {**result, "session": _public_session(session)}
-
-
-def _fallback_report(session: dict[str, Any]) -> dict[str, Any]:
-    teacher_answers = [item["text"] for item in session["messages"] if item["role"] == "teacher"]
-    subject = str(session.get("subject") or "")
-    course_type = str(session.get("lesson_context", {}).get("course_type") or "")
-    timed = [item["seconds"] for item in session["stage_timings"]]
-    pacing = max(55, 90 - max(0, (max(timed, default=0) - 900) // 60) * 2)
-    clarity = min(95, 65 + 8 * sum(any(word in answer for word in ("因为", "所以", "先", "再", "例如", "举例")) for answer in teacher_answers))
-    sample_scripts = []
-    seen_questions = set()
-    if course_type == "writing":
-        sample_script = "请学生说出想表达的重点，再挑一处具体细节展开。"
-    elif course_type == "reading":
-        sample_script = "请学生回到原文找一句依据，再解释它怎样支持自己的判断。"
-    elif subject in {"英语", "English", "english"}:
-        sample_script = "请学生把关键词放进完整句子里读一遍，再说明句意。"
-    elif subject in {"数学", "math"}:
-        sample_script = "请学生说出题目条件，再解释为什么选择这个方法。"
-    else:
-        sample_script = "请学生指出采用的课程线索，再按题目要求说明判断。"
-    for submission in session["mock_submissions"]:
-        for answer in submission["answers"]:
-            question = answer["question"]
-            if question in seen_questions:
-                continue
-            seen_questions.add(question)
-            feedback = answer["likelyError"]
-            unverified = any(token in feedback for token in ("未核验", "未经过系统判分", "暂未发现明显错误"))
-            sample_scripts.append({
-                "situation": f"学生尝试回答“{question[:60]}”；{feedback}",
-                "script": sample_script if unverified else "请学生说明作答依据，再结合题目条件核对；让学生自己修正并复述思路。",
-            })
-    if not sample_scripts:
-        sample_scripts.append({
-            "situation": "学生对本课内容提出疑问",
-            "script": "我们先用一个熟悉的小例子试试看。你说说第一步会怎么想？",
-        })
-    return {
-        "overallScore": round((clarity + pacing) / 2), "clarityScore": clarity,
-        "pacingScore": pacing, "accuracyScore": None,
-        "strengths": ["完成了模拟互动并回应学生疑问。"] if teacher_answers else ["按阶段完成备课演练。"],
-        "improvements": ["结合课程材料核对学生的作答依据，并请学生解释思路。", "根据学生实际遇到的困难调整讲解，不预设错因。"],
-        "sampleScripts": sample_scripts[:8],
-        "note": "本地模式未核验答案正误；清晰度和节奏仅供备课自查，不代表正式教学评价。",
-    }
 
 
 def _validated_report(candidate: Any) -> dict[str, Any] | None:
@@ -937,8 +658,12 @@ def finish_and_report(
         if session["status"] == "finished":
             return _public_session(session)
         now = time.monotonic()
-        session["stage_timings"].append({"stage": session["current_stage"], "seconds": max(0, round(now - session["_stage_started_at"]))})
-        transcript = json.dumps({"messages": session["messages"], "stage_timings": session["stage_timings"]}, ensure_ascii=False)
+        final_timing = {
+            "stage": session["current_stage"],
+            "seconds": max(0, round(now - session["_stage_started_at"])),
+        }
+        timings = [*session["stage_timings"], final_timing]
+        transcript = json.dumps({"messages": session["messages"], "stage_timings": timings}, ensure_ascii=False)
         prompt = (
             "请基于以下演练逐字稿和阶段用时，返回 JSON，字段 overallScore、clarityScore、"
             "pacingScore、accuracyScore（0-100整数或 null）、strengths、improvements、sampleScripts。"
@@ -954,17 +679,20 @@ def finish_and_report(
             llm_failure = exc
             report = None
     if llm_call and report is None:
-        _log_llm_failure("report", llm_call, llm_failure)
-    elif llm_call is None:
+        _log_llm_failure("report", llm_call, llm_failure or ValueError("报告结构无效"))
+        raise RehearsalAIUnavailable("网站课堂 AI 未能生成有效的演练报告，请重试。")
+    if llm_call is None:
         _log_llm_failure("report", llm_call)
+        raise RehearsalAIUnavailable("网站课堂 AI 未配置或未获授权，无法生成演练报告。")
     with _LOCK:
         session = _owned_session(session_id, school_id, teacher_id)
-        session["report"] = report or _fallback_report(session)
+        session["report"] = report
+        session["stage_timings"] = timings
         session["status"] = "finished"
         return _public_session(session)
 
 
 __all__ = [
-    "PERSONAS", "start_rehearsal", "get_rehearsal", "advance_stage",
+    "RehearsalAIUnavailable", "start_rehearsal", "get_rehearsal", "advance_stage",
     "teacher_reply", "finish_and_report",
 ]
