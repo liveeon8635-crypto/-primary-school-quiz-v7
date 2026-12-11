@@ -39,12 +39,21 @@ ENGLISH_STAGES: list[dict[str, Any]] = [
     {"no": 5, "key": "integrated_practice", "name": "随堂综合练习", "minutes": 15, "goal": "独立完成听力/阅读/书面综合练习"},
     {"no": 6, "key": "wrapup_feedback", "name": "总结与课后反馈", "minutes": 5, "goal": "总结本课收获并发布课后反馈"},
 ]
+GENERAL_STAGES: list[dict[str, Any]] = [
+    {"no": 1, "key": "warmup", "name": "回顾与导入", "minutes": 10, "goal": "联系已有知识，引出本课主题"},
+    {"no": 2, "key": "intro", "name": "本课重点", "minutes": 20, "goal": "用自己的话说清本课重点"},
+    {"no": 3, "key": "examples", "name": "示例讲解", "minutes": 20, "goal": "结合课程材料观察示例并说明依据"},
+    {"no": 4, "key": "practice", "name": "随堂尝试", "minutes": 25, "goal": "结合题目或任务独立尝试并说明依据"},
+    {"no": 5, "key": "review", "name": "交流与复盘", "minutes": 15, "goal": "核对思路，补充或修正理解"},
+    {"no": 6, "key": "wrapup", "name": "总结与课后练习", "minutes": 10, "goal": "总结收获并说出需要巩固的地方"},
+]
 STAGES: list[dict[str, Any]] = MATH_STAGES
 COURSE_STAGES = {
     "math": MATH_STAGES,
     "reading": READING_STAGES,
     "writing": WRITING_STAGES,
     "english": ENGLISH_STAGES,
+    "general": GENERAL_STAGES,
 }
 MAX_EXTEND_MIN = 30
 STAGE_COUNT = len(STAGES)
@@ -135,6 +144,20 @@ def stage_content(stage_no: int, lesson: dict[str, Any], course_type: str | None
         if stage_no == 6:
             return ["总结与课后反馈：回顾本课收获并发布课后反馈"]
         return []
+    if course_type == "general":
+        if stage_no == 1:
+            return [title, *_lines(lesson.get("core_target"))[:2]]
+        if stage_no == 2:
+            return [*_lines(lesson.get("core_target"))[:2], *_lines(lesson.get("teacher_plan"))[:2]]
+        if stage_no == 3:
+            return [*_lines(lesson.get("examples_json"))[:3], *_lines(lesson.get("ppt_json"))[:1]]
+        if stage_no == 4:
+            return [*_lines(lesson.get("closure_training"))[:2]]
+        if stage_no == 5:
+            return [*_lines(lesson.get("teacher_plan"))[-2:], *_lines(lesson.get("ppt_json"))[-1:]]
+        if stage_no == 6:
+            return [*_lines(lesson.get("closure_training"))[-2:], *_lines(lesson.get("core_target"))[-1:]]
+        return []
     if stage_no == 1:
         return [title, "点名、回顾上周错题"]
     if stage_no == 2:
@@ -152,5 +175,5 @@ def stage_content(stage_no: int, lesson: dict[str, Any], course_type: str | None
     return []
 
 
-__all__ = ["MAX_EXTEND_MIN", "STAGES", "MATH_STAGES", "READING_STAGES", "WRITING_STAGES", "ENGLISH_STAGES", "STAGE_COUNT",
+__all__ = ["MAX_EXTEND_MIN", "STAGES", "MATH_STAGES", "READING_STAGES", "WRITING_STAGES", "ENGLISH_STAGES", "GENERAL_STAGES", "STAGE_COUNT",
            "stages_for", "remaining_seconds", "stage_by_no", "stage_content"]
