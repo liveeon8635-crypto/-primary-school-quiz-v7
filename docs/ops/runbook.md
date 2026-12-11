@@ -5,12 +5,12 @@
 
 ## 0. 当前环境快照
 
-腾讯云复核时间：2026-12-12 05:25–07:35（Asia/Shanghai）。07:35 本机 HTTPS/SNI 下 `/health`、`/health/db`、`/v1` 均为 200，TLS 校验结果为 0；`ss -ltnp` 仅见 22/80/443。当前 SSH 账号不能读取 Docker socket，容器状态沿用 05:37 记录；腾讯云安全组规则仍未从控制面读回。
+腾讯云复核时间：2026-12-12 05:25–07:49（Asia/Shanghai）。07:49 `uptime` load 为 `0.02, 0.03, 0.00`，根盘使用率 42%（可用 39G），内存可用 2.5GiB；Docker 服务 active。07:35 本机 HTTPS/SNI 下 `/health`、`/health/db`、`/v1` 均为 200，TLS 校验结果为 0；07:49 `ss -ltnp` 仅见 22/80/443。07:44 最近一次容器只读状态显示 app/db healthy、Nginx running，app 仅有容器内 8000 端口。主机没有独立 `nginx.service`，Nginx 通过 Docker 提供。Docker 日志在 06:30–06:36 记录临时恢复核验容器删除进行中的错误；Docker 服务仍 active，待后续容器复核观察。腾讯云安全组规则仍未从控制面读回。
 
 | 环境 | 已核实状态 | 运维判断 |
 |---|---|---|
-| 腾讯云 Lighthouse | 05:25 主机在线，load `0.16, 0.06, 0.01`；根盘 40%、可用 41G；内存可用 2.6Gi；Docker active。05:37 app/db healthy，Nginx running；07:35 SSH 账号无权读取 Docker socket | 07:35 HTTPS `/health`、`/health/db`、`/v1` 均为 200，TLS 校验为 0；容器健康状态以 05:37 记录为准 |
-| 腾讯云监听与 Compose | 05:30 与 07:35 `ss -ltnp` 均仅见 22/80/443。发现并中和额外的 `cn-cloud-public8000.override.yml`；05:37 合并全部 Compose 文件后 `app.ports=[]` | 应用宿主映射 8000 已关闭；腾讯云安全组规则仍未核实 |
+| 腾讯云 Lighthouse | 07:49 主机在线，load `0.02, 0.03, 0.00`；根盘 42%、可用 39G；内存可用 2.5GiB；Docker active。07:44 app/db healthy，Nginx running | 07:35 HTTPS `/health`、`/health/db`、`/v1` 均为 200，TLS 校验为 0；07:49 主机 Nginx systemd 单元不存在，Nginx 由 Docker 提供；Docker 日志有临时恢复核验容器删除进行中的错误，待后续容器复核 |
+| 腾讯云监听与 Compose | 07:49 `ss -ltnp` 仅见 22/80/443。发现并中和额外的 `cn-cloud-public8000.override.yml`；07:44 Docker 状态显示 app 无宿主端口映射 | 主机未监听 8000；腾讯云安全组规则仍未核实 |
 | 腾讯云功能配置 | 运行容器状态：`HOMEWORK_ASSISTANT`、`KNOWLEDGE_MAP` 和 `TEACHING_DOCUMENT_AI_EGRESS_APPROVED` 已启用；`PLATFORM_AI_ENABLED` 关闭；识图四项变量已配置；`AI_CONFIG_SECRET` 未设置，`JWT_SECRET` 已设置 | 未读取任何值。学校 AI Key 解密、真实调用和家长授权流程仍待验；候选 Compose 部署前须保留已启用功能及外发边界 |
 | 腾讯云 HTTPS | 05:25–05:37 服务器本机域名 SNI 下 `/health`、`/health/db`、`/v1` 和 `www` 的 `/health` 均为 200；HTTP `/health` 曾返回 301 | 本机 HTTPS 与数据库探针通过；主域解析到 `139.199.210.135`，`www` DNS 无结果，公网安全组仍待核 |
 | 腾讯云备份 | `changying_20261212_033001.sql.gz` 为 142,450,243 bytes、权限 `0600`；备份目录为 `0700`；`gzip -t` 通过 | 当日本机备份通过；无异地副本，本轮未重做隔离恢复 |
