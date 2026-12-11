@@ -20,8 +20,7 @@ PRODUCTION_MODULE = "app_v924"
 ASSET_VERSION = "924"
 
 
-def _reclaim_postgres_before_import() -> None:
-    """Free dead undo snapshots BEFORE importing app_v924 so DiskFull never aborts startup or blocks login."""
+def _vacuum_postgres_before_import() -> None:
     import logging
     import os
     from sqlalchemy import create_engine, text
@@ -41,26 +40,18 @@ def _reclaim_postgres_before_import() -> None:
     try:
         engine = create_engine(url, pool_pre_ping=True)
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-            exists = conn.execute(text("SELECT to_regclass('public.weekend_plan_import_history')")).scalar()
-            before = conn.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0
-            if exists:
-                cnt = int(conn.execute(text("SELECT COUNT(*) FROM weekend_plan_import_history")).scalar() or 0)
-                if cnt > 0:
-                    conn.execute(text("TRUNCATE TABLE weekend_plan_import_history"))
-                    log.warning("Pre-import truncated %d rows from weekend_plan_import_history", cnt)
-            for tbl in ("weekend_plan_import_history", "weekend_courseware", "teaching_lessons", "audit_logs"):
+            for table in ("weekend_plan_import_history", "weekend_courseware", "teaching_lessons", "audit_logs"):
                 try:
-                    if conn.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{tbl}"}).scalar():
-                        conn.execute(text(f"VACUUM {tbl}"))
+                    exists = conn.execute(
+                        text("SELECT to_regclass(:table_name)"),
+                        {"table_name": f"public.{table}"},
+                    ).scalar()
+                    if exists:
+                        conn.execute(text(f"VACUUM {table}"))
                 except Exception:
-                    pass
-            after = conn.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0
-            log.warning(
-                "Pre-import Postgres storage check: %.1fMB -> %.1fMB",
-                before / (1024 * 1024), after / (1024 * 1024),
-            )
+                    log.exception("Pre-import VACUUM skipped for %s", table)
     except Exception:
-        log.exception("Pre-import Postgres reclaim skipped")
+        log.exception("Pre-import PostgreSQL VACUUM skipped")
     finally:
         if engine is not None:
             try:
@@ -70,7 +61,7 @@ def _reclaim_postgres_before_import() -> None:
 
 
 def load_production_app() -> FastAPI:
-    _reclaim_postgres_before_import()
+    _vacuum_postgres_before_import()
     implementation = importlib.import_module(PRODUCTION_MODULE)
     implementation.Base.metadata.create_all(bind=implementation.engine)
     apply_legacy_compatibility(implementation, asset_version=ASSET_VERSION)

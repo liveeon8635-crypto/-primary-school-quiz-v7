@@ -1,36 +1,52 @@
 # 长缨辅学生产运维手册
 
-> 适用范围：`primary-school-quiz-v7` 的 Render 生产环境。
-> 工程规则以 [`AGENTS.md`](../../AGENTS.md) 为准；本文只补充**部署之外的运维动作**（回滚、备份、恢复、故障处理）。
-> 当前工程断点以 GitHub Issue #174 为准，不要凭本文猜测任务状态。
+> 本手册保留 Render 操作说明，并记录腾讯云现场快照。两处服务同时存在，正式唯一入口尚未确认；本文不表示迁移或切流验收通过。
+> 工程规则以 [`AGENTS.md`](../../AGENTS.md) 为准；当前工程断点以 GitHub Issue #174 为准。
 
-## 1. 生产拓扑
+## 0. 当前环境快照
+
+以下为 2026-12-11 15:06（Asia/Shanghai）SSH 与公网探测记录；后续操作前应重新核实。
+
+| 环境 | 已核实状态 | 运维判断 |
+|---|---|---|
+| 腾讯云 Lighthouse | 应用与 PostgreSQL 16 容器 healthy；本机 `/health`、`/health/db`、`/v1` 为 200；实际数据卷为 `cn-cloud_pgdata` | 服务可在主机本机响应；不能据此判定迁移完整或角色流程通过 |
+| 腾讯云公网入口 | 公网 HTTP `:8000/health` 返回 200；正式域名 HTTPS 握手失败；活动 Nginx 仅监听 80，22、443、8000 绑定所有网卡 | HTTPS 与公网暴露风险未通过；不要将 HTTP `:8000` 当作正式登录入口 |
+| 腾讯云备份 | 五份本机备份，最新记录为 2026-12-11 03:30；gzip 检查通过；没有异地副本或隔离恢复证据 | 不满足灾难恢复验收 |
+| Render Web | 服务仍公开并自动跟随 `main`；最新部署构建成功但应用退出失败；`/health`、`/v1` 为 200，`/health/db` 为 500 | 旧站仍在线，但关联数据库已暂停；不要据此认定腾讯云状态 |
+| Render PostgreSQL | PostgreSQL 18，当前由用户暂停 | 不要为排查直接恢复或删除；源库与腾讯云目标库无法完成本轮行数对照 |
+
+**验收结论：未通过。** 在 HTTPS、数据恢复与对照、腾讯云安全组、角色流程及旧 iPad 实机验收完成前，不切换正式入口，也不下线 Render。
+
+## 1. Render 环境拓扑
 
 | 组件 | 配置 | 备注 |
 |---|---|---|
-| Web Service | `primary-school-quiz-v7`，python，plan `starter`，region `singapore` | 启动：`uvicorn app:app --host 0.0.0.0 --port $PORT` |
-| 健康检查 | `healthCheckPath: /health` | Render 以此判断实例是否可用 |
-| 数据库 | `primary-school-quiz-v7-db`，PostgreSQL 18，plan `basic-256mb`，region `singapore` | 连接串注入为 `DATABASE_URL` |
+| Web Service | `primary-school-quiz-v7`，python，plan `starter`，region `singapore` | 仍公开并自动部署 `main`；不代表当前唯一正式入口 |
+| 健康检查 | `healthCheckPath: /health` | `/health` 只检查进程响应；另用 `/health/db` 检查数据库连通性 |
+| 数据库 | `primary-school-quiz-v7-db`，PostgreSQL 18，plan `basic-256mb`，region `singapore` | 当前暂停；不要按正常服务处理 |
 | 环境变量 | `DATABASE_URL` / `JWT_SECRET`（自动生成）/ `ACCESS_TOKEN_HOURS=12` / `REMEMBER_TOKEN_DAYS=30` | **改环境变量属高风险动作，见 §6** |
 | 代码入口 | `app.py` → `changying.production` → `changying.compat.legacy` → `app_v924.py` | `app.py` 保持极薄 |
 
 定义文件：[`render.yaml`](../../render.yaml)（**受保护路径，不要随意修改**）。
 
-## 2. 正常部署与验收
+腾讯云 Compose 拓扑和现场核验步骤见 [`国内云迁移与回滚 SOP`](domestic_cloud_migration_sop.md) 与 [`腾讯云部署说明`](../../deploy/cn-cloud/README.md)。腾讯云的代码发布不由 Render 自动部署替代。
+
+## 2. Render 部署与验收
 
 **路径**：PR → CI 绿 → 合并 `main` → Render **自动部署**。
 
 合并后只做观察，**不要手动再触发同一 commit 的第二次部署**（`AGENTS.md` §2）。
 
-生产验收三件套：
+Render 验收：
 
 1. 对应 commit 的 deploy = `live`；
 2. `GET /health` → 200；
-3. `GET /v1` → 200。
+3. `GET /health/db` → 200；
+4. `GET /v1` → 200。
 
 > `/v1` 页面里带 `build-sha` meta，可直接核对线上跑的是哪个 commit。
 
-## 3. 应用回滚
+## 3. Render 应用回滚
 
 **触发条件**：合并后发现线上行为异常，且无法在几分钟内前向修复。
 
@@ -39,7 +55,7 @@
 1. 记录当前线上 commit（`/v1` 的 `build-sha`）与异常现象；
 2. Render Dashboard → 该服务 → **Deploys** → 找到上一个确认正常的 deploy；
 3. 对其执行 **Rollback / Redeploy**（Render 会按该 deploy 的 commit 重新部署）；
-4. 回滚后复验：deploy = `live`、`/health` 200、`/v1` 200、`build-sha` 等于目标 commit；
+4. 回滚后复验：deploy = `live`、`/health` 200、`/health/db` 200、`/v1` 200、`build-sha` 等于目标 commit；
 5. 在 Issue #174 记录：异常、回滚到的 commit、回滚时间、后续修复计划。
 
 注意：
@@ -66,11 +82,11 @@
 
 ## 5. 备份与恢复
 
-### 5.1 平台备份
+### 5.1 Render 平台备份
 
-Render 的 Postgres 实例在付费计划下提供自动备份。**实际保留窗口以 Render Dashboard → 数据库 → Backups 页面显示为准**，不要假设固定天数。
+Render 的 Postgres 实例当前处于暂停状态，不能假定自动备份或连接可用。恢复操作前，先由维护者确认服务状态、备份可用性与数据保留策略。
 
-上线前/大变更前，确认一次 Backups 页面可用，并记下最近一次备份时间。
+如果 Render 数据库恢复可用，仍须以 Render Dashboard → 数据库 → Backups 页面确认实际备份与保留时间。
 
 ### 5.2 手工逻辑备份
 
@@ -80,8 +96,10 @@ Render 的 Postgres 实例在付费计划下提供自动备份。**实际保留�
 pg_dump "$DATABASE_URL" -Fc -f changying-$(date +%Y%m%d-%H%M).dump
 ```
 
-- 只在受控终端执行，`DATABASE_URL` 从 Render 环境变量读取，**不要写进仓库、Issue、聊天或日志**；
+- 只在受控终端执行，`DATABASE_URL` 从对应环境的受控配置读取，**不要写进仓库、Issue、聊天或日志**；
 - 备份文件不要提交到 git。
+
+腾讯云目前仅确认服务器本机有备份文件；尚无异地副本和隔离恢复证据。该文件不能替代灾难恢复副本。
 
 ### 5.3 恢复演练（必须定期做）
 
