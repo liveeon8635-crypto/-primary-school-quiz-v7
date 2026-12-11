@@ -26,16 +26,13 @@ def test_service_requires_configured_ai_for_every_classroom_turn():
         )
     assert len(rehearsal._SESSIONS) == before
 
-    student_turn = 0
+    assistant_turn = 0
 
     def mock_llm(prompt, timeout):
-        nonlocal student_turn
-        if "学生实际会说或写的作答" in prompt:
-            return '{"answer":"我先把两个分母都是8记下来，再比较分子3和5。"}'
-        if "studentText" in prompt:
+        nonlocal assistant_turn
+        if "assistantText" in prompt:
             return json.dumps({
-                "studentText": "你刚才说分母都是8，我再看分子3和5，想想它们表示的份数。",
-                "coachHint": "请继续让学生结合题目说明判断依据。",
+                "assistantText": "这道题的分母相同，可以引导关注分子3和5的大小关系。",
             }, ensure_ascii=False)
         if "clarityScore" in prompt:
             return json.dumps({
@@ -43,12 +40,12 @@ def test_service_requires_configured_ai_for_every_classroom_turn():
                 "clarityScore": 84,
                 "pacingScore": 80,
                 "accuracyScore": None,
-                "strengths": ["回应了学生问题"],
+                "strengths": ["结合分母相同这一条件进行了讲解"],
                 "improvements": ["继续结合题目条件讲解"],
-                "sampleScripts": [{"situation": "学生比较分数", "script": "请说明分子和分母各表示什么。"}],
+                "sampleScripts": [{"situation": "引导比较分数", "script": "分母相同的情况下，可以先观察哪个数？"}],
             }, ensure_ascii=False)
-        student_turn += 1
-        return f"我结合3/8和5/8，说说这次的比较依据{student_turn}。"
+        assistant_turn += 1
+        return f"这节课可以结合3/8和5/8，引导关注比较依据{assistant_turn}。"
 
     session = rehearsal.start_rehearsal(
         school_id=10,
@@ -61,6 +58,7 @@ def test_service_requires_configured_ai_for_every_classroom_turn():
     sid = session["session_id"]
     assert session["current_stage"] == 1
     assert len(session["stages"]) == 7
+    assert session["messages"][0]["role"] == "assistant"
     assert session["messages"][0]["source"] == "ai"
     for wrong_school, wrong_teacher in ((11, 20), (10, 21)):
         with pytest.raises(KeyError):
@@ -68,26 +66,23 @@ def test_service_requires_configured_ai_for_every_classroom_turn():
     rehearsal.advance_stage(sid, 4, 10, 20, mock_llm)
     session = rehearsal.get_rehearsal(sid, 10, 20)
     assert session["current_stage"] == 4
-    practice_answer = session["mock_submissions"][0]["answers"][0]
-    assert practice_answer["question"] == "比较 3/8 和 5/8"
-    assert "未经系统判分" in practice_answer["likelyError"]
     result = rehearsal.teacher_reply(sid, "先找出分母相同，再比较分子。", 10, 20, mock_llm)
-    assert len(result["studentText"]) <= 80 and result["coachHint"]
+    assert len(result["assistantText"]) <= 160
     assert result["source"] == "ai"
+    assert result["session"]["messages"][-1]["role"] == "assistant"
+    assert "mock_submissions" not in result["session"]
     finished = rehearsal.finish_and_report(sid, 10, 20, mock_llm)
     assert finished["status"] == "finished"
     assert {"overallScore", "clarityScore", "pacingScore", "accuracyScore", "strengths", "improvements", "sampleScripts"} <= finished["report"].keys()
     assert finished["report"]["accuracyScore"] is None
 
 
-def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
+def test_stage_opening_uses_course_material_without_inventing_student_answers():
     calls = []
 
     def mock_llm(prompt, timeout):
         calls.append(prompt)
-        if "学生实际会说或写的作答" in prompt:
-            return '{"answer":"我把3和5相加，又把8和8相加，写成8/16。"}'
-        return f"我看到当前环节材料里的3/8和5/8了，这一步我先说说自己的想法。{len(calls)}"
+        return f"本环节可以围绕3/8和5/8展开，请从材料中的比较条件开始讲解{len(calls)}。"
 
     lesson = {
         "id": 45,
@@ -106,23 +101,22 @@ def test_stage_messages_are_clean_and_real_question_submission_uses_llm():
         llm_call=mock_llm,
     )
     first_text = session["messages"][0]["text"]
+    assert session["messages"][0]["role"] == "assistant"
     assert session["messages"][0]["source"] == "ai"
     assert "3/8和5/8" in first_text
-    assert len(first_text) <= 80
+    assert len(first_text) <= 120
     assert all(token not in first_text for token in ("#", "分钟", "在自己的设备上独立完成"))
+    assert "不是学生角色" in calls[0]
 
     session = rehearsal.advance_stage(session["session_id"], 4, 10, 20, mock_llm)
     message = session["messages"][-1]
+    assert message["role"] == "assistant"
     assert message["source"] == "ai"
-    submission = message["mockSubmission"]["answers"][0]
-    assert len(message["text"]) <= 80
+    assert len(message["text"]) <= 120
     assert message["text"] != first_text
     assert all(token not in message["text"] for token in ("#", "分钟", "在自己的设备上独立完成"))
-    assert submission["question"] == stem
-    assert submission["question"] != "随堂练习：在自己的设备上独立完成"
-    assert submission["answer"] == "我把3和5相加，又把8和8相加，写成8/16。"
-    assert "未经系统判分" in submission["likelyError"]
-    assert len(calls) == 3
+    assert "mock_submissions" not in session
+    assert len(calls) == 2
 
 
 def test_every_course_stage_prompt_includes_subject_goal_and_lesson_material():
@@ -134,18 +128,13 @@ def test_every_course_stage_prompt_includes_subject_goal_and_lesson_material():
     )
     for course_type, subject, material in courses:
         prompts = []
-        student_turn = 0
+        assistant_turn = 0
 
         def mock_llm(prompt, timeout):
-            nonlocal student_turn
-            if "学生实际会说或写的作答" in prompt:
-                return json.dumps({"answer": "我先随便选一个。"}, ensure_ascii=False)
+            nonlocal assistant_turn
             prompts.append(prompt)
-            student_turn += 1
-            stage_name = next(
-                stage["name"] for stage in stages if f"当前教学环节：{stage['name']}" in prompt
-            )
-            return f"这次我结合{material[:8]}说说自己的第{student_turn}个发现。"
+            assistant_turn += 1
+            return f"本环节可以围绕{material[:8]}展开，老师可结合材料引导说明{assistant_turn}。"
 
         lesson = {
             "id": 80,
@@ -175,15 +164,18 @@ def test_every_course_stage_prompt_includes_subject_goal_and_lesson_material():
         if course_type == "math":
             assert len(session["stages"]) == 7
             assert session["current_stage"] == 7
-        student_texts = [message["text"] for message in session["messages"] if message["role"] == "student"]
-        assert all(message["source"] == "ai" for message in session["messages"] if message["role"] == "student")
-        assert len(set(student_texts)) == len(stages)
+        assistant_messages = [message for message in session["messages"] if message["role"] == "assistant"]
+        assert all(message["source"] == "ai" for message in assistant_messages)
+        assert len(assistant_messages) == len(stages)
+        assert len({message["text"] for message in assistant_messages}) == len(stages)
+        assert not any(message["role"] == "student" for message in session["messages"])
         assert len(prompts) >= len(stages)
         for stage in stages:
             stage_prompt = next(prompt for prompt in prompts if f"当前教学环节：{stage['name']}" in prompt)
             assert f"学科：{subject}" in stage_prompt
             assert f"环节目标：{stage['goal']}" in stage_prompt
             assert material in stage_prompt
+            assert "不是学生角色" in stage_prompt
 
 
 def test_ai_failure_does_not_advance_stage_or_leave_partial_teacher_turn():
@@ -195,7 +187,7 @@ def test_ai_failure_does_not_advance_stage_or_leave_partial_teacher_turn():
         "core_target": "同分母分数比较",
     }
     def mock_llm(prompt, timeout):
-        return "我先看看分数比较的材料，再说说自己的想法。"
+        return "本节目标是同分母分数比较，可以从课件中的比较条件开始。"
 
     session = rehearsal.start_rehearsal(
         school_id=10,
@@ -215,7 +207,7 @@ def test_ai_failure_does_not_advance_stage_or_leave_partial_teacher_turn():
     assert after["stage_timings"] == before["stage_timings"]
 
     def malformed_reply(prompt, timeout):
-        return '{"studentText":"","coachHint":"继续讲。"}'
+        return '{"assistantText":""}'
 
     with pytest.raises(rehearsal.RehearsalAIUnavailable):
         rehearsal.teacher_reply(
@@ -249,8 +241,7 @@ def test_teacher_reply_without_stage_material_requests_courseware_instead_of_inv
     def unusable_reply(prompt, timeout):
         prompts.append(prompt)
         return json.dumps({
-            "studentText": "我还没看到这一步课件里的具体内容，能先给我看一下吗？",
-            "coachHint": "可以继续讲解。",
+            "assistantText": "我现在没有看到知识点介绍这一环节的课件内容，可以先补充要讨论的材料。",
         }, ensure_ascii=False)
 
     reply = rehearsal.teacher_reply(
@@ -262,11 +253,12 @@ def test_teacher_reply_without_stage_material_requests_courseware_instead_of_inv
     )
 
     assert reply["source"] == "ai"
+    assert "assistantText" in reply
     assert "暂无本环节已审核课件或备课材料" in prompts[0]
     assert "标题不能代替本环节课件" not in prompts[0].split("阶段材料：", 1)[1]
 
 
-def test_ai_reply_and_practice_are_bound_to_each_subject_and_stage():
+def test_ai_interaction_is_bound_to_each_subject_and_stage_without_student_roleplay():
     courses = (
         ("math", "数学", "同分母分数比较"),
         ("reading", "语文", "春游短文人物心情"),
@@ -294,10 +286,12 @@ def test_ai_reply_and_practice_are_bound_to_each_subject_and_stage():
         def mock_llm(prompt, timeout):
             nonlocal turn
             prompts.append(prompt)
-            if "学生实际会说或写的作答" in prompt:
-                return json.dumps({"answer": f"我结合{topic}认真完成了这道练习。"}, ensure_ascii=False)
             turn += 1
-            return f"我结合{topic[:8]}说说第{turn}个发现，再补充自己的依据。"
+            if "assistantText" in prompt:
+                return json.dumps({
+                    "assistantText": f"结合{topic[:8]}，可以按本环节目标推进第{turn}步。",
+                }, ensure_ascii=False)
+            return f"本环节可以围绕{topic[:8]}展开，老师可从材料里的具体内容开始讲解{turn}。"
 
         session = rehearsal.start_rehearsal(
             school_id=10,
@@ -311,21 +305,21 @@ def test_ai_reply_and_practice_are_bound_to_each_subject_and_stage():
         for stage in stages[1:]:
             session = rehearsal.advance_stage(session["session_id"], stage["no"], 10, 20, mock_llm)
 
-        student_lines = [
+        assistant_lines = [
             message["text"] for message in session["messages"]
-            if message["role"] == "student"
+            if message["role"] == "assistant"
         ]
-        student_messages = [
+        assistant_messages = [
             message for message in session["messages"]
-            if message["role"] == "student"
+            if message["role"] == "assistant"
         ]
-        assert len(student_lines) == len(stages)
-        assert all(message["source"] == "ai" for message in student_messages)
-        assert len(set(student_lines)) == len(student_lines)
-        assert all(topic[:8] in line for line in student_lines)
+        assert len(assistant_lines) == len(stages)
+        assert all(message["source"] == "ai" for message in assistant_messages)
+        assert len(set(assistant_lines)) == len(assistant_lines)
+        assert all(topic[:8] in line for line in assistant_lines)
+        assert not any(message["role"] == "student" for message in session["messages"])
         assert all(topic in prompt for prompt in prompts)
-        assert session["mock_submissions"]
-        assert all(topic in item["answers"][0]["answer"] for item in session["mock_submissions"])
+        assert "mock_submissions" not in session
 
 
 def test_report_uses_ai_and_rejects_malformed_response_without_fallback():
@@ -467,16 +461,15 @@ with TestClient(app) as client:
 
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         prompts.append(prompt)
-        if "studentText" in prompt:
+        if "assistantText" in prompt:
             return json.dumps({
-                "studentText": "你刚才说分母都是8，我再比较3和5，想想它们表示的份数。",
-                "coachHint": "可以继续请学生用数轴解释分数位置。",
+                "assistantText": "这页课件先确认分母都是8，下一步可以用数轴说明3份和5份的位置。",
             }, ensure_ascii=False)
         if "分母都是8" in prompt:
-            return "老师，课件里的分母都是8我看到了，我再比较3和5，想清它们各自表示多少份。"
+            return "本环节课件写明分母都是8，可以围绕3和5的关系继续讲解。"
         if "数轴观察" in prompt or "数轴" in prompt:
-            return "我看到第三环节要在数轴上观察分数位置，想先找出0和1之间的等分点。"
-        return "我先想起分数比较，接下来会认真看今天的课件和老师讲解。"
+            return "本环节课件安排用数轴观察分数位置，可以先定位0和1之间的等分点。"
+        return "本课是分数比较，开始前可以先明确今天要用的比较方法。"
 
     legacy._ai_call = rehearsal_ai
     page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
@@ -511,6 +504,7 @@ with TestClient(app) as client:
     assert changed.status_code == 200
     stage_prompt = prompts[-1]
     assert "当前教学环节：知识点介绍" in stage_prompt
+    assert "不是学生角色" in stage_prompt
     assert "先确认分母都是8" in stage_prompt
     assert "数轴观察" not in stage_prompt
     assert "老师专用答案" not in stage_prompt
@@ -523,7 +517,8 @@ with TestClient(app) as client:
     assert "先确认分母都是8" in interaction_prompt
     assert "数轴观察" not in interaction_prompt
     assert reply.json()["source"] == "ai"
-    assert "比较3和5" in reply.json()["studentText"]
+    assert "assistantText" in reply.json()
+    assert "3份和5份" in reply.json()["assistantText"]
 
     changed = client.post(session_path + "/stage", headers=th, json={"stage": 3})
     assert changed.status_code == 200
@@ -562,9 +557,10 @@ with TestClient(app) as client:
     assert "网站内置课堂 AI" in page.text and "结束演练并生成报告" in page.text
     assert "网站课堂 AI 当前未获外部调用授权" in page.text
     assert "本地规则示例" not in page.text and "学生人设" not in page.text
-    assert "课堂 AI 练习作答（未判分）" in page.text and "模拟作答反馈（未判分）：" in page.text
+    assert "与老师语音互动" in page.text and "模拟学生" not in page.text
+    assert "练习作答" not in page.text and "studentText" not in page.text
     assert "SpeechRecognition" in page.text and "识别完成" not in page.text
-    assert "说话并自动发送" in page.text and "教练微提示" in page.text
+    assert "说话并自动发送" in page.text and "课堂 AI 互动搭档" not in page.text
     assert "语音识别由当前浏览器提供" in page.text
     base = "/api/weekend/rehearsal"
     assert client.post(base + "/start", headers=sh, json={"lessonId": lesson_id}).status_code == 403
@@ -572,12 +568,9 @@ with TestClient(app) as client:
     replies_by_prompt = []
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         replies_by_prompt.append(prompt)
-        if "学生实际会说或写的作答" in prompt:
-            return json.dumps({"answer": "我先看两个分母都是8，再比较分子3和5。"}, ensure_ascii=False)
-        if "studentText" in prompt:
+        if "assistantText" in prompt:
             return json.dumps({
-                "studentText": "你刚才说先看分母，我再看3和5，想想分数大小怎么比较。",
-                "coachHint": "请让学生继续结合题目说明理由。",
+                "assistantText": "这道题的分母相同，接下来可以结合3和5说明比较依据。",
             }, ensure_ascii=False)
         if "clarityScore" in prompt:
             return json.dumps({
@@ -586,12 +579,12 @@ with TestClient(app) as client:
                 "sampleScripts": [{"situation": "学生比较分数", "script": "说说你比较的依据。"}],
             }, ensure_ascii=False)
         if "当前教学环节：布置课后" in prompt:
-            return "我记下了今天比较分数的方法，回家会再找一道题练习。"
+            return "本课的收尾可以回顾同分母分数的比较方法，并布置一道巩固题。"
         if "当前教学环节：随堂练习" in prompt:
-            return "我看到3/8和5/8这道题了，准备先看看两个分母是不是相同。"
+            return "随堂练习是比较3/8和5/8，可以请老师讲解如何使用分母相同这一条件。"
         if "课程：植物生长观察" in prompt:
-            return "我看到植物生长观察的课程材料，想先说说自己的观察。"
-        return "我看到了分数比较的课程材料，想先说说自己的想法。"
+            return "植物生长观察这门科学课关注生长变化，可以围绕观察记录和变化依据展开。"
+        return "本环节聚焦分数比较，可以结合材料中的具体条件继续讲解。"
 
     legacy._ai_call = rehearsal_ai
     os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
@@ -604,9 +597,12 @@ with TestClient(app) as client:
     assert len(session["stages"]) == 7 and session["messages"]
     assert session["messages"][0]["source"] == "ai"
     assert client.get(path, headers=th).status_code == 200
-    assert client.post(path + "/stage", headers=th, json={"stage": 4}).json()["mock_submissions"]
+    stage_four = client.post(path + "/stage", headers=th, json={"stage": 4})
+    assert stage_four.status_code == 200 and stage_four.json()["messages"][-1]["role"] == "assistant"
+    assert "mock_submissions" not in stage_four.json()
     reply = client.post(path + "/reply", headers=th, json={"text":"先看分母，再比较分子"})
     assert reply.status_code == 200 and reply.json()["source"] == "ai"
+    assert "assistantText" in reply.json() and "studentText" not in reply.json()
     seventh = client.post(path + "/stage", headers=th, json={"stage": 7})
     assert seventh.status_code == 200 and seventh.json()["current_stage"] == 7
     assert client.post(path + "/stage", headers=th, json={"stage": 8}).status_code == 422
@@ -634,6 +630,7 @@ with TestClient(app) as client:
     assert generic_started.status_code == 200, generic_started.text
     assert len(generic_started.json()["stages"]) == 6
     assert generic_started.json()["stages"][0]["name"] == "回顾与导入"
+    assert generic_started.json()["messages"][0]["role"] == "assistant"
     assert "植物生长观察" in generic_started.json()["messages"][0]["text"]
 assert [scope for _, scope in rate_check_calls] == ["rehearsal_text"] * 7
 print("OK")
