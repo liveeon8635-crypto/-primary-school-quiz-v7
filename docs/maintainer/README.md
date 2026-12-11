@@ -56,7 +56,7 @@
 
 ## 3. 谁在用，从哪里进
 
-网址：`https://primary-school-quiz-v7.onrender.com/v1`，登录后按身份进入不同首页。
+**腾讯云是当前生产环境；老师、学生、家长和旧 iPad 使用的正式网址仍待维护者确认。** 2026-12-12 05:25–05:37（Asia/Shanghai）SSH 复核确认生产 app/db healthy、Nginx running，当前运行版本为 GitHub main `bf4fbea395ee7c8ac8322790bb645315421b9949`。发现临时 Compose 覆盖文件将 app 的 8000 发布到全部网卡；已备份该覆盖文件并置为空配置，只重建 app 后，主机不再监听 8000。07:35 再查 `ss -ltnp` 仅见 22/80/443；本机 HTTPS/SNI 的 `/health`、`/health/db`、`/v1` 均为 200，TLS 校验结果为 0。当前 SSH 账号不能读取 Docker socket，因此容器状态仍以 05:37 的健康检查为准；腾讯云安全组规则仍未从控制面读回。主域 DNS 正常，`www` 尚无 DNS 结果。作业助手、知识地图和教学文档外发批准开关启用，`AI_CONFIG_SECRET` 未设置，实际 AI 解密/调用未验证。请按 [`生产运维手册`](../ops/runbook.md) 查看逐项状态；迁移验收仍未通过。
 
 | 身份 | 首页 | 常用功能 |
 |---|---|---|

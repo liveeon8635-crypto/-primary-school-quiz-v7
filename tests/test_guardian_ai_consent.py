@@ -109,6 +109,34 @@ def _setup_personal_family(client: TestClient):
     return t_headers, p_headers, s_headers, student_id
 
 
+def test_bound_parent_can_confirm_consent_directly(client, monkeypatch):
+    monkeypatch.delenv("STUDENT_AI_COMPLIANCE_APPROVED", raising=False)
+    teacher, guardian, student, sid = _setup_personal_family(client)
+    url = f"/parent/children/{sid}/ai-consent"
+    request = {"scope": "homework_help"}
+
+    assert client.post(url + "/direct", headers=teacher, json=request).status_code == 403
+    assert client.post(url + "/direct", headers=student, json=request).status_code == 403
+    other_student = client.post(
+        "/teacher/students", headers=teacher,
+        json={"name": "另一学生", "username": f"unbound-{uuid.uuid4().hex[:8]}",
+              "password": PASSWORD, "grade": 5},
+    )
+    assert other_student.status_code == 200
+    unbound = other_student.json()["id"]
+    assert client.post(f"/parent/children/{unbound}/ai-consent/direct",
+                       headers=guardian, json=request).status_code == 403
+
+    assert client.get(url, headers=guardian).json()["consents"] == []
+    response = client.post(url + "/direct", headers=guardian, json=request)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert (result["studentId"], result["scope"], result["status"]) == (sid, "homework_help", "active")
+    persisted = client.get(url, headers=guardian).json()
+    assert persisted["complianceApproved"] is False
+    assert [(row["scope"], row["status"]) for row in persisted["consents"]] == [("homework_help", "active")]
+
+
 def test_compliance_gate_blocks_personal_egress_by_default(client, monkeypatch):
     monkeypatch.delenv("STUDENT_AI_COMPLIANCE_APPROVED", raising=False)
     t_headers, p_headers, _, sid = _setup_personal_family(client)
