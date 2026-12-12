@@ -5,9 +5,28 @@
 # 3. Copy this file to deploy/cn-cloud/nginx.conf and run: docker compose up -d nginx
 
 server {
+    listen 80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
     listen 80;
     server_name changyingfuxue.cn www.changyingfuxue.cn;
     return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2 default_server;
+    server_name _;
+
+    ssl_certificate /etc/nginx/certs/changyingfuxue.cn_bundle.crt;
+    ssl_certificate_key /etc/nginx/certs/changyingfuxue.cn.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+
+    return 444;
 }
 
 server {
