@@ -48,6 +48,7 @@ def test_production_startup_preserves_import_history_and_regular_vacuum():
 
     assert "_reclaim_postgres_before_import" not in source
     assert "TRUNCATE TABLE weekend_plan_import_history" not in source
+    assert "DELETE FROM weekend_plan_import_history" not in source
     assert "VACUUM" in source
 
 
@@ -56,6 +57,7 @@ def test_cn_cloud_env_defaults_and_compose_preserves_live_features():
     compose = (ROOT / "deploy" / "cn-cloud" / "docker-compose.yml").read_text(encoding="utf-8")
     https_template = (ROOT / "deploy" / "cn-cloud" / "nginx.https.conf.template").read_text(encoding="utf-8")
     app_service = compose.split("\n  app:\n", 1)[1].split("\n  nginx:\n", 1)[0]
+    nginx_service = compose.split("\n  nginx:\n", 1)[1]
 
     assert "HTTP_PORT=80" in env_example
     assert "HOMEWORK_ASSISTANT=0" in env_example
@@ -69,6 +71,7 @@ def test_cn_cloud_env_defaults_and_compose_preserves_live_features():
     assert "HOMEWORK_VISION_API_KEY=" in env_example
     assert app_service.count("    env_file:\n") == 1
     assert app_service.count("      - .env\n") == 1
+    assert "    env_file:\n" not in nginx_service
     assert 'HOMEWORK_ASSISTANT: "${HOMEWORK_ASSISTANT:-1}"' in compose
     assert 'KNOWLEDGE_MAP: "${KNOWLEDGE_MAP:-1}"' in compose
     assert 'PLATFORM_AI_ENABLED: "${PLATFORM_AI_ENABLED:-0}"' in compose
@@ -76,6 +79,9 @@ def test_cn_cloud_env_defaults_and_compose_preserves_live_features():
     assert 'max-size: "10m"' in compose
     assert 'max-file: "3"' in compose
     assert '"${HTTP_PORT:-80}:80"' in compose
+    assert "listen 80 default_server;" in https_template
+    assert "listen 443 ssl http2 default_server;" in https_template
+    assert https_template.count("return 444;") == 2
     assert "/etc/nginx/certs/changyingfuxue.cn_bundle.crt" in https_template
     assert "/etc/nginx/certs/changyingfuxue.cn.key" in https_template
 
