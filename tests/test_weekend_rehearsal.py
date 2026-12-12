@@ -880,6 +880,193 @@ print("OK")
     )
 
 
+def test_rehearsal_page_selection_keeps_student_interaction_on_one_slide(tmp_path):
+    helpers.run_isolated(
+        tmp_path,
+        helpers.COMMON
+        + r'''
+from datetime import datetime
+from sqlalchemy import insert, select
+from changying.web.weekend_courseware import register_courseware_table
+
+prompts = []
+image_payloads = []
+os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client, weekend=True)
+    with legacy.SessionLocal() as db:
+        program = db.scalar(select(legacy.TeachingProgram).where(
+            legacy.TeachingProgram.school_id == school_id,
+        ))
+        page_texts = [
+            "课件第一页：4.88÷0.12，哪个余数重复？把商写成循环小数。",
+            "课件第二页：1.4×0.033，先算整数乘法，再确定积的小数位数。",
+        ]
+        lesson = legacy.TeachingLesson(
+            school_id=school_id,
+            program_id=program.id,
+            subject="数学",
+            lesson_no=401,
+            title="小数除法与乘法",
+            core_target="分别练习循环小数除法和小数乘法",
+            teacher_plan="按当前课件页的练习顺序进行讲解。",
+            ppt_json=json.dumps(page_texts, ensure_ascii=False),
+        )
+        db.add(lesson)
+        db.commit()
+        table = register_courseware_table(legacy)
+        items = [
+            {
+                "stage": 2,
+                "page": 0,
+                "kind": "steps",
+                "status": "approved",
+                "pageText": page_texts[0],
+                "approvedPageText": page_texts[0],
+                "approved": {
+                    "problem": "4.88÷0.12，判断循环节并写出循环小数。",
+                    "figure": {
+                        "type": "uploaded_image",
+                        "data_url": "data:image/png;base64,YWJj",
+                        "alt": "4.88除以0.12题图",
+                    },
+                },
+            },
+            {
+                "stage": 2,
+                "page": 1,
+                "kind": "steps",
+                "status": "approved",
+                "pageText": page_texts[1],
+                "approvedPageText": page_texts[1],
+                "approved": {
+                    "problem": "1.4×0.033，先计算整数乘法并确定小数位数。",
+                    "figure": {
+                        "type": "uploaded_image",
+                        "data_url": "data:image/png;base64,ZGVm",
+                        "alt": "1.4乘0.033题图",
+                    },
+                },
+            },
+        ]
+        db.execute(insert(table).values(
+            school_id=school_id,
+            lesson_id=lesson.id,
+            teacher_id=1,
+            kind="multi",
+            stage_no=2,
+            status="approved",
+            params_json=json.dumps({"version": 2, "items": items}, ensure_ascii=False),
+            approved_json=json.dumps([[2, 0], [2, 1]], ensure_ascii=False),
+            approved_stage=None,
+            template_id=None,
+            live_json="{}",
+            updated_at=datetime.utcnow(),
+        ))
+        db.commit()
+        lesson_id = lesson.id
+
+    def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
+        prompts.append(prompt)
+        image_payloads.append(kwargs.get("images") or [])
+        if "studentText" in prompt:
+            if "4.88÷0.12" in prompt:
+                text = "我想先把除数变成整数，再看看4.88除以0.12的循环节。"
+            elif "1.4×0.033" in prompt:
+                text = "我先算14乘33，再根据因数的小数位确定积。"
+            else:
+                text = "我先看看当前课件页，再说说自己的想法。"
+            return json.dumps({"studentText": text}, ensure_ascii=False)
+        return "我会先按当前课件页和对应环节检查教师的讲解。"
+
+    legacy._ai_call = rehearsal_ai
+    rehearsal_page = client.get(
+        "/weekend/rehearsal/401",
+        headers=th,
+    )
+    assert rehearsal_page.status_code == 200
+    assert "当前预演课件页" in rehearsal_page.text
+    assert "只依据该页内容和图片重新回应" in rehearsal_page.text
+
+    started = client.post(
+        "/api/weekend/rehearsal/start",
+        headers=th,
+        json={"lessonId": lesson_id},
+    )
+    assert started.status_code == 200, started.text
+    session = started.json()
+    session_id = session["session_id"]
+    path = "/api/weekend/rehearsal/" + session_id
+    stage_two = client.post(path + "/stage", headers=th, json={"stage": 2})
+    assert stage_two.status_code == 200, stage_two.text
+    stage = stage_two.json()["stages"][1]
+    assert stage["selected_courseware_page"] == 0
+    assert stage["courseware_review_items"][0]["page_index"] == 0
+    assert "4.88÷0.12" in stage["material"]
+    assert "1.4×0.033" not in stage["material"]
+    first_prompt = prompts[-1]
+    assert "当前课件页：第1页" in first_prompt
+    assert "4.88÷0.12" in first_prompt
+    assert "1.4×0.033" not in first_prompt
+    assert image_payloads[-1] == ["data:image/png;base64,YWJj"]
+    first_opening = stage_two.json()["messages"][-1]
+    assert first_opening["courseware_page"] == 0
+
+    first_reply = client.post(
+        path + "/reply",
+        headers=th,
+        json={"text": "我先把4.88和0.12同时扩大100倍。"},
+    )
+    assert first_reply.status_code == 200, first_reply.text
+    first_reply_prompt = prompts[-1]
+    assert "4.88÷0.12" in first_reply_prompt
+    assert "1.4×0.033" not in first_reply_prompt
+    assert "我先把4.88和0.12同时扩大100倍。" in first_reply_prompt
+
+    second_page = client.post(
+        path + "/courseware-page",
+        headers=th,
+        json={"pageIndex": 1},
+    )
+    assert second_page.status_code == 200, second_page.text
+    selected_stage = second_page.json()["stages"][1]
+    assert selected_stage["selected_courseware_page"] == 1
+    assert "1.4×0.033" in selected_stage["material"]
+    assert "4.88÷0.12" not in selected_stage["material"]
+    second_prompt = prompts[-1]
+    assert "当前课件页：第2页" in second_prompt
+    assert "1.4×0.033" in second_prompt
+    assert "4.88÷0.12" not in second_prompt
+    assert "我先把4.88和0.12同时扩大100倍。" not in second_prompt
+    assert image_payloads[-1] == ["data:image/png;base64,ZGVm"]
+    second_opening = second_page.json()["messages"][-1]
+    assert second_opening["courseware_page"] == 1
+
+    second_reply = client.post(
+        path + "/reply",
+        headers=th,
+        json={"text": "这一页请你先估计小数位数。"},
+    )
+    assert second_reply.status_code == 200, second_reply.text
+    second_reply_prompt = prompts[-1]
+    assert "1.4×0.033" in second_reply_prompt
+    assert "4.88÷0.12" not in second_reply_prompt
+    assert "我先把4.88和0.12同时扩大100倍。" not in second_reply_prompt
+    assert "这一页请你先估计小数位数。" in second_reply_prompt
+    assert second_reply.json()["session"]["messages"][-1]["courseware_page"] == 1
+
+    invalid_page = client.post(
+        path + "/courseware-page",
+        headers=th,
+        json={"pageIndex": 50},
+    )
+    assert invalid_page.status_code == 400
+    assert prompts[-1] == second_reply_prompt
+print("OK")
+''',
+    )
+
+
 def test_api_routes_teacher_scope_tts_stt_fallback_and_flow(tmp_path):
     helpers.run_isolated(
         tmp_path,
