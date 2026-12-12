@@ -445,6 +445,13 @@ TOUR_STEPS = {
 
 
 def test_training_tours_cover_weekend_knowledge_map_and_exam_prep_for_every_role():
+    teacher_steps = {step["id"]: step for step in ROLE_FLOW["teacher"]}
+    rehearsal = teacher_steps["teacher_weekend_rehearsal"]
+    assert "模拟课堂" in rehearsal["title"]
+    assert "课件页" in rehearsal["title"]
+    rehearsal_tip = STEP_RELATIONSHIPS["teacher_weekend_rehearsal"]["communication_tip"]
+    assert "切页" in rehearsal_tip
+    assert "每页只使用本页对话" in rehearsal_tip
     for role, ids in TOUR_STEPS.items():
         flow = [step["id"] for step in ROLE_FLOW[role]]
         last = "hub" if role == "teacher" else "account"

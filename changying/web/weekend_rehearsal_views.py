@@ -40,6 +40,10 @@ class StageBody(BaseModel):
     stage: int = Field(ge=1, le=7)
 
 
+class CoursewarePageBody(BaseModel):
+    pageIndex: int = Field(ge=0, le=500)
+
+
 class ReplyBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
@@ -439,6 +443,30 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         owner(user, session_id)
         try:
             return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id), llm(db, user))
+        except rehearsal.RehearsalAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @router.post("/{session_id}/courseware-page")
+    def change_courseware_page(
+        session_id: str,
+        body: CoursewarePageBody,
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(user, "teacher")
+        require_rehearsal_ai_egress()
+        AI_TEXT_LIMITER.check(user, "rehearsal_text")
+        owner(user, session_id)
+        try:
+            return rehearsal.change_courseware_page(
+                session_id,
+                body.pageIndex,
+                int(user.school_id),
+                int(user.id),
+                llm(db, user),
+            )
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
         except (KeyError, ValueError) as exc:
