@@ -1537,6 +1537,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             window.audioPlays=[];
             window.browserSpeech=[];
             window.browserSpeechCancels=0;
+            window.recognitions=[];
             window.Audio=function(source){
               this.source=source;
               this.pause=function(){};
@@ -1554,7 +1555,9 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             }});
             window.webkitSpeechRecognition=function(){
               window.activeRecognition=this;
+              window.recognitions.push(this);
               this.start=function(){};
+              this.abort=function(){};
             };
             window.SpeechRecognition=window.webkitSpeechRecognition;
         """)
@@ -1573,8 +1576,15 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             "checkbox",
             name="我允许浏览器语音服务处理模拟学生回复文字",
         ).check()
+        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.get_by_text("请先勾选授权").wait_for()
+        assert page.evaluate("recognitions.length") == 0
         page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
         page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.wait_for_function("window.activeRecognition&&recognitions.length===1")
+        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        assert page.evaluate("window.activeRecognition===recognitions[0]") is True
+        page.get_by_text("不要重复点击语音按钮").wait_for()
         page.evaluate("""function(){
             var results=[];
             results[0]=[{transcript:'先看两个分数的分母。'}];
@@ -1593,7 +1603,38 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             "两个分母都是8，所以可以接着比较3和5。",
         ]
         cancellations_before_stage_change = page.evaluate("browserSpeechCancels")
+
+        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
         page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.wait_for_function("recognitions.length===2")
+        with page.expect_request("**/voice-session/reply") as second_reply:
+            page.evaluate("""function(){
+                var results=[];
+                results[0]=[{transcript:'再核对一次分母是否相同。'}];
+                results[0].isFinal=true;
+                window.activeRecognition.onresult({resultIndex:0,results:results});
+                window.activeRecognition.onerror({error:'network'});
+                window.activeRecognition.onend();
+            }""")
+        assert second_reply.value.post_data_json == {"text": "再核对一次分母是否相同。"}
+        page.wait_for_function(
+            "!document.getElementById('browserVoiceConsent').checked",
+        )
+        assert len(reply_requests) == 2
+
+        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
+        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.wait_for_function("recognitions.length===3")
+        page.evaluate("""function(){
+            window.activeRecognition.onerror({error:'network'});
+            window.activeRecognition.onend();
+        }""")
+        page.get_by_text("浏览器联网语音服务连接失败", exact=False).wait_for()
+        assert len(reply_requests) == 2
+
+        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
+        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.wait_for_function("recognitions.length===4")
         page.evaluate("""function(){
             window.lateRecognitionResult=window.activeRecognition.onresult;
             window.lateRecognitionEnd=window.activeRecognition.onend;
@@ -1616,5 +1657,5 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             window.lateRecognitionResult({resultIndex:0,results:results});
             window.lateRecognitionEnd();
         }""")
-        assert len(reply_requests) == 1
+        assert len(reply_requests) == 2
         browser.close()
