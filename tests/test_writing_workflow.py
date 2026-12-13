@@ -577,6 +577,8 @@ def test_writing_page_avoids_hardcoded_season_and_supports_paired_preview():
     assert 'pairModelNodes' in html
     assert 'renderStageContent' in html
     assert 'paintPreview' in html
+    assert '在课件预览页模拟课堂' in html
+    assert '/weekend/rehearsal/' in html and '?embed=1' in html
     assert '开放本环节全部' in html
     assert '撤销上一笔' in html
     assert 'needs_revision' in html and '需修改' in html

@@ -6,7 +6,7 @@ import asyncio
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -76,6 +76,18 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             rehearsal_page_html(lesson_id, teaching_document_ai_egress_approved()),
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.middleware("http")
+    async def rehearsal_embed_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/weekend/rehearsal/") and request.query_params.get("embed") == "1":
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            csp = response.headers.get("Content-Security-Policy", "")
+            if "frame-ancestors 'none'" in csp:
+                response.headers["Content-Security-Policy"] = csp.replace(
+                    "frame-ancestors 'none'", "frame-ancestors 'self'"
+                )
+        return response
 
     def owner(user: Any, session_id: str) -> dict[str, Any]:
         try:

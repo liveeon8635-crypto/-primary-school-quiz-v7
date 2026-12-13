@@ -1409,6 +1409,17 @@ function cwPlan(box,lessonId,refresh){
       gallery.appendChild(grid);return gallery;
     }
     var wholePreviewWrap=el('div',{hidden:true});
+    var rehearsalFrame=null,rehearsalPanel=el('section',{class:'card','data-rehearsal-preview':'1',hidden:true,style:'margin:12px 0;padding:10px'});
+    var rehearsalBtn=el('button',{class:'primary',text:'🎙️ 在课件预览页模拟课堂','aria-expanded':'false',onclick:function(){
+      if(!rehearsalFrame){
+        rehearsalFrame=el('iframe',{title:'本课模拟课堂互动',src:'/weekend/rehearsal/'+encodeURIComponent(lessonId)+'?embed=1',allow:'microphone',referrerpolicy:'same-origin',style:'display:block;width:100%;height:850px;border:1px solid #dce4ef;border-radius:12px;background:#fff'});
+        rehearsalPanel.appendChild(rehearsalFrame);
+      }
+      rehearsalPanel.hidden=!rehearsalPanel.hidden;
+      rehearsalBtn.textContent=rehearsalPanel.hidden?'🎙️ 在课件预览页模拟课堂':'收起模拟课堂';
+      rehearsalBtn.setAttribute('aria-expanded',rehearsalPanel.hidden?'false':'true');
+      if(!rehearsalPanel.hidden&&rehearsalPanel.scrollIntoView)rehearsalPanel.scrollIntoView({block:'start'});
+    }});
     function renderWholePreview(){
       wholePreviewWrap.textContent='';
       CW_STAGES.forEach(function(st){
@@ -1571,13 +1582,14 @@ function cwPlan(box,lessonId,refresh){
           el('label',{class:'row',style:'font-size:13px;color:#475467;gap:4px;cursor:pointer'},replacePrepared,el('span',{text:'替换对应页并保留上一版'})),
           preparedImport),
         el('div',{class:'row',style:'align-items:center;gap:8px;flex-wrap:wrap'},
-          approveAllStagesBtn,previewAllBtn,
+          approveAllStagesBtn,previewAllBtn,rehearsalBtn,
           (d.subject==='语文'||totalSlides>0)?audioAuditBtn:null,
           moreTools)),
       el('div',{class:'muted',style:'margin-top:6px;font-size:12px',text:'提示：这里只用于补传课件包（不动教案与课堂记录）；若需导入含教案和习题的整包，请回到课次列表点“导入教案/整包”。'}));
     box.appendChild(topCard);
     box.appendChild(audioAuditWrap);
     box.appendChild(wholePreviewWrap);
+    box.appendChild(rehearsalPanel);
     if(typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('view')==='preview'&&!box.dataset.previewOpened&&String(lessonId)===new URLSearchParams(location.search||'').get('lesson')){
       box.dataset.previewOpened='1';previewAllBtn.click();wholePreviewWrap.scrollIntoView({block:'start'});
     }

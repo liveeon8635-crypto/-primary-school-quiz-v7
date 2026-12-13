@@ -348,6 +348,31 @@ function paintPreview() {
   }
   pager.appendChild(el('a', {href: '/v1/weekend-writing?lesson=' + encodeURIComponent(lid), class: 'btn', text: '返回素材审核页'}));
   root.appendChild(pager);
+
+  var rehearsalPanel = el('section', {class: 'wr-preview-stage', hidden: true, style: 'display:none'});
+  var rehearsalFrame = null;
+  var rehearsalButton = button('🎙️ 在课件预览页模拟课堂', function() {
+    if (!rehearsalFrame) {
+      rehearsalFrame = el('iframe', {
+        title: '本课模拟课堂互动',
+        src: '/weekend/rehearsal/' + encodeURIComponent(lid) + '?embed=1',
+        allow: 'microphone',
+        referrerpolicy: 'same-origin',
+        style: 'display:block;width:100%;height:850px;border:1px solid #dce4ef;border-radius:12px;background:#fff'
+      });
+      rehearsalPanel.appendChild(rehearsalFrame);
+    }
+    rehearsalPanel.hidden = !rehearsalPanel.hidden;
+    rehearsalPanel.style.display = rehearsalPanel.hidden ? 'none' : 'block';
+    rehearsalButton.textContent = rehearsalPanel.hidden ? '🎙️ 在课件预览页模拟课堂' : '收起模拟课堂';
+    rehearsalButton.setAttribute('aria-expanded', rehearsalPanel.hidden ? 'false' : 'true');
+    if (!rehearsalPanel.hidden && rehearsalPanel.scrollIntoView) {
+      rehearsalPanel.scrollIntoView({block: 'start'});
+    }
+  }, 'primary');
+  rehearsalButton.setAttribute('aria-expanded', 'false');
+  pager.appendChild(rehearsalButton);
+  root.appendChild(rehearsalPanel);
 }
 
 function paintEditor() {

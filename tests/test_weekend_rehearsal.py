@@ -1227,6 +1227,11 @@ with TestClient(app) as client:
     assert rehearsal_page.status_code == 200
     assert "当前预演课件页" in rehearsal_page.text
     assert "只依据该页内容和图片重新回应" in rehearsal_page.text
+    embedded_page = client.get("/weekend/rehearsal/401?embed=1", headers=th)
+    assert embedded_page.status_code == 200
+    assert embedded_page.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in embedded_page.headers["content-security-policy"]
+    assert "cy-rehearsal-embedded" in embedded_page.text
 
     started = client.post(
         "/api/weekend/rehearsal/start",
