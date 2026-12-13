@@ -22,7 +22,7 @@ def test_document_guard_requires_dedicated_permission(monkeypatch, images):
     monkeypatch.delenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", raising=False)
     monkeypatch.setattr(consent, "require_student_ai_authorized", lambda *a, **kw: student_checks.append(kw))
     consent.install_ai_egress_guard(impl)
-    features = ("weekend_lesson_draft", "weekend_rehearsal")
+    features = ("weekend_lesson_draft", "weekend_rehearsal", "weekend_courseware")
     for feature in features:
         for ids in ((), (3,)):
             with pytest.raises(HTTPException) as exc:

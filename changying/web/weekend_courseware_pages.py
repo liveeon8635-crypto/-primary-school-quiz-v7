@@ -1367,7 +1367,7 @@ function cwPlan(box,lessonId,refresh){
     if(!CW_STAGES.length){box.appendChild(el('div',{class:'notice warn',text:'语文课型尚未选择，暂不能配置课件。请先在备课工作栏选择阅读课或作文课。'}));return}
     if(!stageNo||!CW_STAGES.some(function(x){return String(x.no)===stageNo})){stageNo=d.courseType&&d.courseType!=='math'?'2':'3';if(!CW_STAGES.some(function(x){return String(x.no)===stageNo}))stageNo=String(CW_STAGES[0].no);}
     data=d;rowEls={};box.textContent='';
-    box.appendChild(el('p',{class:'muted',text:d.subject==='语文'?'课件生成结果是待确认草稿。按六环节核对原文、题目与素材，再逐页审核；缺项不会用其他环节内容填充。':'讲解、例题和已通过的随堂练习可逐题配置互动课件。你需逐页预览、修改、审核；随堂练习在课堂公布该题答案后才显示对应讲解。上课翻页和操作不调用 AI。'}));
+    box.appendChild(el('p',{class:'muted',text:d.subject==='语文'?'课件生成结果是待确认草稿。按六环节核对原文、题目与素材，再逐页审核；缺项不会用其他环节内容填充。':d.subject==='数学'?'数学课按环节配置：热身、知识点、复盘、互动和课后环节用本课教案生成幻灯片，例题用分步课件，随堂练习沿用已审核题目。缺少来源内容时不生成；AI 结果先存草稿，须逐页核对。':'讲解、例题和已通过的随堂练习可逐题配置互动课件。你需逐页预览、修改、审核；随堂练习在课堂公布该题答案后才显示对应讲解。上课翻页和操作不调用 AI。'}));
     function writingImageGallery(stage, editable){
       var images=d.writingImages.filter(function(x){return Number(x.stage)===Number(stage)});
       if(!images.length)return null;
@@ -1427,9 +1427,21 @@ function cwPlan(box,lessonId,refresh){
         wholePreviewWrap.appendChild(sec);
       });
     }
+    function generateMissingCourseware(){
+      api('/teacher/weekend/lessons/'+lessonId+'/courseware/generate-all',{json:{}}).then(function(res){
+        paint(res);
+        if(res.remaining){
+          busy=true;msg.className='notice warn';msg.textContent=res.notice||'正在补充下一环节课件…';
+          setTimeout(generateMissingCourseware,0);
+        }else{
+          busy=false;msg.className=res.generated===0?'notice warn':'notice ok';msg.textContent=res.notice||'课件草稿生成完成，请逐页核对并审核。';
+          if(refresh)refresh();
+        }
+      }).catch(function(e){busy=false;msg.className='notice error';msg.textContent=e.message});
+    }
     var genAllBtn=el('button',{class:'primary',text:'补充课件草稿',onclick:function(){
       if(busy)return;busy=true;msg.className='';msg.textContent='正在补充课件草稿…';
-      api('/teacher/weekend/lessons/'+lessonId+'/courseware/generate-all',{json:{}}).then(function(res){busy=false;paint(res);msg.textContent=res.notice||'已生成整套课件';if(refresh)refresh()}).catch(function(e){busy=false;msg.textContent=e.message});
+      generateMissingCourseware();
     }});
     var totalSlides=0,audioCount=0;
     d.items.forEach(function(it){

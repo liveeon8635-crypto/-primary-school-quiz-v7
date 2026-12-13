@@ -604,8 +604,19 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
         http_calls.append(url)
         payload = kwargs.get("json") or {}
         text = json.dumps(payload, ensure_ascii=False)
+        prompt_text = " ".join(
+            str(message.get("content") or "")
+            for message in payload.get("messages", [])
+            if isinstance(message, dict)
+        )
         if "levels" in text:
             content = json.dumps({"levels": ["先看已知条件", "列出算式", "算出结果 15"]}, ensure_ascii=False)
+        elif '"template":"slide"' in prompt_text:
+            content = json.dumps({
+                "template": "slide",
+                "title": "分数应用题诊断",
+                "slides": [{"heading": "先说你的判断", "body": ["观察本课分数应用题，先说出已知条件。"]}],
+            }, ensure_ascii=False)
         else:
             content = json.dumps({
                 "template": "steps",
@@ -638,7 +649,7 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
             lesson_no=1,
             title="分数应用题精讲",
             core_target="掌握单位1",
-            teacher_plan="第1页讲解分数的意义",
+            teacher_plan="8分钟诊断：从本课分数应用题中了解学生对单位1的初步判断。",
         )
         db.add(lesson)
         db.flush()
@@ -657,15 +668,22 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
         db.commit()
         lid, qid = lesson.id, tq.id
 
-    # 1. Unverified teacher free-text courseware (weekend_courseware) is excluded from allowlist -> blocked (0 HTTP)
+    # 1. Courseware generation follows the dedicated teaching-document egress switch.
     r_cw = client.post(f"/teacher/weekend/lessons/{lid}/courseware/generate", headers=t_headers, json={"stageNo": 1})
     assert r_cw.status_code in (403, 502)
     assert len(http_calls) == 0
 
-    # 2. Teacher weekend_hint carries unverified question stem/options -> blocked without consent (0 HTTP)
+    monkeypatch.setenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", "1")
+    r_cw = client.post(f"/teacher/weekend/lessons/{lid}/courseware/generate", headers=t_headers, json={"stageNo": 1})
+    assert r_cw.status_code == 200, r_cw.text
+    assert r_cw.json()["items"][0]["kind"] == "slide"
+    assert r_cw.json()["items"][0]["status"] == "draft"
+    assert len(http_calls) == 1
+
+    # 2. Teacher weekend_hint carries unverified question stem/options -> blocked without student consent (0 new HTTP)
     r_hint = client.post("/teacher/weekend/hints/generate", headers=t_headers, json={"questionId": qid})
     assert r_hint.status_code in (403, 502)
-    assert len(http_calls) == 0
+    assert len(http_calls) == 1
 
     # 3. Student-scoped weekend_hint / weekend_report / weekend_practice without consent MUST be blocked (0 new HTTP calls)
     with legacy.SessionLocal() as db:
@@ -674,7 +692,7 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
             with pytest.raises(HTTPException) as exc:
                 legacy._ai_call(db, student, feat, "prompt", student_ids=(student_id,))
             assert exc.value.status_code == 403
-    assert len(http_calls) == 0
+    assert len(http_calls) == 1
 
     # 4. After guardian consent + compliance approval, student weekend_hint succeeds; after revocation -> 403, 0 HTTP
     monkeypatch.setenv("STUDENT_AI_COMPLIANCE_APPROVED", "1")
@@ -683,7 +701,7 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
     with legacy.SessionLocal() as db:
         student = db.get(legacy.User, student_id)
         assert legacy._ai_call(db, student, "weekend_hint", '{"levels": []}', student_ids=(student_id,))
-    assert len(http_calls) == 1
+    assert len(http_calls) == 2
 
     assert client.post(f"/parent/children/{student_id}/ai-consent/revoke", headers=p_headers, json={"reason": "revoke"}).status_code == 200
     with legacy.SessionLocal() as db:
@@ -691,7 +709,7 @@ def test_personal_weekend_courseware_and_hint_boundaries(client, monkeypatch):
         with pytest.raises(HTTPException) as exc_rev:
             legacy._ai_call(db, student, "weekend_hint", '{"levels": []}', student_ids=(student_id,))
         assert exc_rev.value.status_code == 403
-    assert len(http_calls) == 1
+    assert len(http_calls) == 2
 
 
 def test_v4_independent_acceptance_matrix(client, monkeypatch):

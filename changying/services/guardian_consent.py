@@ -71,6 +71,7 @@ _PURE_TEACHING_QGEN_FEATURES: frozenset[str] = frozenset({
 TEACHING_DOCUMENT_AI_FEATURES: frozenset[str] = frozenset({
     "weekend_lesson_draft",
     "weekend_rehearsal",
+    "weekend_courseware",
 })
 
 # Teacher-authored lesson material is default-deny for external AI and needs its own

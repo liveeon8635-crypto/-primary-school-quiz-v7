@@ -588,6 +588,254 @@ def auto_populate_courseware(
         db.commit()
     return len(generated)
 
+
+_MATH_WARMUP_SOURCE_TERMS = ("部分积", "虚线框", "第一次摸", "摸出白球")
+_MATH_QUESTION_NUMBER_EXPRESSION = re.compile(
+    r"第\s*(\d{1,3}(?:(?:\s*[、，,和及]\s*\d{1,3})|(?:\s*(?:至|到|[-‐‑‒–—~～])\s*\d{1,3}))*)\s*题"
+)
+_MATH_QUESTION_REFERENCE = re.compile(r"第\s*([^。\n；;第]{0,50}?)\s*题")
+_MATH_QUESTION_NUMBER = re.compile(r"第\s*(\d{1,3})\s*题")
+_MATH_ARITHMETIC_TERMS = (
+    "运算", "计算", "算式", "竖式", "口算", "加法", "减法", "乘法", "除法",
+    "四则", "小数", "分数", "部分积", "因数", "倍数",
+)
+_MATH_PROBABILITY_TERMS = (
+    "可能性", "概率", "摸球", "抽球", "抽签", "转盘", "白球", "黑球", "公平",
+    "一定能", "一定会", "不可能", "可能发生",
+)
+_MATH_QUESTION_SEPARATORS = re.compile(r"\s*(至|到|[、，,和及]|[-‐‑‒–—~～])\s*")
+
+
+def _parse_math_question_numbers(expression: str) -> list[int] | None:
+    parts = _MATH_QUESTION_SEPARATORS.split(expression)
+    if not parts or len(parts) % 2 == 0 or not parts[0].isdigit():
+        return None
+    numbers = [int(parts[0])]
+    if numbers[0] < 1 or numbers[0] > 200:
+        return None
+    for index in range(1, len(parts), 2):
+        separator, raw_number = parts[index], parts[index + 1]
+        if not raw_number.isdigit():
+            return None
+        number = int(raw_number)
+        previous = numbers[-1]
+        if number < 1 or number > 200:
+            return None
+        if separator in ("至", "到", "-", "‐", "‑", "‒", "–", "—", "~", "～"):
+            if number <= previous or number - previous > 200:
+                return None
+            numbers.extend(range(previous + 1, number + 1))
+        else:
+            numbers.append(number)
+    return numbers
+
+
+def _math_question_categories(page_text: str) -> set[str]:
+    text = str(page_text or "")
+    categories = set()
+    if any(term in text for term in _MATH_ARITHMETIC_TERMS) or re.search(
+        r"\d\s*[+＋\-－×xX÷*/]\s*\d", text
+    ):
+        categories.add("运算")
+    if any(term in text for term in _MATH_PROBABILITY_TERMS):
+        categories.add("可能性")
+    return categories
+
+
+def math_stage_generation_material(
+    lesson: Any,
+    stage_no: int,
+    practice_no: int,
+    courseware_items: list[dict[str, Any]],
+) -> tuple[str, list[str]]:
+    plan_lines = [line.strip() for line in str(lesson.teacher_plan or "").splitlines() if line.strip()]
+    stage_markers = {
+        1: ("诊断", "热身"),
+        2: ("方法梳理", "知识点"),
+        3: ("例题",),
+        5: ("分层", "练习复盘", "订正", "讲题"),
+        6: ("离堂", "课堂互动", "共性错题", "互动", "订正"),
+    }
+    selected_plan = [
+        line for line in plan_lines
+        if any(marker in line for marker in stage_markers.get(stage_no, ()))
+    ]
+    source_parts = []
+    blockers = []
+    if selected_plan:
+        source_parts.append("本环节教案：" + "\n".join(selected_plan))
+    if stage_no in (1, 5, 6):
+        relevant_items = []
+        approved_items = []
+        for item in courseware_items:
+            try:
+                item_stage = int(item.get("stage") or 0)
+            except (TypeError, ValueError):
+                continue
+            if (
+                item_stage == practice_no
+                and item.get("status") == "approved"
+                and item.get("approved") is not None
+            ):
+                page_text = str(item.get("pageText") or "").strip()
+                if page_text:
+                    approved_items.append(page_text)
+
+        if stage_no == 5:
+            requested_numbers: set[int] = set()
+            invalid_reference = False
+            duplicate_reference = False
+            for line in selected_plan:
+                references = list(_MATH_QUESTION_REFERENCE.finditer(line))
+                parsed_references = list(_MATH_QUESTION_NUMBER_EXPRESSION.finditer(line))
+                if not references:
+                    continue
+                if len(references) != len(parsed_references):
+                    invalid_reference = True
+                    continue
+                for match in parsed_references:
+                    numbers = _parse_math_question_numbers(match.group(1))
+                    if numbers is None:
+                        invalid_reference = True
+                    else:
+                        if requested_numbers.intersection(numbers):
+                            duplicate_reference = True
+                        requested_numbers.update(numbers)
+            if not selected_plan or not requested_numbers or invalid_reference:
+                blockers.append(
+                    "第5环节教案未明确写出可识别的练习题号，请核对教案后再生成。"
+                )
+            if duplicate_reference:
+                blockers.append("第5环节教案重复指定了练习题号，请核对题号后再生成。")
+            number_to_pages: dict[int, list[str]] = {}
+            for page_text in approved_items:
+                matches = list(_MATH_QUESTION_NUMBER.finditer(page_text))
+                if len(matches) == 1:
+                    number_to_pages.setdefault(int(matches[0].group(1)), []).append(page_text)
+            for number in sorted(requested_numbers):
+                matching_pages = number_to_pages.get(number, [])
+                if len(matching_pages) != 1:
+                    count_text = "没有" if not matching_pages else "有多道"
+                    blockers.append(
+                        f"第5环节指定的第{number}题{count_text}唯一的已审核原题，请先核对题目审核和题号。"
+                    )
+                else:
+                    relevant_items.extend(matching_pages)
+            if relevant_items:
+                source_parts.append(
+                    "教案指定题号对应的已审核原题（仅题干，不含标准答案）：\n"
+                    + "\n".join(relevant_items)
+                )
+        elif stage_no == 6:
+            topic_text = "\n".join(
+                [str(lesson.title or ""), str(lesson.core_target or ""), *selected_plan]
+            )
+            required_categories = set()
+            if any(term in topic_text for term in _MATH_ARITHMETIC_TERMS):
+                required_categories.add("运算")
+            if any(term in topic_text for term in _MATH_PROBABILITY_TERMS):
+                required_categories.add("可能性")
+            categorized_items = {"运算": [], "可能性": []}
+            for page_text in approved_items:
+                for category in _math_question_categories(page_text):
+                    categorized_items[category].append(page_text)
+            for category in sorted(required_categories):
+                category_items = categorized_items[category]
+                if not category_items:
+                    blockers.append(
+                        f"第6环节缺少已审核的{category}题，请先核对并审核对应原题。"
+                    )
+                else:
+                    relevant_items.extend(category_items)
+            if not required_categories:
+                relevant_items.extend(approved_items)
+            if relevant_items:
+                source_parts.append(
+                    "已审核随堂练习原文（按教案要求分类，仅题干）：\n"
+                    + "\n".join(dict.fromkeys(relevant_items))
+                )
+        else:
+            relevant_items = [
+                page_text for page_text in approved_items
+                if any(term in page_text for term in _MATH_WARMUP_SOURCE_TERMS)
+            ]
+            if relevant_items:
+                source_parts.append("本环节可用的已审核原题：\n" + "\n".join(relevant_items))
+    if stage_no in (6, 7):
+        closure = str(lesson.closure_training or "").strip()
+        if closure:
+            source_parts.append("离堂／巩固要求：" + closure)
+    if stage_no in (2, 7):
+        target = str(lesson.core_target or "").strip()
+        if target:
+            source_parts.append("本节目标：" + target)
+    return "\n\n".join(source_parts)[:7000], blockers
+
+
+def math_stage_warmup_images(
+    courseware_items: list[dict[str, Any]],
+    practice_no: int,
+) -> list[dict[str, str]]:
+    images = []
+    seen = set()
+    for item in courseware_items:
+        try:
+            item_stage = int(item.get("stage") or 0)
+        except (TypeError, ValueError):
+            continue
+        if (
+            item_stage != practice_no
+            or item.get("status") != "approved"
+            or item.get("approved") is None
+        ):
+            continue
+        page_text = str(item.get("pageText") or "").strip()
+        if not page_text or not any(term in page_text for term in _MATH_WARMUP_SOURCE_TERMS):
+            continue
+        approved = item.get("approved")
+        if not isinstance(approved, dict):
+            continue
+        for key in ("sourceFigure", "figure"):
+            figure = approved.get(key)
+            data_url = str((figure or {}).get("data_url") or "") if isinstance(figure, dict) else ""
+            if (
+                isinstance(figure, dict)
+                and figure.get("type") == "uploaded_image"
+                and data_url.startswith(("data:image/png;base64,", "data:image/jpeg;base64,"))
+                and data_url not in seen
+            ):
+                images.append({
+                    "data_url": data_url,
+                    "alt": str(figure.get("alt") or page_text[:80])[:80],
+                    "caption": page_text[:80],
+                    "source_text": page_text,
+                })
+                seen.add(data_url)
+                break
+    return images
+
+
+def math_stage_warmup_source_count(
+    courseware_items: list[dict[str, Any]],
+    practice_no: int,
+) -> int:
+    count = 0
+    for item in courseware_items:
+        try:
+            item_stage = int(item.get("stage") or 0)
+        except (TypeError, ValueError):
+            continue
+        page_text = str(item.get("pageText") or "").strip()
+        if (
+            item_stage == practice_no
+            and item.get("status") == "approved"
+            and item.get("approved") is not None
+            and any(term in page_text for term in _MATH_WARMUP_SOURCE_TERMS)
+        ):
+            count += 1
+    return count
+
+
 _MEDIA_REF_PREFIX = "@media:"
 _MEDIA_DEDUP_MIN_LEN = 512
 
@@ -1884,6 +2132,77 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         target["updatedAt"] = datetime.now(implementation.SCHOOL_TZ).strftime("%Y-%m-%d %H:%M")
         return write(db, u, lesson, items, reset_pages=[(stage, page)], locked_row=locked)
 
+    def current_math_generation_items(
+        db: Any,
+        u: Any,
+        lesson: Any,
+        items: list[dict[str, Any]],
+        practice_no: int,
+    ) -> list[dict[str, Any]]:
+        bindings: dict[str, list[str]] = {}
+        for stem, signature in practice_courseware_sources(implementation, db, lesson, u.id):
+            bindings.setdefault(str(stem or "").strip(), []).append(signature)
+        current_items = []
+        for item in items:
+            try:
+                item_stage = int(item.get("stage") or 0)
+            except (TypeError, ValueError):
+                continue
+            if item_stage != practice_no:
+                current_items.append(item)
+                continue
+            page_text = str(item.get("pageText") or "").strip()
+            approved_page_text = str(item.get("approvedPageText") or page_text).strip()
+            signatures = bindings.get(page_text, [])
+            if (
+                item.get("status") == "approved"
+                and isinstance(item.get("approved"), dict)
+                and approved_page_text == page_text
+                and len(signatures) == 1
+                and item.get("approvedAnswerBinding") == signatures[0]
+            ):
+                current_items.append(item)
+        return current_items
+
+    def next_math_courseware_target(db: Any, u: Any, lesson: Any) -> tuple[dict[str, Any] | None, list[str]]:
+        course_type = course_type_for(db, implementation, lesson) or "pending"
+        practice_no = practice_stage(course_type)
+        items = current_math_generation_items(
+            db, u, lesson, items_of(row_for(db, lesson)), practice_no
+        )
+        blockers = []
+        for stage in stages_for(course_type):
+            stage_no = int(stage["no"])
+            if stage_no == practice_no:
+                continue
+            pages = pages_for(db, lesson, stage_no, u.id)
+            if stage_no == 3 and not pages:
+                blockers.append("第3环节缺少例题原文")
+                continue
+            targets = [(index, text) for index, text in enumerate(pages)] if pages else [(None, "")]
+            for page, page_text in targets:
+                if find(items, stage_no, page) is not None:
+                    continue
+                stage_source, stage_blockers = math_stage_generation_material(
+                    lesson, stage_no, practice_no, items
+                )
+                if stage_blockers:
+                    blockers.extend(stage_blockers)
+                    continue
+                if stage_no == 3 and not page_text:
+                    continue
+                if stage_no == 7 and not str(lesson.closure_training or "").strip():
+                    blockers.append("第7环节缺少课后巩固要求")
+                    continue
+                if not page_text and not stage_source:
+                    blockers.append(f"第{stage_no}环节缺少可核对的教案或已审核题目")
+                    continue
+                if stage_no == 3 and source_page_mismatch(lesson)[1]:
+                    blockers.append("第3环节例题题号与分页数量不一致")
+                    continue
+                return {"stageNo": stage_no, "page": page}, blockers
+        return None, blockers
+
     @router.get("/teacher/weekend/lessons/{lid}/courseware")
     def get_courseware(lid: int, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         return payload(db, my_lesson(db, u, lid), u.id)
@@ -1932,6 +2251,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         """Preparation only: for one page, AI picks a reviewed template and fills it; validated, saved as a draft."""
         lesson = my_lesson(db, u, lid)
         course_type = course_type_for(db, implementation, lesson) or "pending"
+        stage = next((item for item in stages_for(course_type) if int(item["no"]) == b.stageNo), None)
         practice_no = practice_stage(course_type)
         if b.stageNo == practice_no:
             raise HTTPException(400, '随堂练习只使用预制包或手动填写，不调用外部 AI 生成')
@@ -1940,13 +2260,41 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         page = checked_page(db, lesson, b.stageNo, b.page, u.id)
         pages = pages_for(db, lesson, b.stageNo, u.id)
         page_text = pages[page] if page is not None else ""
-        info = {"title": lesson.title, "coreTarget": lesson.core_target or "", "sourceText": lesson.reading_plan or "",
-                "pageText": page_text or (lesson.teacher_plan or "")[:1500]}
+        courseware_items = current_math_generation_items(
+            db, u, lesson, items_of(row_for(db, lesson)), practice_no
+        )
+        stage_source, stage_blockers = (
+            math_stage_generation_material(lesson, b.stageNo, practice_no, courseware_items)
+            if course_type == "math"
+            else ("", [])
+        )
+        if course_type == "math" and b.stageNo == 3 and not page_text:
+            raise HTTPException(409, "本课没有可核对的例题原文，不能生成例题讲解课件。")
+        if course_type == "math" and b.stageNo != 3 and not (page_text or stage_source):
+            raise HTTPException(409, "本环节没有可核对的教案或已审核原题，不能生成课件草稿。")
+        if course_type == "math" and stage_blockers:
+            raise HTTPException(409, "；".join(stage_blockers))
+        if course_type == "math" and b.stageNo == 7 and not str(lesson.closure_training or "").strip():
+            raise HTTPException(409, "本课没有课后巩固要求，不能生成第7环节课件。")
+        info = {
+            "title": lesson.title,
+            "coreTarget": lesson.core_target or "",
+            "sourceText": lesson.reading_plan or "",
+            "pageText": page_text,
+            "stageNo": b.stageNo,
+            "stageName": stage.get("name") if stage else "",
+            "stageGoal": stage.get("goal") if stage else "",
+            "stageSource": stage_source,
+        }
         try:
             from changying.services.weekend_presentation import literal_numbered_questions
-            literal_page = bool(page_text and any(page_text in q for q in literal_numbered_questions(lesson.reading_plan or '')))
+            literal_page = bool(
+                page_text
+                and (course_type != "math" or b.stageNo == 3)
+                and any(page_text in q for q in literal_numbered_questions(lesson.reading_plan or ''))
+            )
             prompt = cw.generation_prompt(lesson.subject, info)
-            if lesson.subject == '数学':
+            if lesson.subject == '数学' and b.stageNo == 3:
                 prompt += '\n\u8bf7\u4f7f\u7528 steps \u6a21\u677f\u3002\u539f\u5377\u56fe\u7247\u53ea\u4f5c\u5bf9\u7167\uff1b\u5fc5\u987b\u6309\u9898\u610f\u63d0\u4f9b\u53d7\u652f\u6301\u7684\u6570\u636e\u56fe\u793a\uff0c\u4e0d\u80fd\u7528\u539f\u56fe\u4ee3\u66ff\u8bb2\u89e3\u56fe\u3002\u4e0d\u786e\u5b9a\u65f6\u7559\u7a7a。'
             if literal_page:
                 prompt += '\n\u672c\u9875\u5fc5\u987b\u9009\u62e9 steps\uff0c\u9898\u76ee\u539f\u6587\u7531\u7cfb\u7edf\u63d0\u4f9b\uff0c\u4e0d\u8981\u53e6\u7f16\u9898\u76ee\uff1b\u6839\u636e\u9898\u610f\u751f\u6210\u53d7\u652f\u6301\u7684\u6570\u636e\u56fe\u793a\uff0c\u4e0d\u80fd\u6539\u53d8\u539f\u9898\u6761\u4ef6。'
@@ -1958,7 +2306,10 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
             if required_figure and isinstance(data, dict) and (data.get("figure") or {}).get("type") != required_figure:
                 # Known classroom visuals are generated from the question's literal givens, also repairing older model outputs.
                 data["figure"] = required_visual_figure(page_text)
-            if lesson.subject == '数学' and kind != 'steps':
+            if lesson.subject == '数学' and (
+                (b.stageNo == 3 and kind != 'steps')
+                or (b.stageNo != 3 and kind != 'slide')
+            ):
                 raise ValueError('自动生成未能保留可核对的题图，请重试或手动填写')
             if literal_page:
                 if kind != 'steps':
@@ -1976,6 +2327,35 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
                 # The worked example is usable; only its figure is not: keep the page, say so, let the teacher draw it.
                 params = cw.clean(kind, {**data, "figure": {}}, lesson.reading_plan or "")
                 notice = f"AI 画的图示没有通过校验（{e}），已去掉，可在预览里手动补上"
+            if lesson.subject == "数学" and b.stageNo == 1 and kind == "slide":
+                source_images = math_stage_warmup_images(courseware_items, practice_no)
+                attached_images = set()
+                for slide_data in params.get("slides") or []:
+                    slide_text = " ".join(
+                        [str(slide_data.get("heading") or "")]
+                        + [str(line) for line in slide_data.get("body") or []]
+                    )
+                    gallery = list(slide_data.get("gallery") or [])
+                    for source_image in source_images:
+                        source_text = source_image["source_text"]
+                        keywords = (
+                            ("部分积", "虚线框", "竖式")
+                            if any(term in source_text for term in ("部分积", "虚线框"))
+                            else ("摸球", "白球", "盒")
+                        )
+                        if (
+                            source_image["data_url"] not in attached_images
+                            and any(term in slide_text for term in keywords)
+                        ):
+                            gallery.append({
+                                "data_url": source_image["data_url"],
+                                "alt": source_image["alt"],
+                                "caption": source_image["caption"],
+                            })
+                            attached_images.add(source_image["data_url"])
+                    slide_data["gallery"] = gallery[:3]
+                if len(attached_images) < math_stage_warmup_source_count(courseware_items, practice_no):
+                    notice = "热身页原题图未全部匹配到草稿，请在审核前核对并补齐图示。"
             if original and kind == "steps":
                 # The scan is always a comparison image, never a substitute for a teaching diagram.
                 if params.get("figure") and params["figure"].get("type") != "uploaded_image":
@@ -2016,10 +2396,38 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
     @router.post("/teacher/weekend/lessons/{lid}/courseware/generate-all")
     def generate_all(lid: int, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         lesson = my_lesson(db, u, lid)
+        if course_type_for(db, implementation, lesson) == "math":
+            target, blockers = next_math_courseware_target(db, u, lesson)
+            if target is None:
+                implementation.audit(db, u, "weekend.courseware.generate_all", f"lesson={lid}:count=0")
+                db.commit()
+                notice = (
+                    "缺少可生成内容：" + "；".join(dict.fromkeys(blockers))
+                    if blockers
+                    else "所有有来源的数学环节都已有课件；随堂练习沿用已审核题目。"
+                )
+                return {**payload(db, lesson, u.id), "generated": 0, "remaining": False, "notice": notice}
+            result = generate(
+                lid,
+                PageBody(stageNo=target["stageNo"], page=target["page"]),
+                u,
+                db,
+            )
+            next_target, next_blockers = next_math_courseware_target(db, u, lesson)
+            implementation.audit(db, u, "weekend.courseware.generate_all", f"lesson={lid}:count=1")
+            db.commit()
+            notice = f"已生成第{target['stageNo']}环节课件草稿，尚未审核。"
+            if next_target:
+                notice += "正在继续补充下一个有来源的环节。"
+            elif next_blockers:
+                notice += "仍有内容无法生成：" + "；".join(dict.fromkeys(next_blockers))
+            else:
+                notice += "所有有来源的环节已补齐；随堂练习沿用已审核题目。"
+            return {**result, "generated": 1, "remaining": bool(next_target), "notice": notice}
         count = auto_populate_courseware(implementation, db, u, lesson, replace_existing=False, approve=False, commit=False)
         implementation.audit(db, u, "weekend.courseware.generate_all", f"lesson={lid}:count={count}")
         db.commit()
-        return {**payload(db, lesson, u.id), "generated": count, "notice": f"已补充 {count} 项课件草稿，未覆盖已有课件。请逐页核对和审核；缺少素材的环节仍需配置。"}
+        return {**payload(db, lesson, u.id), "generated": count, "remaining": False, "notice": f"已补充 {count} 项课件草稿，未覆盖已有课件。请逐页核对和审核；缺少素材的环节仍需配置。"}
 
     @router.put("/teacher/weekend/lessons/{lid}/courseware")
     def save(lid: int, b: SaveBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
