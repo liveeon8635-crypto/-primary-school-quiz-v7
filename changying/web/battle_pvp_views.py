@@ -38,7 +38,8 @@ class PvpAnswerBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     round_index: int = Field(ge=0, le=35)
-    selected_index: int | None = Field(default=None, ge=0, le=20)
+    selected_index: int | None = Field(default=None, ge=-1, le=20)
+    answer_text: str | None = Field(default=None, max_length=200)
     action: Literal["attack", "defend", "skill"] = "attack"
     target: str | None = Field(default=None, max_length=16)
     skill_subject: str | None = Field(default=None, max_length=12)
@@ -122,6 +123,9 @@ def _viewer_state(room: Any, user_id: int, now: datetime) -> dict[str, Any]:
             k: cur_q.get(k)
             for k in ("id", "index", "grade", "subject", "knowledge", "text", "options", "questionType")
         }
+        for media_key in ("passage", "audioText", "figure"):
+            if cur_q.get(media_key):
+                public_q[media_key] = cur_q[media_key]
     last_ev = state.get("lastEvent")
     mapped_ev = None
     if isinstance(last_ev, dict):
@@ -200,6 +204,7 @@ def install_battle_pvp_routes(
     ensure_fn: Any,
     get_profile_fn: Any,
     sample_questions_fn: Any,
+    is_answer_correct_fn: Any = None,
 ) -> Table:
     rooms = register_pvp_table(implementation)
     current_user = implementation.current_user
@@ -512,7 +517,10 @@ def install_battle_pvp_routes(
             return _viewer_state(fresh, int(user.id), now)
 
         # 阶段 1：抢答判对错
-        is_correct = body.selected_index is not None and int(body.selected_index) == int(q.get("correctIndex", -1))
+        if is_answer_correct_fn is not None:
+            is_correct = bool(is_answer_correct_fn(q, body.selected_index, body.answer_text))
+        else:
+            is_correct = body.selected_index is not None and int(body.selected_index) == int(q.get("correctIndex", -1))
         if is_correct and state.get("pendingPicker") is None:
             state["pendingPicker"] = my_key
             db.execute(update(rooms).where(rooms.c.id == room_id).values(match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now))

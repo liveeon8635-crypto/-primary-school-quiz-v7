@@ -809,6 +809,8 @@ for _g_bank in (
     for _nk, _qs in _g_bank.items():
         QUESTION_BANK[_nk] = list(_qs)
 pep.augment_primary_english_bank(QUESTION_BANK, NODES_BY_GRADE)
+from changying.services import english_battle_expansion as _ebe
+_ebe.expand_english_question_bank(QUESTION_BANK, NODES_BY_GRADE)
 
 
 def collect_audio_specs() -> list[dict[str, str]]:

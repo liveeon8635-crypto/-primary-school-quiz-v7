@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from changying.web.arena_tts_client import ARENA_TTS_CLIENT_JS
+from changying.web.cube_figures_js import patch_cube_figures
 from changying.web.battle_maps import battle_hero_3d_url, battle_map_url
 from changying.web.classroom_window_handoff import PAGE_AUTH_JS
 from changying.web.mythology_companions import mythology_asset_url
@@ -211,6 +212,17 @@ button{font:inherit;cursor:pointer}
 .ma-age-g12 .option{font-size:14px;min-height:48px}
 .hidden{display:none!important}
 .error{color:#c53030;font-size:10px;min-height:14px;text-align:center;margin-top:4px}
+.q-passage{margin:6px 0 8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.28);color:#e2e8f0;font-size:13px;line-height:1.55;max-height:110px;overflow-y:auto;text-align:left}
+.q-audio-bar{display:flex;align-items:center;gap:8px;margin:6px 0}
+.q-audio-hint{font-size:12px;color:#cbd5e1}
+.q-figure{margin:6px 0 8px;padding:8px;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;text-align:center;max-height:150px;overflow:auto}
+.q-figure svg{max-width:100%;max-height:126px;height:auto}
+.q-figure-cap{font-size:12px;color:#334155;margin-top:4px}
+.options.tf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.options.tf-grid .option{justify-content:center;text-align:center;font-size:17px;font-weight:800;padding:16px 10px}
+.fill-box{margin:8px 0 10px}
+.fill-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:2px solid rgba(148,163,184,.45);background:rgba(15,23,42,.72);color:#fff;font-size:16px;outline:none}
+.fill-input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.22)}
 </style></head><body><main class="app" id="appRoot">
 <div class="ground" id="ground"></div>
 <div class="ground-scrim"></div>
@@ -291,8 +303,12 @@ button{font:inherit;cursor:pointer}
       <button id="ttsBtn" type="button" class="tts-btn">🔊 朗读</button>
       <button id="muteBtn" type="button" class="tts-btn">自动读：开</button>
     </div>
+    <div id="qPassage" class="q-passage hidden"></div>
+    <div id="qAudioBar" class="q-audio-bar hidden"><button id="qAudioBtn" type="button" class="tts-btn">🎧 播放听力</button><span id="qAudioHint" class="q-audio-hint">点击播放语音朗读</span></div>
+    <div id="qFigure" class="q-figure hidden"></div>
     <div id="question" class="question"></div>
     <div id="options" class="options"></div>
+    <div id="fillBox" class="fill-box hidden"><input id="fillInput" class="fill-input" type="text" autocomplete="off" placeholder="请输入答案（回车直接提交）" /></div>
     <div id="targetArea" class="target-area">
       <div class="mode-tabs">
         <button id="modeAttack" type="button" class="mode-tab active-attack">⚔️ 进攻</button>
@@ -687,23 +703,72 @@ button{font:inherit;cursor:pointer}
    }
    root.className=rCls;
   }
+  var q=payload.question||{};
+  var qType=q.questionType||'single_choice';
   text('round',(payload.inOvertime?'⚡加时 · ':'')+'第 '+(roundIndex+1)+'/'+roundCount+' 题');
-  text('subject',payload.question.subject+' · '+(payload.question.knowledge||'综合'));
-  text('question',payload.question.text);
-  if(payload.autoSpeak){speakQuestion(payload.question)}
+  text('subject',q.subject+' · '+(q.knowledge||'综合'));
+  text('question',q.text);
+  var pEl=el('qPassage');
+  if(pEl){if(q.passage){pEl.textContent=q.passage;show('qPassage',true)}else{pEl.textContent='';show('qPassage',false)}}
+  var aBar=el('qAudioBar'),aBtn=el('qAudioBtn');
+  if(aBar&&aBtn){
+   if(q.audioText){
+    show('qAudioBar',true);
+    aBtn.onclick=function(){
+     unlockAudio();
+     if(window.speechSynthesis){try{window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(String(q.audioText));u.lang=(q.subject==='英语'?'en-US':'zh-CN');window.speechSynthesis.speak(u)}catch(_e){}}
+    };
+   }else{show('qAudioBar',false);aBtn.onclick=null}
+  }
+  var fEl=el('qFigure');
+  if(fEl){
+   while(fEl.firstChild){fEl.removeChild(fEl.firstChild)}
+   if(q.figure){
+    var rendered=false;
+    if(typeof cyIsDrawnFigure==='function'&&typeof cyCubeSvgNode==='function'&&cyIsDrawnFigure(q.figure)){
+     try{fEl.appendChild(cyCubeSvgNode(q.figure));rendered=true}catch(_e){}
+    }
+    if(!rendered){
+     var figSvg=typeof q.figure==='string'?q.figure:(q.figure.svg||'');
+     if(figSvg){var wrap=document.createElement('div');wrap.innerHTML=figSvg;fEl.appendChild(wrap);rendered=true}
+    }
+    var figCap=typeof q.figure==='object'?(q.figure.caption||q.figure.title||''):'';
+    if(figCap&&!(rendered&&q.figure.title)){var cap=document.createElement('div');cap.className='q-figure-cap';cap.textContent=figCap;fEl.appendChild(cap);rendered=true}
+    show('qFigure',rendered);
+   }else{show('qFigure',false)}
+  }
+  if(payload.autoSpeak){speakQuestion(q)}
   var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
-  (payload.question.options||[]).forEach(function(value,index){
-   var b=document.createElement('button');b.type='button';b.className='option';
-   b.textContent=String.fromCharCode(65+index)+'  '+value;
-   b.onclick=function(){
-    unlockAudio();sfx('tap');
-    selected=index;
-    var all=box.querySelectorAll('.option');
-    for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
-    el('submit').disabled=false;
-   };
-   box.appendChild(b);
-  });
+  var fillBox=el('fillBox'),fillInput=el('fillInput');
+  if(qType==='fill_blank'){
+   box.className='options hidden';
+   if(fillBox){show('fillBox',true)}
+   if(fillInput){
+    fillInput.value='';
+    fillInput.oninput=function(){el('submit').disabled=!fillInput.value.trim()};
+    fillInput.onkeydown=function(ev){if(ev.key==='Enter'&&fillInput.value.trim()){ev.preventDefault();submitAnswer(false)}};
+    setTimeout(function(){try{fillInput.focus()}catch(_e){}},60);
+   }
+  }else{
+   if(fillBox){show('fillBox',false)}
+   box.className=qType==='true_false'?'options tf-grid':'options';
+   (q.options||[]).forEach(function(value,index){
+    var b=document.createElement('button');b.type='button';b.className='option';
+    if(qType==='true_false'){
+     b.textContent=(index===0?'✓ ':'✗ ')+value;
+    }else{
+     b.textContent=String.fromCharCode(65+index)+'  '+value;
+    }
+    b.onclick=function(){
+     unlockAudio();sfx('tap');
+     selected=index;
+     var all=box.querySelectorAll('.option');
+     for(var i=0;i<all.length;i++){all[i].className='option'+(i===index?' selected':'')}
+     el('submit').disabled=false;
+    };
+    box.appendChild(b);
+   });
+  }
   el('targetArea').className='target-area';
   el('submit').disabled=true;el('submit').textContent='提交答案';
   remaining=Math.max(0,payload.secondsRemaining==null?questionSeconds:payload.secondsRemaining);
@@ -738,17 +803,24 @@ button{font:inherit;cursor:pointer}
  function submitAnswer(timeout){
   if(!current||(!matchId&&!pvpRoomId)||busy){return}
   if(timerHandle){clearInterval(timerHandle);timerHandle=null}
-  if(!timeout&&selected===null){return}
+  var qType=(current.question&&current.question.questionType)||'single_choice';
+  var isFill=qType==='fill_blank';
+  var fillInput=el('fillInput');
+  var ansText=isFill&&fillInput?fillInput.value.trim():null;
+  if(!timeout&&(isFill?!ansText:selected===null)){return}
   el('submit').disabled=true;busy=true;
+  var reqBody={round_index:roundIndex,selected_index:(timeout||isFill)?null:selected,target:null,action:'attack'};
+  if(isFill&&!timeout){reqBody.answer_text=ansText}
   if(pvpRoomId){
-   request(API+'/pvp/'+pvpRoomId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,action:'attack',target:null}).then(function(st){busy=false;applyPvpState(st)}).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
+   request(API+'/pvp/'+pvpRoomId+'/answer','POST',reqBody).then(function(st){busy=false;applyPvpState(st)}).catch(function(err){busy=false;setError(err.message);el('submit').disabled=isFill?!ansText:selected===null});
    return;
   }
-  request(API+'/'+matchId+'/answer','POST',{round_index:roundIndex,selected_index:timeout?null:selected,target:null,action:'attack',idempotency_key:answerKey}).then(function(data){
+  reqBody.idempotency_key=answerKey;
+  request(API+'/'+matchId+'/answer','POST',reqBody).then(function(data){
    busy=false;
    if(data.needsTarget){targetPhase(data.targetSeconds);return}
    handleOutcome(data);
-  }).catch(function(err){busy=false;setError(err.message);el('submit').disabled=selected===null});
+  }).catch(function(err){busy=false;setError(err.message);el('submit').disabled=isFill?!ansText:selected===null});
  }
  function finishTarget(target){
   if(busy){return}
@@ -1108,11 +1180,12 @@ button{font:inherit;cursor:pointer}
 
 def battle_page_html() -> str:
     """Return the self-contained, token-authenticated full-screen 3D mobile battle experience."""
-    return (
+    html = (
         _BATTLE_HTML.replace("/*__PAGE_AUTH__*/", PAGE_AUTH_JS + "\n" + ARENA_TTS_CLIENT_JS)
         .replace("/*__HERO_ASSETS__*/", _hero_assets_json())
         .replace("/*__DEFAULT_MAP_URL__*/", _default_map_url())
     )
+    return patch_cube_figures(html)
 
 
 __all__ = ["battle_page_html"]

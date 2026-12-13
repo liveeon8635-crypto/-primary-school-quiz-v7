@@ -799,6 +799,8 @@ def _build_all_question_bank() -> dict[str, list[dict[str, Any]]]:
     merged.update(jlc.CHINESE_G8_QUESTIONS)
     merged.update(jlc.CHINESE_G9_QUESTIONS)
     pep.augment_primary_chinese_bank(merged, NODES_BY_GRADE)
+    from changying.services import chinese_battle_expansion as _cbe
+    _cbe.expand_chinese_question_bank(merged, NODES_BY_GRADE)
     return merged
 
 

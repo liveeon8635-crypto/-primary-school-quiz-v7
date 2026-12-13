@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import random
+import re
 import secrets
+import unicodedata
 from datetime import datetime
 from functools import lru_cache
 from math import ceil
@@ -124,7 +127,8 @@ class AnswerBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     round_index: int = Field(ge=0, le=MAX_ROUNDS - 1)
-    selected_index: int | None = Field(default=None, ge=0, le=20)
+    selected_index: int | None = Field(default=None, ge=-1, le=20)
+    answer_text: str | None = Field(default=None, max_length=200)
     target: str | None = Field(default=None, max_length=16)
     action: Literal["attack", "defend", "skill"] = "attack"
     skill_subject: str | None = Field(default=None, max_length=12)
@@ -142,10 +146,26 @@ def _load_json(value: Any, fallback: Any) -> Any:
         return fallback
 
 
-def _arena_specs(grade: int, subject: str):
+_CHOICE_KINDS = {
+    "single_choice", "basic_choice", "sentence_choice", "reading_choice",
+    "phonics_choice", "listen_choice", "grammar_choice", "error_spot",
+}
+_TF_KINDS = {"true_false", "listen_tf"}
+_FILL_KINDS = {
+    "fill_blank", "word_spell", "sentence_fill", "word_fill",
+    "poem_fill", "dictation_spell",
+}
+
+
+def _arena_specs(grade: int, subject: str, seed: int = 0):
     if subject == "数学":
-        groups = ((node, math_builtin_map.generate_node_questions(node["key"], count=12, seed=0,
-                   types=["single_choice", "true_false"])) for node in math_builtin_map.get_builtin_math_map(grade)["nodes"])
+        groups = (
+            (node, math_builtin_map.generate_node_questions(
+                node["key"], count=12, seed=seed,
+                types=["single_choice", "true_false", "fill_blank"],
+            ))
+            for node in math_builtin_map.get_builtin_math_map(grade)["nodes"]
+        )
     else:
         bank = chinese_builtin_map if subject == "语文" else english_builtin_map
         if subject == "英语" and grade < 3:
@@ -153,61 +173,234 @@ def _arena_specs(grade: int, subject: str):
         groups = ((node, bank.QUESTION_BANK.get(node["key"], [])) for node in bank.get_map_blueprint(grade)["nodes"])
     for node, items in groups:
         for item in items:
-            if any(item.get(key) for key in ("figure", "audioText", "passage")):
+            kind = str(item.get("questionType") or "").strip().lower()
+            if kind in _TF_KINDS:
+                mapped_kind = "true_false"
+            elif kind in _CHOICE_KINDS:
+                mapped_kind = "single_choice"
+            elif kind in _FILL_KINDS:
+                mapped_kind = "fill_blank"
+            else:
                 continue
-            kind = item.get("questionType")
-            if kind not in ("single_choice", "true_false", "basic_choice", "sentence_choice", "reading_choice"):
+            yield {
+                **item,
+                "question_type": mapped_kind,
+                "correct_index": item.get("correctIndex"),
+                "knowledge": node["name"],
+            }
+
+
+def _build_specs(grade: int, subject: str, seed: int = 0) -> list[dict[str, Any]]:
+    """Merge built-in public bank and arena map specs, deduplicating by normalized stem."""
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    combined = itertools.chain(
+        built_in_question_specs(grade, subject) or (),
+        _arena_specs(grade, subject, seed=seed),
+    )
+    for raw in combined:
+        spec = dict(raw)
+        text = str(spec.get("text") or "").strip()
+        if not text:
+            continue
+        options = spec.get("options")
+        kind = str(spec.get("question_type") or spec.get("questionType") or "").strip().lower()
+        if kind in _TF_KINDS:
+            kind = "true_false"
+        elif kind in _CHOICE_KINDS:
+            kind = "single_choice"
+        elif kind in _FILL_KINDS:
+            kind = "fill_blank"
+
+        if kind == "fill_blank":
+            answer_val = str(spec.get("answer") or "").strip()
+            if not answer_val:
+                answer_json = spec.get("answer_json") or {}
+                if isinstance(answer_json, str):
+                    answer_json = _load_json(answer_json, {})
+                answer_val = str(answer_json.get("answer") or "").strip()
+            if not answer_val:
                 continue
-            yield {**item, "question_type": "true_false" if kind == "true_false" else "single_choice",
-                   "correct_index": item.get("correctIndex"), "knowledge": node["name"]}
+            correct = -1
+            spec["options"] = []
+            spec["answer"] = answer_val
+        else:
+            try:
+                correct = int(spec.get("correct_index", -1))
+            except (TypeError, ValueError):
+                continue
+            if not kind and isinstance(options, list) and len(options) >= 2 and 0 <= correct < len(options):
+                kind = "single_choice"
+            if kind not in {"single_choice", "true_false"} or not isinstance(options, list) or len(options) < 2 or not 0 <= correct < len(options):
+                continue
+
+        spec["question_type"] = kind
+        stem = " ".join(text.split())
+        media_sig = (
+            " ".join(str(spec.get("audioText") or "").split()),
+            " ".join(str(spec.get("passage") or "").split())[:80],
+        )
+        dedup_key = (stem, media_sig)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        identity = "|".join((str(grade), subject, text, media_sig[0], media_sig[1], str(spec.get("unit")), str(spec.get("knowledge"))))
+        spec.update(
+            id=hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24],
+            grade=grade,
+            subject=subject,
+            correct_index=correct,
+        )
+        result.append(spec)
+    return result
 
 
 @lru_cache(maxsize=18)
-def _specs(grade: int, subject: str) -> list[dict[str, Any]]:
-    """Keep only actual public-bank single-choice/true-false items with usable option indexes."""
-    result = []
-    seen = set()
-    for raw in built_in_question_specs(grade, subject) or _arena_specs(grade, subject):
-        spec = dict(raw)
-        options = spec.get("options")
-        kind = str(spec.get("question_type") or "").strip().lower()
-        try:
-            correct = int(spec.get("correct_index", -1))
-        except (TypeError, ValueError):
-            continue
-        if not kind and isinstance(options, list) and len(options) >= 2 and 0 <= correct < len(options):
-            kind = "single_choice"
-        if kind not in {"single_choice", "true_false"} or not isinstance(options, list) or len(options) < 2 or not 0 <= correct < len(options):
-            continue
-        spec["question_type"] = kind
-        if not str(spec.get("text") or "").strip():
-            continue
-        stem = " ".join(spec["text"].split())
-        if stem in seen:
-            continue
-        seen.add(stem)
-        identity = "|".join((str(grade), subject, spec["text"], str(spec.get("unit")), str(spec.get("knowledge"))))
-        spec.update(id=hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24], grade=grade, subject=subject, correct_index=correct)
-        result.append(spec)
-    return result
+def _cached_static_specs(grade: int, subject: str) -> tuple[dict[str, Any], ...]:
+    return tuple(_build_specs(grade, subject, seed=0))
+
+
+def _specs(grade: int, subject: str, seed: int | None = None) -> list[dict[str, Any]]:
+    """Return battle-ready specs. Math supports dynamic seed per match; default seed=0 is cached."""
+    if subject == "数学" and seed is not None and seed != 0:
+        return _build_specs(grade, subject, seed=int(seed))
+    return list(_cached_static_specs(grade, subject))
+
+
+def _normalize_fill_answer(value: Any) -> str:
+    text = unicodedata.normalize("NFKC", str(value or "")).strip().lower()
+    text = re.sub(r"\s+", " ", text)
+    text = text.rstrip(".。!！?？")
+    return text.strip()
+
+
+def _is_answer_correct(question: dict[str, Any], selected_index: int | None, answer_text: str | None) -> bool:
+    qtype = str(question.get("questionType") or "single_choice")
+    if qtype == "fill_blank":
+        given = _normalize_fill_answer(answer_text)
+        if not given:
+            return False
+        candidates = [question.get("answer", "")]
+        extra = question.get("acceptableAnswers") or []
+        if isinstance(extra, list):
+            candidates.extend(extra)
+        return any(given == _normalize_fill_answer(c) for c in candidates if str(c or "").strip())
+    return selected_index is not None and int(selected_index) >= 0 and int(selected_index) == int(question.get("correctIndex", -1))
+
+
+def _recent_battle_question_keys(
+    db: Any,
+    matches: Table,
+    rounds: Table,
+    school_id: int,
+    student_id: int,
+    recent_matches: int = 5,
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Return (id_rank, stem_rank) from student's most recent matches; rank 0 is most recent."""
+    match_ids = list(
+        db.scalars(
+            select(matches.c.id)
+            .where(matches.c.school_id == int(school_id), matches.c.student_id == int(student_id))
+            .order_by(matches.c.started_at.desc(), matches.c.id.desc())
+            .limit(max(1, int(recent_matches)))
+        ).all()
+    )
+    if not match_ids:
+        return {}, {}
+    rank_map = {int(mid): idx for idx, mid in enumerate(match_ids)}
+    rows = db.execute(
+        select(rounds.c.match_id, rounds.c.question_json).where(rounds.c.match_id.in_(match_ids))
+    ).all()
+    recent_ids: dict[str, int] = {}
+    recent_stems: dict[str, int] = {}
+    for row in rows:
+        rank = rank_map.get(int(row.match_id), recent_matches)
+        q = _load_json(row.question_json, {})
+        qid = str(q.get("id") or "").strip()
+        stem = " ".join(str(q.get("text") or "").split())
+        if qid and (qid not in recent_ids or rank < recent_ids[qid]):
+            recent_ids[qid] = rank
+        if stem and (stem not in recent_stems or rank < recent_stems[stem]):
+            recent_stems[stem] = rank
+    return recent_ids, recent_stems
+
+
+def _sample_with_cooldown(
+    pool: list[dict[str, Any]],
+    want: int,
+    rng: random.Random,
+    recent_ids: dict[str, int],
+    recent_stems: dict[str, int],
+) -> list[dict[str, Any]]:
+    """Prefer fresh questions not seen in recent matches; backfill oldest-seen first if needed."""
+    if want <= 0 or not pool:
+        return []
+    fresh: list[dict[str, Any]] = []
+    cooling: list[tuple[int, float, dict[str, Any]]] = []
+    for item in pool:
+        qid = str(item.get("id") or "")
+        stem = " ".join(str(item.get("text") or "").split())
+        ranks = [r for r in (recent_ids.get(qid), recent_stems.get(stem)) if r is not None]
+        if not ranks:
+            fresh.append(item)
+        else:
+            cooling.append((min(ranks), rng.random(), item))
+    if len(fresh) >= want:
+        return rng.sample(fresh, want)
+    picked = list(fresh)
+    rng.shuffle(picked)
+    # Higher rank means seen longer ago -> backfill oldest-seen first
+    cooling.sort(key=lambda entry: (-entry[0], entry[1]))
+    need = min(want, len(pool)) - len(picked)
+    picked.extend(entry[2] for entry in cooling[:need])
+    return picked
 
 
 def _question(spec: dict[str, Any], index: int) -> dict[str, Any]:
     answer_json = spec.get("answer_json") or {}
     if isinstance(answer_json, str):
         answer_json = _load_json(answer_json, {})
-    options = [str(x) for x in spec["options"]]
-    correct_index = int(spec["correct_index"])
-    answer = str(answer_json.get("answer") or (options[correct_index] if 0 <= correct_index < len(options) else ""))
-    return {"id": spec["id"], "index": index, "grade": spec["grade"], "subject": spec["subject"],
-            "knowledge": str(spec.get("knowledge") or "")[:120], "text": str(spec.get("text") or ""),
-            "options": options, "questionType": spec["question_type"],
-            "correctIndex": correct_index, "answer": answer,
-            "explanation": str(spec.get("explanation") or "")}
+    qtype = str(spec.get("question_type") or "single_choice")
+    options = [str(x) for x in (spec.get("options") or [])]
+    correct_index = int(spec.get("correct_index", -1))
+    answer = str(
+        spec.get("answer")
+        or answer_json.get("answer")
+        or (options[correct_index] if 0 <= correct_index < len(options) else "")
+    )
+    out: dict[str, Any] = {
+        "id": spec["id"],
+        "index": index,
+        "grade": spec["grade"],
+        "subject": spec["subject"],
+        "knowledge": str(spec.get("knowledge") or "")[:120],
+        "text": str(spec.get("text") or ""),
+        "options": options,
+        "questionType": qtype,
+        "correctIndex": correct_index,
+        "answer": answer,
+        "explanation": str(spec.get("explanation") or ""),
+    }
+    if spec.get("acceptableAnswers"):
+        out["acceptableAnswers"] = [str(x) for x in spec["acceptableAnswers"] if str(x).strip()]
+    if spec.get("passage"):
+        out["passage"] = str(spec["passage"])
+    if spec.get("audioText"):
+        out["audioText"] = str(spec["audioText"])
+    if spec.get("figure"):
+        out["figure"] = spec["figure"]
+    return out
 
 
 def _public_question(q: dict[str, Any]) -> dict[str, Any]:
-    return {key: q[key] for key in ("id", "index", "grade", "subject", "knowledge", "text", "options", "questionType") if key in q}
+    return {
+        key: q[key]
+        for key in (
+            "id", "index", "grade", "subject", "knowledge", "text",
+            "options", "questionType", "passage", "audioText", "figure",
+        )
+        if key in q
+    }
 
 
 def _counts() -> list[dict[str, Any]]:
@@ -288,8 +481,19 @@ def _pick_questions(sampled: list, counts: dict[str, int], caps: dict[str, int])
     chosen = []
     for subject, want in counts.items():
         pool = [item for item in sampled if item.get("subject") == subject][: max(0, min(int(want), int(caps.get(subject, 0))))]
+        if pool and pool[0].get("question_type") == "fill_blank":
+            for idx, item in enumerate(pool):
+                if item.get("question_type") != "fill_blank":
+                    pool[0], pool[idx] = pool[idx], pool[0]
+                    break
         chosen.extend(pool)
-    return chosen[:sum(int(value) for value in counts.values())]
+    picked = chosen[:sum(int(value) for value in counts.values())]
+    if picked and picked[0].get("question_type") == "fill_blank":
+        for idx, item in enumerate(picked):
+            if item.get("question_type") != "fill_blank":
+                picked[0], picked[idx] = picked[idx], picked[0]
+                break
+    return picked
 
 
 def _recent_history(db: Any, matches: Table, rounds: Table, user: Any, opponent: dict, *, school_id: int | None = None) -> dict:
@@ -756,8 +960,16 @@ def install_battle_views(implementation: Any) -> Any:
         question_grade = min(grade, int(opponent.get("grade") or grade))
         counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
-        sampled = [item for subject, want in counts.items() if want > 0
-                   for item in rng.sample(_specs(question_grade, subject), want)]
+        math_seed = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8], 16)
+        recent_ids, recent_stems = _recent_battle_question_keys(
+            db, matches, rounds, int(user.school_id), int(user.id), recent_matches=5
+        )
+        sampled = []
+        for subject, want in counts.items():
+            if want <= 0:
+                continue
+            pool = _specs(question_grade, subject, seed=math_seed if subject == "数学" else 0)
+            sampled.extend(_sample_with_cooldown(pool, want, rng, recent_ids, recent_stems))
         rng.shuffle(sampled)
         selected = _pick_questions(sampled, counts, caps)
         snapshot["round_count"] = len(selected)
@@ -857,12 +1069,12 @@ def install_battle_views(implementation: Any) -> Any:
             elapsed = answer_elapsed
             timed_out = False
             correct = True
-            selected_index = int(r.selected_index)
+            selected_index = int(r.selected_index) if r.selected_index is not None else None
             target = body.target if target_elapsed <= config.tower_pick_timeout and body.target in target_choices else None
         else:
             elapsed = max(0.0, (now - r.issued_at).total_seconds())
             timed_out = elapsed > config.question_time_limit
-            correct = bool(not timed_out and body.selected_index is not None and int(body.selected_index) == int(question["correctIndex"]))
+            correct = bool(not timed_out and _is_answer_correct(question, body.selected_index, body.answer_text))
             selected_index = body.selected_index
             target = None
             wins_race = not ghost.get("correct") or elapsed <= float(ghost.get("elapsed", 10))
@@ -941,7 +1153,10 @@ def install_battle_views(implementation: Any) -> Any:
                 subject=question["subject"], source_kind="map", details=[{
                     "id": question["id"], "correct": False, "nodeKey": q_node_key,
                     "nodeName": q_node_name, "questionType": question.get("questionType", "single_choice"),
-                    "typeLabel": "判断题" if question.get("questionType") == "true_false" else "选择题",
+                    "typeLabel": (
+                        "判断题" if question.get("questionType") == "true_false"
+                        else ("填空题" if question.get("questionType") == "fill_blank" else "选择题")
+                    ),
                     "text": question.get("text", ""), "answer": question.get("answer", ""), "explanation": question.get("explanation", "")}],
                 default_node_key=q_node_key, default_node_name=q_node_name)
             if q_node_key:
@@ -1177,9 +1392,15 @@ def install_battle_views(implementation: Any) -> Any:
 
     def _sample_pvp_questions(q_grade: int, king_subject: str) -> list[dict[str, Any]]:
         counts, caps = _match_selection(q_grade, q_grade, king_subject)
-        rng = random.Random(secrets.token_hex(8))
-        sampled = [item for subject, want in counts.items() if want > 0
-                   for item in rng.sample(_specs(q_grade, subject), min(want, len(_specs(q_grade, subject))))]
+        pvp_seed = secrets.token_hex(8)
+        rng = random.Random(pvp_seed)
+        math_seed = int(hashlib.sha256(pvp_seed.encode("utf-8")).hexdigest()[:8], 16)
+        sampled = []
+        for subject, want in counts.items():
+            if want <= 0:
+                continue
+            pool = _specs(q_grade, subject, seed=math_seed if subject == "数学" else 0)
+            sampled.extend(rng.sample(pool, min(want, len(pool))))
         rng.shuffle(sampled)
         picked = _pick_questions(sampled, counts, caps)
         return [_question(spec, idx) for idx, spec in enumerate(picked)]
@@ -1193,6 +1414,7 @@ def install_battle_views(implementation: Any) -> Any:
         ensure_fn=ensure,
         get_profile_fn=_get_or_create_profile,
         sample_questions_fn=_sample_pvp_questions,
+        is_answer_correct_fn=_is_answer_correct,
     )
 
     app.include_router(router)
