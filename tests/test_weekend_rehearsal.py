@@ -10,6 +10,161 @@ from pathlib import Path
 from changying.services import weekend_rehearsal as rehearsal
 
 ROOT = Path(__file__).resolve().parents[1]
+REHEARSAL_COURSEWARE_HELPERS = r'''
+def seed_rehearsal_courseware(lesson_id, school_id, teacher_id, stage_numbers):
+    from datetime import datetime
+    from sqlalchemy import insert, select, update
+    from changying.services.weekend_course_types import course_type_for, practice_stage
+    from changying.web.weekend_courseware import (
+        items_of,
+        practice_courseware_sources,
+        register_courseware_table,
+        stage_pages,
+    )
+
+    table = register_courseware_table(legacy)
+    with legacy.SessionLocal() as db:
+        lesson = db.scalar(select(legacy.TeachingLesson).where(
+            legacy.TeachingLesson.id == lesson_id,
+            legacy.TeachingLesson.school_id == school_id,
+        ))
+        courseware_row = db.execute(select(table).where(
+            table.c.lesson_id == lesson_id,
+            table.c.school_id == school_id,
+        )).first()
+        items = items_of(courseware_row) if courseware_row is not None else []
+        present_stages = {
+            int(item.get("stage") or 0)
+            for item in items
+            if isinstance(item, dict)
+        }
+        course_type = course_type_for(db, legacy, lesson) or "general"
+        practice_no = practice_stage(course_type)
+        for stage_no in stage_numbers:
+            if int(stage_no) in present_stages:
+                continue
+            practice_sources = (
+                practice_courseware_sources(legacy, db, lesson, teacher_id)
+                if int(stage_no) == practice_no
+                else []
+            )
+            source_pages = (
+                [text for text, _binding in practice_sources]
+                if int(stage_no) == practice_no
+                else stage_pages(lesson, int(stage_no), course_type)
+            )
+            page_specs = (
+                list(enumerate(source_pages))
+                if source_pages
+                else (
+                    []
+                    if int(stage_no) == practice_no
+                    else [(None, f"第{stage_no}环节课件：观察当前页面内容，并说出判断依据。")]
+                )
+            )
+            for page_index, page_text in page_specs:
+                text = str(page_text or f"第{stage_no}环节课件：观察当前页面内容，并说出判断依据。")
+                item = {
+                    "stage": int(stage_no),
+                    "page": page_index,
+                    "kind": "slide",
+                    "status": "approved",
+                    "pageText": text,
+                    "approvedPageText": text,
+                    "approved": {
+                        "title": f"第{stage_no}环节课件",
+                        "slides": [{"heading": f"第{stage_no}环节", "body": [text]}],
+                    },
+                }
+                if page_index is not None and int(stage_no) == practice_no:
+                    item["approvedAnswerBinding"] = practice_sources[page_index][1]
+                items.append(item)
+        values = {
+            "kind": "multi",
+            "stage_no": min(stage_numbers),
+            "status": "approved",
+            "params_json": json.dumps({"version": 2, "items": items}, ensure_ascii=False),
+            "approved_json": None,
+            "approved_stage": None,
+            "template_id": None,
+            "live_json": "{}",
+            "updated_at": datetime.utcnow(),
+        }
+        if courseware_row is None:
+            db.execute(insert(table).values(
+                school_id=school_id,
+                lesson_id=lesson_id,
+                teacher_id=teacher_id,
+                **values,
+            ))
+        else:
+            db.execute(update(table).where(
+                table.c.id == courseware_row.id,
+            ).values(**values))
+        db.commit()
+
+
+def finish_rehearsal_stage(client, headers, session_path, session):
+    while True:
+        stage_no = int(session["current_stage"])
+        remaining = [
+            item for item in session["courseware_progress"]["remaining"]
+            if int(item["stage"]) == stage_no
+        ]
+        if not remaining:
+            return session
+        pending_page = remaining[0]
+        current = session.get("current_courseware") or {}
+        if (
+            int(current.get("page_index", -1)) != int(pending_page["page_index"])
+            or int(current.get("slide_index") or 0) != int(pending_page.get("slide_index") or 0)
+        ):
+            changed = client.post(
+                session_path + "/courseware-page",
+                headers=headers,
+                json={
+                    "pageIndex": pending_page["page_index"],
+                    "slideIndex": pending_page.get("slide_index") or 0,
+                },
+            )
+            assert changed.status_code == 200, changed.text
+            session = changed.json()
+        reply = client.post(
+            session_path + "/reply",
+            headers=headers,
+            json={"text": "请结合当前显示的课件页说明你的依据。"},
+        )
+        assert reply.status_code == 200, reply.text
+        session = reply.json()["session"]
+
+
+def advance_rehearsal_to(client, headers, session_path, session, target_stage):
+    while int(session["current_stage"]) < int(target_stage):
+        session = finish_rehearsal_stage(client, headers, session_path, session)
+        next_stage = int(session["current_stage"]) + 1
+        changed = client.post(
+            session_path + "/stage",
+            headers=headers,
+            json={"stage": next_stage},
+        )
+        assert changed.status_code == 200, changed.text
+        session = changed.json()
+    return session
+
+
+def finish_rehearsal_courseware(client, headers, session_path, session):
+    for stage_no in range(1, len(session["stages"]) + 1):
+        if int(session["current_stage"]) != stage_no:
+            changed = client.post(
+                session_path + "/stage",
+                headers=headers,
+                json={"stage": stage_no},
+            )
+            assert changed.status_code == 200, changed.text
+            session = changed.json()
+        session = finish_rehearsal_stage(client, headers, session_path, session)
+    return session
+'''
 spec = importlib.util.spec_from_file_location("weekend_rehearsal_helpers", ROOT / "tests" / "test_homework_solve.py")
 helpers = importlib.util.module_from_spec(spec)
 sys.modules["weekend_rehearsal_helpers"] = helpers
@@ -32,6 +187,35 @@ def test_service_requires_configured_ai_for_every_classroom_turn():
             },
         )
     assert len(rehearsal._SESSIONS) == before
+
+
+def test_approved_image_only_courseware_remains_reviewable():
+    review_status, review_items = rehearsal._courseware_review(
+        [{
+            "stage": 1,
+            "page": 0,
+            "status": "approved",
+            "approved_is_current": True,
+            "page_text": "",
+            "content": {},
+            "display_courseware": {
+                "kind": "slide",
+                "params": {
+                    "slides": [{
+                        "figure": {
+                            "type": "uploaded_image",
+                            "data_url": "data:image/png;base64,YWJj",
+                        },
+                    }],
+                },
+            },
+        }],
+        1,
+    )
+
+    assert review_status == "已审核通过"
+    assert review_items[0]["label"] == "已审核通过"
+    assert review_items[0]["has_displayable_courseware"] is True
 
 
 def test_rehearsal_discards_reply_when_student_role_changes_mid_request():
@@ -659,6 +843,7 @@ def test_approved_courseware_is_stage_scoped_and_teacher_reply_uses_it(tmp_path)
     helpers.run_isolated(
         tmp_path,
         helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
         + r'''
 from datetime import datetime
 from sqlalchemy import insert, select
@@ -695,6 +880,21 @@ with TestClient(app) as client:
             ], ensure_ascii=False),
         )
         db.add(lesson)
+        db.flush()
+        db.add(legacy.TeachingQuestion(
+            school_id=school_id,
+            program_id=program.id,
+            lesson_id=lesson.id,
+            stage="4",
+            subject="数学",
+            level="A",
+            knowledge="小数乘除法",
+            stem="随堂练习：计算1.25×0.8，并说明小数位数。",
+            options_json=json.dumps(["1", "10"], ensure_ascii=False),
+            correct_index=0,
+            explanation="",
+            active=True,
+        ))
         db.commit()
         lesson_id = lesson.id
         practice_stem = "随堂练习：比较7/8和4/8"
@@ -731,11 +931,15 @@ with TestClient(app) as client:
             {
                 "stage": 2, "page": 1, "kind": "steps", "status": "draft",
                 "pageText": "未审核草稿可供教师核对",
-                "params": {"problem": "未审核草稿可供教师核对"},
+                "params": {
+                    "problem": "未审核草稿可供教师核对",
+                    "steps": ["先读这一页的条件。", "再说明条件之间的关系。"],
+                    "answer": "教师核对内容",
+                },
                 "approved": None,
             },
             {
-                "stage": 2, "page": 2, "kind": "steps", "status": "approved",
+                "stage": 8, "page": 2, "kind": "steps", "status": "approved",
                 "pageText": "旧审核页：旧原文。",
                 "approvedPageText": "旧审核页：旧原文。",
                 "approved": {"problem": "过期课件内容不得继续用于模拟"},
@@ -750,15 +954,24 @@ with TestClient(app) as client:
                 },
             },
             {
-                "stage": 4, "page": 0, "kind": "steps", "status": "draft",
+                "stage": 4, "page": 1, "kind": "steps", "status": "draft",
                 "pageText": practice_page,
                 "approvedPageText": practice_page,
                 "approvedAnswerBinding": courseware_answer_binding("choice", 0, ""),
-                "params": {"problem": "新稿内容：分数比较的新图示"},
-                "approved": {"title": "旧审核版", "problem": practice_stem},
+                "params": {
+                    "problem": "新稿内容：分数比较的新图示",
+                    "steps": ["先读清题目中的两个分数。", "再说明怎样比较它们。"],
+                    "answer": "教师核对内容",
+                },
+                "approved": {
+                    "title": "旧审核版",
+                    "problem": practice_stem,
+                    "steps": ["先确认两个分数的分母。", "再比较分子并说明理由。"],
+                    "answer": "教师核对内容",
+                },
             },
             {
-                "stage": 5, "page": 0, "kind": "steps",
+                "stage": 8, "page": 0, "kind": "steps",
                 "pageText": "没有明确审核状态的课件不能进入演练",
                 "approved": {"problem": "无审核状态的课件内容"},
             },
@@ -771,13 +984,16 @@ with TestClient(app) as client:
             stage_no=2,
             status="approved",
             params_json=json.dumps({"version": 2, "items": items}, ensure_ascii=False),
-            approved_json=json.dumps([[2, 0], [3, 0]], ensure_ascii=False),
+            approved_json=json.dumps([[2, 0], [3, 0], [4, 1]], ensure_ascii=False),
             approved_stage=None,
             template_id=None,
             live_json="{}",
             updated_at=datetime.utcnow(),
         ))
         db.commit()
+
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(1, 8))
 
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         prompts.append(prompt)
@@ -786,10 +1002,10 @@ with TestClient(app) as client:
                 "studentText": "我看到两个分母都是8，那是不是只要比较3和5就行？",
             }, ensure_ascii=False)
         if "分母都是8" in prompt:
-            return "本环节课件写明分母都是8，可以围绕3和5的关系继续讲解。"
+            return "本环节课件写明分母都是8，为什么比较3和5就能判断大小？"
         if "数轴观察" in prompt or "数轴" in prompt:
-            return "本环节课件安排用数轴观察分数位置，可以先定位0和1之间的等分点。"
-        return "本课是分数比较，开始前可以先明确今天要用的比较方法。"
+            return "数轴上0到1之间的等分点，怎样表示这些分数的位置？"
+        return "这页课件里的内容和今天要用的比较方法有什么关系？"
 
     legacy._ai_call = rehearsal_ai
     page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
@@ -833,8 +1049,7 @@ with TestClient(app) as client:
     assert stage_two["courseware_review_status"] == "含待审核课件", stage_two["courseware_review_items"]
     assert stage_two["courseware_review_items"][1]["label"] == "待审核草稿；仅用于教师预演"
     assert "先看两个分数的分母都是8" in stage_two["courseware_review_items"][0]["approved_text"], stage_two["courseware_review_items"]
-    assert stage_two["courseware_review_items"][1]["draft_text"] == "未审核草稿可供教师核对"
-    assert "原审核课件暂停使用" in stage_two["courseware_review_items"][2]["label"]
+    assert "未审核草稿可供教师核对" in stage_two["courseware_review_items"][1]["draft_text"]
     assert "过期课件内容" not in stage_two["material"]
     assert stage_three["has_approved_courseware"] is True
     assert "数轴观察" in stage_three["material"]
@@ -843,7 +1058,7 @@ with TestClient(app) as client:
     assert "旧审核版" in stage_four["material"]
     assert "新稿内容" not in stage_four["material"]
     assert "新草稿待审核；课堂仍使用旧审核版" in stage_four["courseware_review_items"][0]["label"]
-    assert stage_five["has_approved_courseware"] is False
+    assert stage_five["has_approved_courseware"] is True
     assert "无审核状态的课件内容" not in stage_five["material"]
 
     session_path = "/api/weekend/rehearsal/" + session["session_id"]
@@ -884,6 +1099,7 @@ def test_rehearsal_page_selection_keeps_student_interaction_on_one_slide(tmp_pat
     helpers.run_isolated(
         tmp_path,
         helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
         + r'''
 from datetime import datetime
 from sqlalchemy import insert, select
@@ -914,6 +1130,21 @@ with TestClient(app) as client:
         )
         db.add(lesson)
         db.commit()
+        db.add(legacy.TeachingQuestion(
+            school_id=school_id,
+            program_id=program.id,
+            lesson_id=lesson.id,
+            stage="4",
+            subject="数学",
+            level="A",
+            knowledge="小数乘除法",
+            stem="随堂练习：计算2.4×0.5，并说明积的小数位数。",
+            options_json=json.dumps(["1.2", "12"], ensure_ascii=False),
+            correct_index=0,
+            explanation="",
+            active=True,
+        ))
+        db.commit()
         table = register_courseware_table(legacy)
         items = [
             {
@@ -924,7 +1155,10 @@ with TestClient(app) as client:
                 "pageText": page_texts[0],
                 "approvedPageText": page_texts[0],
                 "approved": {
+                    "title": "循环小数除法",
                     "problem": "4.88÷0.12，判断循环节并写出循环小数。",
+                    "steps": ["先把除数变成整数，再同时调整被除数。", "根据余数重复判断循环节。"],
+                    "answer": "教师核对内容",
                     "figure": {
                         "type": "uploaded_image",
                         "data_url": "data:image/png;base64,YWJj",
@@ -940,7 +1174,10 @@ with TestClient(app) as client:
                 "pageText": page_texts[1],
                 "approvedPageText": page_texts[1],
                 "approved": {
+                    "title": "小数乘法",
                     "problem": "1.4×0.033，先计算整数乘法并确定小数位数。",
+                    "steps": ["先按整数乘法计算14×33。", "再按因数小数位数确定积的小数位数。"],
+                    "answer": "教师核对内容",
                     "figure": {
                         "type": "uploaded_image",
                         "data_url": "data:image/png;base64,ZGVm",
@@ -966,6 +1203,9 @@ with TestClient(app) as client:
         db.commit()
         lesson_id = lesson.id
 
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(1, 8))
+
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         prompts.append(prompt)
         image_payloads.append(kwargs.get("images") or [])
@@ -977,7 +1217,7 @@ with TestClient(app) as client:
             else:
                 text = "我先看看当前课件页，再说说自己的想法。"
             return json.dumps({"studentText": text}, ensure_ascii=False)
-        return "我会先按当前课件页和对应环节检查教师的讲解。"
+        return "当前课件页的这个步骤为什么要这样处理？"
 
     legacy._ai_call = rehearsal_ai
     rehearsal_page = client.get(
@@ -1071,6 +1311,7 @@ def test_api_routes_teacher_scope_tts_stt_fallback_and_flow(tmp_path):
     helpers.run_isolated(
         tmp_path,
         helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
         + r'''
 from unittest.mock import patch
 from changying.web import weekend_rehearsal_views as rehearsal_views
@@ -1086,7 +1327,7 @@ with TestClient(app) as client:
         program_id = program.id
         lesson = legacy.TeachingLesson(school_id=school_id, program_id=program.id, subject="数学",
             lesson_no=301, title="分数比较", core_target="同分母分数比较",
-            examples_json=json.dumps(["比较 3/8 和 5/8"], ensure_ascii=False))
+            examples_json=json.dumps(["例题：判断同分母分数的大小"], ensure_ascii=False))
         db.add(lesson); db.commit(); lesson_id = lesson.id
         db.add(legacy.TeachingQuestion(
             school_id=school_id,
@@ -1102,6 +1343,7 @@ with TestClient(app) as client:
             active=True,
         ))
         db.commit()
+    teacher_id = client.get("/session", headers=th).json()["userID"]
     page = client.get("/weekend/rehearsal/" + str(lesson_id), headers=th)
     assert page.status_code == 200
     assert "开始周末课模拟备课" in page.text and "结束演练并生成报告" in page.text
@@ -1119,11 +1361,12 @@ with TestClient(app) as client:
     replies_by_prompt = []
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         replies_by_prompt.append(prompt)
+        turn_number = len(replies_by_prompt)
         if "模拟学生角色：有常见疑问" in prompt and "studentText" not in prompt:
-            return "我有点疑问：为什么分母相同的时候可以直接比较分子？"
+            return f"第{turn_number}次提问：为什么分母相同的时候可以直接比较分子？"
         if "studentText" in prompt:
             return json.dumps({
-                "studentText": "两个分母都是8，我可以比较3和5来判断大小，对吗？",
+                "studentText": f"第{turn_number}次回应：两个分母都是8，我可以比较3和5来判断大小，对吗？",
             }, ensure_ascii=False)
         if "clarityScore" in prompt:
             return json.dumps({
@@ -1132,15 +1375,27 @@ with TestClient(app) as client:
                 "sampleScripts": [{"situation": "学生比较分数", "script": "说说你比较的依据。"}],
             }, ensure_ascii=False)
         if "当前教学环节：布置课后" in prompt:
-            return "本课的收尾可以回顾同分母分数的比较方法，并布置一道巩固题。"
+            return f"第{turn_number}次提问：本课的收尾如何回顾同分母分数的比较方法？"
         if "当前教学环节：随堂练习" in prompt:
-            return "我想比较3/8和5/8，两个分母相同，是先看3和5吗？"
+            return f"第{turn_number}次提问：我想比较3/8和5/8，两个分母相同，是先看3和5吗？"
         if "课程：植物生长观察" in prompt:
-            return "植物生长观察这门科学课关注生长变化，可以围绕观察记录和变化依据展开。"
-        return "本环节聚焦分数比较，可以结合材料中的具体条件继续讲解。"
+            return f"第{turn_number}次提问：植物高度和叶片变化记录，能说明生长发生了什么变化？"
+        return f"第{turn_number}次提问：这页课件中的条件如何帮助判断分数大小？"
 
     legacy._ai_call = rehearsal_ai
     os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
+    blocked = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
+    assert blocked.status_code == 409 and "无课件" in blocked.text
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(2, 8))
+    partially_configured = client.post(
+        base + "/start",
+        headers=th,
+        json={"lessonId": lesson_id},
+    )
+    assert partially_configured.status_code == 409
+    assert "1.到课与热身（无课件）" in partially_configured.json()["detail"]
+    assert not replies_by_prompt
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(1, 8))
     with patch.object(legacy, "_ai_call", side_effect=RuntimeError("offline")):
         failed_start = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
     assert failed_start.status_code == 503
@@ -1156,7 +1411,7 @@ with TestClient(app) as client:
     stage_four = client.post(path + "/stage", headers=th, json={"stage": 4})
     assert stage_four.status_code == 200 and stage_four.json()["messages"][-1]["role"] == "student"
     assert "已审核练习：比较3/8和5/8" in stage_four.json()["stages"][3]["material"]
-    assert stage_four.json()["stages"][3]["material_status"] == "已审核练习；本环节课件未审核"
+    assert stage_four.json()["stages"][3]["material_status"] == "已审核课件"
     assert "mock_submissions" not in stage_four.json()
     role_changed = client.post(path + "/role", headers=th, json={"role": "misconception"})
     assert role_changed.status_code == 200
@@ -1179,8 +1434,11 @@ with TestClient(app) as client:
     seventh = client.post(path + "/stage", headers=th, json={"stage": 7})
     assert seventh.status_code == 200 and seventh.json()["current_stage"] == 7
     assert client.post(path + "/stage", headers=th, json={"stage": 8}).status_code == 422
+    incomplete = client.post(path + "/finish", headers=th)
+    assert incomplete.status_code == 409 and "未完成" in incomplete.text
+    finish_rehearsal_courseware(client, th, path, seventh.json())
     finished = client.post(path + "/finish", headers=th)
-    assert finished.json()["report"]["overallScore"] > 0
+    assert finished.status_code == 200 and finished.json()["report"]["overallScore"] > 0
     assert "courseware_review_status" in replies_by_prompt[-1]
     assert "已审核练习：比较3/8和5/8" in replies_by_prompt[-1]
     assert client.get(path, headers=sh).status_code == 403
@@ -1213,12 +1471,9 @@ with TestClient(app) as client:
             teacher_plan="对照植物高度和叶片变化记录观察结果。")
         db.add(science); db.commit(); science_id = science.id
     generic_started = client.post(base + "/start", headers=th, json={"lessonId": science_id})
-    assert generic_started.status_code == 200, generic_started.text
-    assert len(generic_started.json()["stages"]) == 6
-    assert generic_started.json()["stages"][0]["name"] == "回顾与导入"
-    assert generic_started.json()["messages"][0]["role"] == "student"
-    assert "植物生长观察" in generic_started.json()["messages"][0]["text"]
-assert [scope for _, scope in rate_check_calls] == ["rehearsal_text"] * 8
+    assert generic_started.status_code == 409 and "无课件" in generic_started.text
+    assert len(rate_check_calls) >= 8
+    assert all(scope == "rehearsal_text" for _, scope in rate_check_calls)
 print("OK")
 ''',
     )
@@ -1228,6 +1483,7 @@ def test_rehearsal_uses_only_approved_written_questions(tmp_path):
     helpers.run_isolated(
         tmp_path,
         helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
         + r'''
 from sqlalchemy import insert, select
 from changying.web.weekend_written import register_written_tables
@@ -1285,13 +1541,16 @@ with TestClient(app) as client:
         db.commit()
         lesson_id = lesson.id
 
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(1, 8))
+
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         prompts.append(prompt)
         if "studentText" in prompt:
             return json.dumps({
                 "studentText": "我想先用已审核题里的长和宽试着算一算。",
             }, ensure_ascii=False)
-        return "我看到本课有一道长方形周长练习，可以试着说出自己的算法。"
+        return "本课这道长方形周长练习，为什么要把长和宽都计算两次？"
 
     legacy._ai_call = rehearsal_ai
     started = client.post(
@@ -1327,6 +1586,7 @@ def test_rehearsal_questions_and_review_counts_follow_lesson_stages(tmp_path):
     helpers.run_isolated(
         tmp_path,
         helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
         + r'''
 os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
 with TestClient(app) as client:
@@ -1381,10 +1641,14 @@ with TestClient(app) as client:
         db.commit()
         math_id, english_id = math.id, english.id
 
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    seed_rehearsal_courseware( math_id, school_id, teacher_id, range(1, 8))
+    seed_rehearsal_courseware(english_id, school_id, teacher_id, range(1, 7))
+
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         if "studentText" in prompt:
             return json.dumps({"studentText": "我根据本环节题目试着回答。"}, ensure_ascii=False)
-        return "我看到本环节的教案内容，想先试着理解。"
+        return "本环节课件里的这条信息，怎样帮助我理解教案内容？"
 
     legacy._ai_call = rehearsal_ai
     base = "/api/weekend/rehearsal"
@@ -1392,17 +1656,31 @@ with TestClient(app) as client:
     assert math_response.status_code == 200, math_response.text
     math_stages = {stage["no"]: stage for stage in math_response.json()["stages"]}
     assert "数学本课练习题" not in math_stages[1]["material"]
-    assert "数学第二环节题" in math_stages[2]["material"]
+    assert "数学第二环节题" not in math_stages[2]["material"]
+    math_practice_stems = [
+        item["stem"] for item in math_stages[4]["question_review"]["approved_questions"]
+    ]
+    assert math_practice_stems == [
+        "数学本课练习题",
+        "数学随堂练习题",
+        "数学后段练习题不得被前段题挤掉",
+    ]
     assert "数学本课练习题" in math_stages[4]["material"]
-    assert "数学随堂练习题" in math_stages[4]["material"]
-    assert "数学后段练习题不得被前段题挤掉" in math_stages[4]["material"]
+    assert "数学随堂练习题" not in math_stages[4]["material"]
     assert "数学复盘专属题" not in math_stages[4]["material"]
-    assert "数学本课练习题" in math_stages[5]["material"]
-    assert "数学随堂练习题" in math_stages[5]["material"]
-    assert "数学复盘专属题" in math_stages[5]["material"], json.dumps(
-        math_stages[5], ensure_ascii=True,
+    math_review_stems = [
+        item["stem"] for item in math_stages[5]["question_review"]["approved_questions"]
+    ]
+    assert "数学复盘专属题" in math_review_stems
+    assert "数学待审互动题" not in math_review_stems
+    assert not any(
+        question_stem in math_stages[5]["material"]
+        for question_stem in (
+            "数学本课练习题",
+            "数学随堂练习题",
+            "数学复盘专属题",
+        )
     )
-    assert "数学待审互动题" not in math_stages[5]["material"]
     assert math_stages[6]["question_review"]["approved_count"] == 3
     assert math_stages[6]["question_review"]["pending_count"] == 1
     assert all(
@@ -1414,11 +1692,9 @@ with TestClient(app) as client:
     assert english_response.status_code == 200, english_response.text
     english_stages = {stage["no"]: stage for stage in english_response.json()["stages"]}
     assert "英语本课综合练习" not in english_stages[4]["material"]
-    assert "英语第四环节题" in english_stages[4]["material"], json.dumps(
-        english_stages[4], ensure_ascii=True,
-    )
+    assert "英语第四环节题" not in english_stages[4]["material"]
     assert "英语本课综合练习" in english_stages[5]["material"]
-    assert "英语综合练习环节题" in english_stages[5]["material"]
+    assert "英语综合练习环节题" not in english_stages[5]["material"]
     assert english_stages[4]["question_review"]["approved_count"] == 1
     assert english_stages[5]["question_review"]["approved_count"] == 2
 print("OK")
@@ -1430,6 +1706,47 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
     playwright = pytest.importorskip("playwright.sync_api")
     from changying.web.weekend_rehearsal_pages import rehearsal_page_html
 
+    courseware_one = {
+        "kind": "slide",
+        "kindLabel": "课件",
+        "params": {
+            "title": "同分母分数比较",
+            "slides": [{"heading": "课前复习", "body": ["比较3/8和5/8"]}],
+        },
+        "view": {"slideIndex": 0, "displaySlideIndex": 0, "displaySlideTotal": 1},
+        "page_index": 0,
+        "page": 0,
+        "review_label": "已审核通过",
+        "slide_index": 0,
+        "slide_count": 1,
+    }
+    courseware_two = {
+        **courseware_one,
+        "params": {
+            "title": "同分母分数比较",
+            "slides": [{"heading": "知识点介绍", "body": ["分母相同的分数比较分子"]}],
+        },
+    }
+    incomplete_courseware_progress = {
+        "completed": 0,
+        "total": 2,
+        "remaining": [
+            {
+                "stage": 1,
+                "stage_name": "到课与热身",
+                "page_index": 0,
+                "page_label": "第1页",
+                "slide_index": 0,
+            },
+            {
+                "stage": 2,
+                "stage_name": "知识点介绍",
+                "page_index": 0,
+                "page_label": "第1页",
+                "slide_index": 0,
+            },
+        ],
+    }
     initial_session = {
         "session_id": "voice-session",
         "lesson_id": 901,
@@ -1449,7 +1766,10 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
                 "material": "复习题：比较3/8和5/8",
                 "material_status": "已审核课件",
                 "courseware_review_status": "已审核通过",
+                "selected_courseware_page": 0,
+                "selected_courseware_slide": 0,
                 "courseware_review_items": [{
+                    "page_index": 0,
                     "page": 0,
                     "label": "已审核通过",
                     "approved_text": "复习题：比较3/8和5/8",
@@ -1463,9 +1783,21 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
                 "material": "同分母分数比较",
                 "material_status": "已审核课件",
                 "courseware_review_status": "已审核通过",
-                "courseware_review_items": [],
+                "selected_courseware_page": 0,
+                "selected_courseware_slide": 0,
+                "courseware_review_items": [{
+                    "page_index": 0,
+                    "page": 0,
+                    "label": "已审核通过",
+                    "approved_text": "分母相同的分数比较分子",
+                    "draft_text": "",
+                    "has_displayable_courseware": True,
+                }],
             },
         ],
+        "current_stage_images": [],
+        "current_courseware": courseware_one,
+        "courseware_progress": incomplete_courseware_progress,
         "messages": [{
             "role": "student",
             "id": "student-opening-message",
@@ -1480,6 +1812,11 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
     }
     reply_session = {
         **initial_session,
+        "courseware_progress": {
+            **incomplete_courseware_progress,
+            "completed": 1,
+            "remaining": incomplete_courseware_progress["remaining"][1:],
+        },
         "messages": [
             *initial_session["messages"],
             {"role": "teacher", "id": "teacher-message", "stage": 1, "text": "先看两个分数的分母。"},
@@ -1493,7 +1830,11 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             },
         ],
     }
-    changed_stage_session = {**reply_session, "current_stage": 2}
+    changed_stage_session = {
+        **reply_session,
+        "current_stage": 2,
+        "current_courseware": courseware_two,
+    }
     reply_requests = []
     tts_requests = []
 
@@ -1640,7 +1981,8 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             window.lateRecognitionEnd=window.activeRecognition.onend;
         }""")
         page.get_by_role("button", name="2. 知识点介绍").click()
-        page.get_by_text("知识点介绍 · 已审核课件").wait_for()
+        page.get_by_text("知识点介绍 · 第1页 · 已审核通过").wait_for()
+        assert page.locator("#coursewarePage option").first.is_enabled()
         assert page.evaluate("browserSpeechCancels") > cancellations_before_stage_change
         page.get_by_role(
             "checkbox",

@@ -17,6 +17,7 @@ from changying.services.guardian_consent import (
     teaching_document_ai_egress_approved,
 )
 from changying.services import weekend_rehearsal as rehearsal
+from changying.services import weekend_courseware as courseware_service
 from changying.services.domestic_tts import synthesize_domestic_tts
 from changying.services.weekend_course_types import course_type_for, practice_stage
 from changying.services.weekend_stages import stages_for
@@ -42,6 +43,7 @@ class StageBody(BaseModel):
 
 class CoursewarePageBody(BaseModel):
     pageIndex: int = Field(ge=0, le=500)
+    slideIndex: int = Field(default=0, ge=0, le=11)
 
 
 class ReplyBody(BaseModel):
@@ -308,7 +310,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
 
         approved_courseware = []
         for row in courseware_rows:
-            for item in items_of(row, hydrate=False):
+            for item in items_of(row):
                 approved = item.get("approved")
                 try:
                     stage_no = int(item.get("stage") or row.stage_no)
@@ -361,9 +363,28 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                     and isinstance(approved, dict)
                 )
                 params = item.get("params")
+                display_content = (
+                    approved if is_effective_approved
+                    else params if status == "draft" and draft_is_current and isinstance(params, dict)
+                    else None
+                )
+                display_courseware = None
+                kind = item.get("kind") or row.kind
+                if kind in courseware_service.KIND_LABEL and isinstance(display_content, dict):
+                    try:
+                        public_params = courseware_service.public_params(kind, display_content)
+                        display_courseware = {
+                            "kind": kind,
+                            "kindLabel": courseware_service.KIND_LABEL[kind],
+                            "params": public_params,
+                            "view": courseware_service.clean_view(kind, public_params, {}),
+                        }
+                    except (KeyError, TypeError, ValueError):
+                        display_courseware = None
                 approved_courseware.append({
                     "stage": stage_no,
                     "page": item.get("page"),
+                    "kind": kind,
                     "status": status,
                     "page_text": approved_text,
                     "current_page_text": current_text or "" if source_linked else "",
@@ -373,6 +394,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                     "draft_page_text": draft_text,
                     "draft_is_current": draft_is_current,
                     "draft_content": params if status == "draft" and isinstance(params, dict) else None,
+                    "display_courseware": display_courseware,
                 })
         lesson_data = {
             key: getattr(lesson, key, "") for key in (
@@ -424,9 +446,12 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 questions=rehearsal_questions, question_review=question_review,
                 student_role=body.studentRole,
                 llm_call=llm(db, user),
+                require_complete_courseware=True,
             )
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
+        except rehearsal.RehearsalCoursewareIncomplete as exc:
+            raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
@@ -445,6 +470,8 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
             return rehearsal.advance_stage(session_id, body.stage, int(user.school_id), int(user.id), llm(db, user))
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
+        except rehearsal.RehearsalCoursewareIncomplete as exc:
+            raise HTTPException(409, str(exc)) from None
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
 
@@ -466,6 +493,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 int(user.school_id),
                 int(user.id),
                 llm(db, user),
+                slide_index=body.slideIndex,
             )
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
@@ -507,9 +535,17 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
-            return rehearsal.finish_and_report(session_id, int(user.school_id), int(user.id), llm(db, user))
+            return rehearsal.finish_and_report(
+                session_id,
+                int(user.school_id),
+                int(user.id),
+                llm(db, user),
+                require_complete_courseware=True,
+            )
         except rehearsal.RehearsalAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
+        except rehearsal.RehearsalCoursewareIncomplete as exc:
+            raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 

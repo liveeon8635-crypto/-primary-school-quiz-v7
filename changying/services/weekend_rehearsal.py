@@ -35,21 +35,26 @@ _TEACHER_ADVICE_RE = re.compile(
 STUDENT_PROFILES = {
     "engaged": {
         "label": "能跟上课程",
-        "guidance": "能尝试回答，并结合课件、例题或题目说出依据；理解后自然继续，不故意答错。",
+        "guidance": "围绕当前课件页的一个具体词句、图形、步骤或题目提出真实好奇的问题；不泛泛提问，不故意答错。",
     },
     "misconception": {
         "label": "有常见疑问",
-        "guidance": "围绕当前材料提出一个合理的疑问；只有材料确实支持时才呈现常见误解，不能凭空编造错误。",
+        "guidance": "围绕当前课件页的具体内容提出合理疑问；只有课件确实支持时才呈现常见误解，不能凭空编造错误。",
     },
     "hesitant": {
         "label": "表达比较犹豫",
-        "guidance": "先用简短、略犹豫的话表达部分理解；教师追问后逐步说出材料依据，不反复只说不知道。",
+        "guidance": "先略犹豫地说出对当前课件页某个具体细节的部分理解，再提出清楚的确认问题；不反复只说不知道。",
     },
 }
 
 
 class RehearsalAIUnavailable(RuntimeError):
     pass
+
+
+class RehearsalCoursewareIncomplete(ValueError):
+    pass
+
 
 _STAGE_MATERIAL_FIELDS = {
     "math": {
@@ -153,7 +158,7 @@ def _clean_lesson_content(raw: Any) -> list[str]:
         for key in (
             "title", "heading", "stem", "question", "problem", "text", "body",
             "passage", "material", "slides", "steps", "content", "prompt", "subtitle",
-            "caption", "description", "summary", "audioText", "cards", "rows", "options",
+            "caption", "description", "summary", "audioText", "cards", "qa", "rows", "options",
             "labels", "boxes", "branches", "marks", "terms", "words", "phrase",
             "translation", "example", "alt", "figure", "stepFigures", "sourceFigure",
             "type", "shape", "center", "points", "width", "height", "base", "totalArea",
@@ -373,12 +378,18 @@ def _courseware_review(items: Any, stage_no: int) -> tuple[str, list[dict[str, A
         status = item.get("status")
         approved_is_current = bool(item.get("approved_is_current", True))
         draft_is_current = bool(item.get("draft_is_current", True))
+        display_courseware = item.get("display_courseware")
+        has_displayable_courseware = (
+            isinstance(display_courseware, dict)
+            and bool(display_courseware.get("kind"))
+            and isinstance(display_courseware.get("params"), dict)
+        )
         approved_content = list(dict.fromkeys(
             _clean_lesson_content(item.get("page_text"))
             + _clean_lesson_content(item.get("content"))
         ))
         has_approved = (
-            bool(approved_content)
+            (bool(approved_content) or has_displayable_courseware)
             and status in {"approved", "draft"}
             and approved_is_current
         )
@@ -386,7 +397,13 @@ def _courseware_review(items: Any, stage_no: int) -> tuple[str, list[dict[str, A
             _clean_lesson_content(item.get("draft_page_text"))
             + _clean_lesson_content(item.get("draft_content"))
         ))
-        has_draft = bool(draft_content) and status == "draft" and draft_is_current
+        has_draft = (
+            bool(draft_content)
+            or (
+                has_displayable_courseware
+                and not approved_is_current
+            )
+        ) and status == "draft" and draft_is_current
         if status == "approved" and has_approved:
             label = (
                 "已审核通过"
@@ -417,6 +434,7 @@ def _courseware_review(items: Any, stage_no: int) -> tuple[str, list[dict[str, A
             "current_text": str(item.get("current_page_text") or "")[:3000],
             "approved_text": "；".join(approved_content) if has_approved else "",
             "draft_text": "；".join(draft_content) if has_draft else "",
+            "has_displayable_courseware": has_displayable_courseware,
         })
     if not review_items:
         return "未配置课件", []
@@ -447,36 +465,76 @@ def _stage_courseware_pages(items: Any, stage_no: int) -> list[dict[str, Any]]:
     for page_index, (item, review) in enumerate(zip(stage_items, review_items)):
         approved_content = item.get("content")
         draft_content = item.get("draft_content")
+        display_courseware = item.get("display_courseware")
+        text = ""
         if (
             item.get("status") in {"approved", "draft"}
             and item.get("approved_is_current", True)
         ):
-            lines = (
-                _clean_lesson_content(item.get("page_text"))
-                + _clean_lesson_content(approved_content)
-            )
-            images = _image_materials([("当前审核课件页", approved_content)])
+            content = approved_content
+            text = item.get("page_text")
         elif item.get("status") == "draft" and item.get("draft_is_current", True):
-            lines = (
-                _clean_lesson_content(item.get("draft_page_text"))
-                + _clean_lesson_content(draft_content)
-            )
-            images = _image_materials([("待审核课件页", draft_content)])
+            content = draft_content
+            text = item.get("draft_page_text")
+        else:
+            content = None
+        slide_materials = []
+        if isinstance(display_courseware, dict):
+            courseware_kind = str(display_courseware.get("kind") or "")
+            params = display_courseware.get("params")
+            if courseware_kind == "slide" and isinstance(params, dict):
+                for slide in params.get("slides") or []:
+                    if not isinstance(slide, dict):
+                        continue
+                    slide_materials.append({
+                        "material": "；".join(dict.fromkeys(_clean_lesson_content(slide)))[:3600],
+                    })
+                selected_material = slide_materials[0] if slide_materials else {}
+                lines = str(selected_material.get("material") or "").split("；")
+                images = []
+            else:
+                lines = (
+                    _clean_lesson_content(text)
+                    + _clean_lesson_content(params if isinstance(params, dict) else content)
+                )
+                images = _image_materials([
+                    ("当前预演课件页", params if isinstance(params, dict) else content)
+                ])
+        elif item.get("status") in {"approved", "draft"} and item.get("approved_is_current", True):
+            lines = _clean_lesson_content(text) + _clean_lesson_content(content)
+            images = _image_materials([("当前审核课件页", content)])
+        elif item.get("status") == "draft" and item.get("draft_is_current", True):
+            lines = _clean_lesson_content(text) + _clean_lesson_content(content)
+            images = _image_materials([("待审核课件页", content)])
         else:
             lines = _clean_lesson_content(item.get("current_page_text"))
             images = []
         lines = list(dict.fromkeys(line for line in lines if line))
-        if images and not lines:
+        if not lines and display_courseware and display_courseware.get("kind") == "slide":
+            selected_slide = (
+                (display_courseware.get("params") or {}).get("slides") or [None]
+            )[0]
+            selected_images = _image_materials([("当前课件页图片", selected_slide)])
+            lines = [
+                str(image.get("alt") or image.get("label") or "本课件页图片")
+                for image in selected_images
+            ]
+        elif images and not lines:
             lines = [
                 str(image.get("alt") or image.get("label") or "本课件页图片")
                 for image in images
             ]
+        if isinstance(display_courseware, dict):
+            images = []
         pages.append({
             "index": page_index,
             "page": item.get("page"),
             "review_label": review.get("label") or "审核状态待核对",
             "material": "；".join(lines)[:3600],
             "images": images,
+            "display_courseware": display_courseware,
+            "slide_materials": slide_materials,
+            "page_text": str(text or ""),
         })
     return pages
 
@@ -493,6 +551,203 @@ def _selected_courseware_page(stage: dict[str, Any]) -> dict[str, Any] | None:
     )
 
 
+def _courseware_page_material(page: dict[str, Any], slide_index: int = 0) -> str:
+    display = page.get("display_courseware")
+    if isinstance(display, dict) and display.get("kind") == "slide":
+        params = display.get("params") or {}
+        slides = params.get("slides") or []
+        try:
+            slide = slides[int(slide_index)]
+        except (IndexError, TypeError, ValueError):
+            return ""
+        lines = _clean_lesson_content(params.get("title")) + _clean_lesson_content(slide)
+        lines = list(dict.fromkeys(line for line in lines if line))
+        if not lines:
+            images = _image_materials([("当前课件页图片", slide)])
+            lines = [
+                str(image.get("alt") or image.get("label") or "本课件页图片")
+                for image in images
+            ]
+        return "；".join(dict.fromkeys(line for line in lines if line))[:3600]
+    slides = page.get("slide_materials") or []
+    if slides:
+        try:
+            selected = slides[int(slide_index)]
+        except (IndexError, TypeError, ValueError):
+            return ""
+        return str(selected.get("material") or "")
+    return str(page.get("material") or "")
+
+
+def _courseware_page_images(page: dict[str, Any], slide_index: int = 0) -> list[dict[str, str]]:
+    display = page.get("display_courseware")
+    if isinstance(display, dict):
+        params = display.get("params") or {}
+        if display.get("kind") == "slide":
+            slides = params.get("slides") or []
+            try:
+                selected = slides[int(slide_index)]
+            except (IndexError, TypeError, ValueError):
+                return []
+            return _image_materials([("当前课件页图片", selected)])
+        return _image_materials([("当前预演课件页", params)])
+    slides = page.get("slide_materials") or []
+    if slides:
+        try:
+            selected = slides[int(slide_index)]
+        except (IndexError, TypeError, ValueError):
+            return []
+        return list(selected.get("images") or [])
+    return list(page.get("images") or [])
+
+
+def _courseware_slide_count(page: dict[str, Any]) -> int:
+    display = page.get("display_courseware") or {}
+    if display.get("kind") == "slide":
+        params = display.get("params") or {}
+        slides = params.get("slides") or []
+        return len(slides) if isinstance(slides, list) else 0
+    return 1
+
+
+def _courseware_label(page: dict[str, Any], slide_index: int | None = None) -> str:
+    label = _courseware_page_label(page)
+    if (page.get("display_courseware") or {}).get("kind") == "slide":
+        try:
+            index = int(slide_index or 0)
+        except (TypeError, ValueError):
+            index = 0
+        label += f" · 幻灯片第{index + 1}页"
+    return label
+
+
+def _current_courseware(stage: dict[str, Any]) -> dict[str, Any] | None:
+    page = _selected_courseware_page(stage)
+    display = page.get("display_courseware") if page else None
+    if not isinstance(display, dict):
+        return None
+    params = display.get("params")
+    if not isinstance(params, dict):
+        return None
+    output = {
+        key: deepcopy(value)
+        for key, value in display.items()
+        if key not in {"params", "view"}
+    }
+    output["page_index"] = page.get("index")
+    output["page"] = page.get("page")
+    output["review_label"] = page.get("review_label") or ""
+    try:
+        slide_index = int(stage.get("selected_courseware_slide") or 0)
+    except (TypeError, ValueError):
+        slide_index = 0
+    output["slide_index"] = slide_index
+    output["slide_count"] = _courseware_slide_count(page)
+    if output.get("kind") == "slide":
+        slides = params.get("slides") or []
+        if not 0 <= slide_index < len(slides):
+            return None
+        output["params"] = {
+            key: deepcopy(value)
+            for key, value in params.items()
+            if key != "slides"
+        }
+        output["params"]["slides"] = [deepcopy(slides[slide_index])]
+        output["view"] = deepcopy(display.get("view") or {})
+        output["view"]["slideIndex"] = 0
+        output["view"]["displaySlideIndex"] = slide_index
+        output["view"]["displaySlideTotal"] = len(slides)
+    else:
+        output["params"] = deepcopy(params)
+        output["view"] = deepcopy(display.get("view") or {})
+    return output
+
+
+def _courseware_exchange_completed(messages: list[dict[str, Any]]) -> bool:
+    teacher_has_replied = False
+    for message in messages:
+        if message.get("role") == "teacher":
+            teacher_has_replied = True
+        elif message.get("role") == "student" and teacher_has_replied:
+            return True
+    return False
+
+
+def _courseware_progress(session: dict[str, Any]) -> dict[str, Any]:
+    completed = 0
+    total = 0
+    remaining = []
+    messages = session.get("messages", [])
+    for stage in session.get("stages", []):
+        for page in stage.get("_courseware_pages") or []:
+            slide_count = _courseware_slide_count(page)
+            if slide_count < 1:
+                continue
+            is_slide_deck = (page.get("display_courseware") or {}).get("kind") == "slide"
+            for slide_index in range(slide_count):
+                message_slide = slide_index if is_slide_deck else None
+                page_messages = [
+                    message
+                    for message in messages
+                    if (
+                        message.get("stage") == stage.get("no")
+                        and message.get("courseware_page") == page.get("index")
+                        and message.get("courseware_slide") == message_slide
+                    )
+                ]
+                total += 1
+                if _courseware_exchange_completed(page_messages):
+                    completed += 1
+                else:
+                    remaining.append({
+                        "stage": stage.get("no"),
+                        "stage_name": stage.get("name") or "",
+                        "page_index": page.get("index"),
+                        "page_label": _courseware_label(
+                            page,
+                            slide_index if is_slide_deck else None,
+                        ),
+                        "slide_index": slide_index if is_slide_deck else None,
+                    })
+    return {"total": total, "completed": completed, "remaining": remaining}
+
+
+def _courseware_stage_coverage(
+    stage: dict[str, Any],
+    messages: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    coverage = []
+    for page in stage.get("_courseware_pages") or []:
+        slide_count = _courseware_slide_count(page)
+        is_slide_deck = (page.get("display_courseware") or {}).get("kind") == "slide"
+        for slide_index in range(slide_count):
+            message_slide = slide_index if is_slide_deck else None
+            page_messages = [
+                message for message in messages
+                if (
+                    message.get("stage") == stage.get("no")
+                    and message.get("courseware_page") == page.get("index")
+                    and message.get("courseware_slide") == message_slide
+                )
+            ]
+            if not page_messages:
+                continue
+            roles = {message.get("role") for message in page_messages}
+            coverage.append({
+                "page": page.get("page"),
+                "slide": slide_index if is_slide_deck else None,
+                "label": _courseware_label(
+                    page,
+                    slide_index if is_slide_deck else None,
+                ),
+                "material": _courseware_page_material(page, slide_index)[:500],
+                "review_label": page.get("review_label") or "",
+                "teacher_replied": "teacher" in roles,
+                "student_responded": _courseware_exchange_completed(page_messages),
+            })
+    return coverage
+
+
 def _courseware_page_label(page: dict[str, Any]) -> str:
     try:
         page_number = int(page.get("page")) + 1
@@ -504,14 +759,26 @@ def _courseware_page_label(page: dict[str, Any]) -> str:
 def _stage_images(stage: dict[str, Any]) -> list[dict[str, str]]:
     if stage.get("_courseware_pages"):
         page = _selected_courseware_page(stage)
-        return list(page.get("images") or []) if page else []
+        if page:
+            try:
+                slide_index = int(stage.get("selected_courseware_slide") or 0)
+            except (TypeError, ValueError):
+                slide_index = 0
+            return _courseware_page_images(page, slide_index)
+        return []
     return list(stage.get("_images") or [])
 
 
 def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
     if stage.get("_courseware_pages"):
         page = _selected_courseware_page(stage)
-        return str(page.get("material") or "") if page else ""
+        if page:
+            try:
+                slide_index = int(stage.get("selected_courseware_slide") or 0)
+            except (TypeError, ValueError):
+                slide_index = 0
+            return _courseware_page_material(page, slide_index)
+        return ""
     key = stage.get("key")
     prepared = _clean_lesson_content(stage.get("material"))
     context = session.get("lesson_context") or {}
@@ -638,17 +905,27 @@ def _stage_prompt(
     material_for_prompt = material or "教师尚未提供可用于本环节的具体材料"
     selected_page = _selected_courseware_page(stage)
     selected_page_index = selected_page.get("index") if selected_page else None
+    selected_slide_index = stage.get("selected_courseware_slide") if selected_page else None
     student_history = [
         item["text"] for item in session.get("messages", [])
         if (
             item.get("role") == "student"
             and item.get("stage") == stage.get("no")
             and item.get("courseware_page") == selected_page_index
+            and item.get("courseware_slide") == (
+                selected_slide_index
+                    if selected_page
+                    and (selected_page.get("display_courseware") or {}).get("kind") == "slide"
+                else None
+            )
         )
     ][-5:]
     stage_goal = stage.get("goal") or stage.get("name") or "理解本课内容"
     profile = STUDENT_PROFILES[session["student_role"]]
-    page_hint = f"；当前课件页：{_courseware_page_label(selected_page)}" if selected_page else ""
+    page_hint = (
+        f"；当前课件页：{_courseware_label(selected_page, selected_slide_index)}"
+        if selected_page else ""
+    )
     prompt = (
         "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。你不是老师、教学顾问或课堂助手。"
         f"年级：{session.get('grade') or '未设置'}；"
@@ -660,10 +937,11 @@ def _stage_prompt(
         "有课件页时，只能依据当前选中的这一页及本页图片回应，不得引用同环节其他页或跨页题目；"
         "没有课件页时，只能依据当前环节材料。\n"
         f"此前模拟学生在本环节说过的话：{json.dumps(student_history, ensure_ascii=False)}\n"
-        "请以学生第一人称自然开口，说出与当前材料具体相关的一句话，可以是观察、尝试回答或真实疑问，给老师一个开始讲解的机会。"
+        "请以学生第一人称自然开口，针对当前显示的课件页提出一个明确、具体的问题；问题必须点到本页可见的词句、图形、步骤或题目，不能只说观察、复述题目或给出答案。"
+        "问题要符合所选学生角色，并以问号结束，给老师一个真实的讲解机会。"
         "只模拟合理的学生表达，不给教师建议、不讲授答案、不编造真实学生或课堂事实。"
         "不要复读题干或课件原句，不要固定说“我不懂”，不要连续重复同一意思。"
-        "若材料不足以支持具体发言，要如实说当前材料不够，不能凭课程标题猜内容。"
+        "若材料不足以支持具体发问，要如实说当前课件页没有看清，不能凭课程标题猜内容。"
         "回复简洁口语化，不超过120个字；只输出学生说的话。"
     )
     candidate = _invoke_ai(
@@ -678,6 +956,10 @@ def _stage_prompt(
         or len(candidate) > 120
         or _assistant_line_repeats(candidate, student_history)
         or _TEACHER_ADVICE_RE.search(candidate)
+        or (
+            session.get("require_complete_courseware")
+            and not candidate.rstrip().endswith(("？", "?"))
+        )
     ):
         _log_llm_failure("stage opening", llm_call)
         raise RehearsalAIUnavailable("课堂 AI 回复不符合当前演练要求，请重试。")
@@ -702,6 +984,14 @@ def _assistant_message(
             if stage.get("_courseware_pages")
             else None
         ),
+        "courseware_slide": (
+            stage.get("selected_courseware_slide")
+            if (
+                _selected_courseware_page(stage)
+                and (_selected_courseware_page(stage).get("display_courseware") or {}).get("kind") == "slide"
+            )
+            else None
+        ),
         "text": text,
         "source": source,
     }
@@ -719,6 +1009,7 @@ def start_rehearsal(
     question_review: dict[str, Any] | None = None,
     student_role: str = "engaged",
     llm_call: Callable[..., str] | None = None,
+    require_complete_courseware: bool = False,
 ) -> dict[str, Any]:
     subject = str(lesson.get("subject") or "").strip()
     course_type = str(lesson.get("course_type") or "").strip()
@@ -797,12 +1088,16 @@ def start_rehearsal(
             if question_parts:
                 lines.append("；".join(question_parts))
         stage["material"] = "；".join(lines)[:3600]
-        stage["_images"] = _stage_image_materials(
-            approved_courseware,
-            writing_materials,
-            questions or [],
-            stage,
-            material_course_type,
+        stage["_images"] = (
+            []
+            if require_complete_courseware
+            else _stage_image_materials(
+                approved_courseware,
+                writing_materials,
+                questions or [],
+                stage,
+                material_course_type,
+            )
         )
         if stage["_images"] and not stage["material"]:
             stage["material"] = "；".join(
@@ -835,12 +1130,13 @@ def start_rehearsal(
             selected_page = next(
                 (
                     item for item in stage["_courseware_pages"]
-                    if item.get("material")
+                    if item.get("material") and item.get("display_courseware")
                 ),
                 stage["_courseware_pages"][0],
             )
             stage["selected_courseware_page"] = selected_page["index"]
-            stage["material"] = selected_page["material"]
+            stage["selected_courseware_slide"] = 0
+            stage["material"] = _courseware_page_material(selected_page, 0)
         stage["material_status"] = (
             (
                 "已审核课件" if stage["courseware_review_status"] == "已审核通过"
@@ -865,6 +1161,41 @@ def start_rehearsal(
                 "approved_questions": [],
             })
         )
+    if require_complete_courseware:
+        missing = []
+        for stage in course_stages:
+            pages = stage.get("_courseware_pages") or []
+            missing_labels = []
+            for page in pages:
+                display = page.get("display_courseware") or {}
+                if not display.get("kind") or not isinstance(display.get("params"), dict):
+                    missing_labels.append(_courseware_page_label(page))
+                    continue
+                slide_count = _courseware_slide_count(page)
+                if slide_count < 1:
+                    missing_labels.append(_courseware_page_label(page))
+                    continue
+                for slide_index in range(slide_count):
+                    if not _courseware_page_material(page, slide_index).strip():
+                        missing_labels.append(_courseware_label(
+                            page,
+                            slide_index if display.get("kind") == "slide" else None,
+                        ))
+            if not pages:
+                missing.append(f"{stage.get('no')}.{stage.get('name')}（无课件）")
+            elif missing_labels:
+                missing.append(
+                    f"{stage.get('no')}.{stage.get('name')}（"
+                    + "、".join(missing_labels[:4])
+                    + ("等" if len(missing_labels) > 4 else "")
+                    + "无法展示当前课件）"
+                )
+        if missing:
+            raise RehearsalCoursewareIncomplete(
+                "课件驱动模拟未启动："
+                + "；".join(missing[:8])
+                + "。请回到本课备课补齐并保存可展示的课件页；教案摘要不能代替课件。"
+            )
     session = {
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
         "lesson_id": int(lesson["id"]), "program_id": int(lesson.get("program_id") or 0),
@@ -873,6 +1204,7 @@ def start_rehearsal(
         "grade": grade, "lesson_title": str(lesson.get("title") or "未命名课次"),
         "student_role": student_role,
         "student_role_label": STUDENT_PROFILES[student_role]["label"],
+        "require_complete_courseware": bool(require_complete_courseware),
         "stages": course_stages, "current_stage": 1,
         "messages": [], "stage_timings": [], "status": "active",
         "question_review": question_review or {},
@@ -887,18 +1219,24 @@ def start_rehearsal(
                 "reading_plan", "writing_plan", "closure_training",
             )
         },
-        "questions": list(questions or []),
+        "questions": [] if require_complete_courseware else list(questions or []),
     }
-    session["lesson_context"]["writing_package_materials"] = [
-        item for item in writing_materials if isinstance(item, dict)
-    ][:48]
+    session["lesson_context"]["writing_package_materials"] = (
+        [
+            item for item in writing_materials if isinstance(item, dict)
+        ][:48]
+        if not require_complete_courseware else []
+    )
     session["lesson_context"]["writing_package_review_status"] = str(
         lesson.get("writing_package_review_status") or ""
     )[:120]
-    session["lesson_context"]["approved_courseware"] = [
-        item for item in lesson.get("approved_courseware", [])
-        if isinstance(item, dict)
-    ][:48]
+    session["lesson_context"]["approved_courseware"] = (
+        [
+            item for item in lesson.get("approved_courseware", [])
+            if isinstance(item, dict)
+        ][:48]
+        if not require_complete_courseware else []
+    )
     with _LOCK:
         _SESSIONS[session_id] = session
     try:
@@ -954,15 +1292,17 @@ def _public_session(session: dict[str, Any]) -> dict[str, Any]:
     }
     current_stage = int(session.get("current_stage") or 0)
     if 1 <= current_stage <= len(session.get("stages", [])):
-        public["current_stage_images"] = deepcopy(
-            _stage_images(session["stages"][current_stage - 1])
-        )
+        stage = session["stages"][current_stage - 1]
+        public["current_stage_images"] = deepcopy(_stage_images(stage))
+        public["current_courseware"] = _current_courseware(stage)
     else:
         public["current_stage_images"] = []
+        public["current_courseware"] = None
     public["stages"] = [
         {key: deepcopy(value) for key, value in stage.items() if not key.startswith("_")}
         for stage in session.get("stages", [])
     ]
+    public["courseware_progress"] = _courseware_progress(session)
     return public
 
 
@@ -985,8 +1325,11 @@ def advance_stage(
             raise ValueError("演练已结束")
         if not 1 <= int(target_stage) <= len(session["stages"]):
             raise ValueError(f"阶段需在 1 至 {len(session['stages'])} 之间")
+        previous_stage = int(session["current_stage"])
+        target_stage = int(target_stage)
+        if target_stage == previous_stage:
+            return _public_session(session)
         now = time.monotonic()
-        previous_stage = session["current_stage"]
         previous_revision = int(session.get("_stage_revision") or 0)
         previous_turn_revision = int(session.get("_turn_revision") or 0)
         previous_started = session["_stage_started_at"]
@@ -996,12 +1339,12 @@ def advance_stage(
             "stage": previous_stage,
             "seconds": max(0, round(now - session["_stage_started_at"])),
         })
-        session["current_stage"] = int(target_stage)
+        session["current_stage"] = target_stage
         session["_stage_revision"] = previous_revision + 1
         session["_turn_revision"] = previous_turn_revision + 1
         session["_stage_started_at"] = now
         try:
-            message = _assistant_message(session, session["stages"][int(target_stage) - 1], llm_call)
+            message = _assistant_message(session, session["stages"][target_stage - 1], llm_call)
             if message:
                 session["messages"].append(message)
         except Exception:
@@ -1022,6 +1365,7 @@ def change_courseware_page(
     school_id: int,
     teacher_id: int,
     llm_call: Callable[..., str] | None = None,
+    slide_index: int = 0,
 ) -> dict[str, Any]:
     with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] != "active":
@@ -1034,16 +1378,29 @@ def change_courseware_page(
         )
         if page is None:
             raise ValueError("请选择本环节已有的课件页")
-        if not page.get("material"):
+        display = page.get("display_courseware") or {}
+        slide_count = _courseware_slide_count(page)
+        if display.get("kind") == "slide":
+            if not 0 <= int(slide_index) < slide_count:
+                raise ValueError("请选择本课件中的有效幻灯片")
+            selected_slide = int(slide_index)
+        else:
+            if int(slide_index) != 0:
+                raise ValueError("当前课件页没有可切换的幻灯片")
+            selected_slide = 0
+        material = _courseware_page_material(page, selected_slide)
+        if not material:
             raise ValueError("该课件页没有可供模拟的当前内容，请先核对本页教案与审核状态。")
         previous_page = stage.get("selected_courseware_page")
-        if previous_page == int(page_index):
+        previous_slide = stage.get("selected_courseware_slide", 0)
+        if previous_page == int(page_index) and previous_slide == selected_slide:
             return _public_session(session)
         previous_turn_revision = int(session.get("_turn_revision") or 0)
         previous_message_count = len(session["messages"])
         previous_material = stage.get("material") or ""
         stage["selected_courseware_page"] = int(page_index)
-        stage["material"] = str(page["material"])
+        stage["selected_courseware_slide"] = selected_slide
+        stage["material"] = material
         session["_turn_revision"] = previous_turn_revision + 1
         try:
             message = _assistant_message(session, stage, llm_call)
@@ -1051,6 +1408,7 @@ def change_courseware_page(
                 session["messages"].append(message)
         except Exception:
             stage["selected_courseware_page"] = previous_page
+            stage["selected_courseware_slide"] = previous_slide
             stage["material"] = previous_material
             session["_turn_revision"] = previous_turn_revision
             del session["messages"][previous_message_count:]
@@ -1112,6 +1470,15 @@ def teacher_reply(
             if stage.get("_courseware_pages")
             else None
         )
+        selected_page = _selected_courseware_page(stage)
+        reply_slide = (
+            int(stage.get("selected_courseware_slide") or 0)
+            if (
+                selected_page
+                and (selected_page.get("display_courseware") or {}).get("kind") == "slide"
+            )
+            else None
+        )
         if not _stage_material(session, stage):
             raise ValueError("本环节没有可供预演的教案、课件或已审核习题，请补充本环节材料或切换到有内容的环节。")
         stage_revision = int(session.get("_stage_revision") or 0)
@@ -1122,6 +1489,7 @@ def teacher_reply(
             "role": "teacher",
             "stage": reply_stage,
             "courseware_page": reply_page,
+            "courseware_slide": reply_slide,
             "text": text,
         }
         session["messages"].append(teacher_message)
@@ -1130,6 +1498,7 @@ def teacher_reply(
             if (
                 item.get("stage") == reply_stage
                 and item.get("courseware_page") == reply_page
+                and item.get("courseware_slide") == reply_slide
             )
         ][-6:]
         prior_student_texts = [
@@ -1138,14 +1507,14 @@ def teacher_reply(
                 item.get("role") == "student"
                 and item.get("stage") == reply_stage
                 and item.get("courseware_page") == reply_page
+                and item.get("courseware_slide") == reply_slide
             )
         ]
         material = _stage_material(session, stage)
         material_for_prompt = material or "本环节没有可供学生预演的具体内容"
         profile = STUDENT_PROFILES[reply_role]
-        selected_page = _selected_courseware_page(stage)
         page_hint = (
-            f"当前课件页：{_courseware_page_label(selected_page)}；"
+            f"当前课件页：{_courseware_label(selected_page, reply_slide)}；"
             if selected_page
             else ""
         )
@@ -1225,6 +1594,7 @@ def teacher_reply(
             "profile": reply_role,
             "stage": reply_stage,
             "courseware_page": reply_page,
+            "courseware_slide": reply_slide,
             "text": result["studentText"],
             "source": result["source"],
         })
@@ -1279,12 +1649,25 @@ def finish_and_report(
     school_id: int,
     teacher_id: int,
     llm_call: Callable[..., str] | None = None,
+    require_complete_courseware: bool = False,
 ) -> dict[str, Any]:
     with _locked_session(session_id, school_id, teacher_id) as session:
         if session["status"] == "finished":
             return _public_session(session)
         if session["status"] != "active":
             raise ValueError("演练正在生成报告，请稍后重试")
+        progress = _courseware_progress(session)
+        if require_complete_courseware and progress["remaining"]:
+            missing = [
+                f"{item['stage']}.{item['stage_name']} · {item['page_label']}"
+                for item in progress["remaining"][:8]
+            ]
+            raise RehearsalCoursewareIncomplete(
+                "还没有走完全部课件互动，以下页面尚未完成一轮师生对话："
+                + "；".join(missing)
+                + ("等" if len(progress["remaining"]) > 8 else "")
+                + "。请逐页查看课件并回应模拟学生后再生成报告。"
+            )
         now = time.monotonic()
         final_timing = {
             "stage": session["current_stage"],
@@ -1296,6 +1679,10 @@ def finish_and_report(
             "subject": session["subject"],
             "grade": session["grade"],
             "student_role": session["student_role_label"],
+            "courseware_coverage": {
+                "completed": progress["completed"],
+                "total": progress["total"],
+            },
             "stages": [
                 {
                     "stage": stage["no"],
@@ -1311,19 +1698,10 @@ def finish_and_report(
                         }
                         for item in stage.get("courseware_review_items", [])
                     ],
-                    "courseware_pages_used_for_simulation": [
-                        {
-                            "page": page.get("page"),
-                            "material": page.get("material") or "",
-                            "review_label": page.get("review_label") or "",
-                        }
-                        for page in stage.get("_courseware_pages", [])
-                        if any(
-                            message.get("stage") == stage.get("no")
-                            and message.get("courseware_page") == page.get("index")
-                            for message in session["messages"]
-                        )
-                    ],
+                    "courseware_pages_used_for_simulation": _courseware_stage_coverage(
+                        stage,
+                        session["messages"],
+                    ),
                 }
                 for stage in session["stages"]
             ],
@@ -1393,6 +1771,7 @@ def finish_and_report(
 
 
 __all__ = [
-    "RehearsalAIUnavailable", "start_rehearsal", "get_rehearsal", "advance_stage",
+    "RehearsalAIUnavailable", "RehearsalCoursewareIncomplete",
+    "start_rehearsal", "get_rehearsal", "advance_stage",
     "change_courseware_page", "teacher_reply", "finish_and_report",
 ]
