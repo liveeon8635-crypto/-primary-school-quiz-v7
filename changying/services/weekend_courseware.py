@@ -21,7 +21,7 @@ import re
 from typing import Any
 
 TEMPLATES = {
-    "数学": ("rotation", "clock", "steps"),
+    "数学": ("slide", "rotation", "clock", "steps"),
     "语文": ("slide", "reading", "steps"),
     "英语": ("slide", "reading", "steps"),
 }
@@ -708,8 +708,18 @@ def written_question(kind: str, params: dict[str, Any], page_text: str = "") -> 
 
 
 def generation_prompt(subject: str, lesson: dict[str, Any]) -> str:
-    """The model picks one reviewed template for this page and returns its parameters as JSON, never markup or code."""
-    kinds = [k for k in TEMPLATES[subject] if k != "reading" or lesson.get("sourceText", "").strip()]
+    """Build a source-grounded prompt for a lesson page or a whole lesson stage."""
+    try:
+        stage_no = int(lesson.get("stageNo") or 0)
+    except (TypeError, ValueError):
+        stage_no = 0
+    activity_stage = subject == "数学" and stage_no not in (0, 3)
+    if subject == "数学" and stage_no == 3:
+        kinds = ["steps"]
+    elif activity_stage:
+        kinds = ["slide"]
+    else:
+        kinds = [k for k in TEMPLATES[subject] if k != "reading" or lesson.get("sourceText", "").strip()]
     spec = {
         "rotation": '方格中的图形旋转（顶点、旋转中心、方向、90/180/270°）：{"template":"rotation","title":"","width":10,"height":10,'
                     '"shape":[[2,2],[5,2],[2,4]],"center":[2,2],"direction":"cw或ccw","angle":90,"steps":["讲解步骤"],"question":"","reference":""}'
@@ -741,11 +751,48 @@ def generation_prompt(subject: str, lesson: dict[str, Any]) -> str:
                       '百数表田字形方格题必须用 {"type":"hundred_chart_square","topLeftNumber":45}；画出1—100百数表并高亮一个2×2田字格，明确右边相邻数加1、下边相邻数加10。逐步标出左上角n时四格为n、n+1、n+10、n+11，推导四数和4n+22；再改以右下角m为已知，标出左上m−11、右上m−10、左下m−1、右下m，推导4m−22。不得只显示数表、原题图片或空占位步骤。'
                       '钝角三角形画高题必须用 {"type":"obtuse_triangle_height","base":7,"side":15,"height":7.5,"unit":"cm"}；高落在底边的延长线上，要标出垂足，并标清底边、斜边和高的位置。'
                       '所有步骤预览打开后默认显示第1步及对应图示状态；不得把每一步都留作“点下一步显示”的空占位。对长方形周长/面积题用标注边长的图形，并逐步突出对应边、周长路径或面积区域。')
-    text = (f"你是小学{subject}教师，为大屏上的一页例题选择一个互动课件模板并填写参数。只输出 JSON，不要 HTML、代码或 Markdown。\n"
+    if activity_stage:
+        stage_rules = {
+            5: "第5环节必须逐项覆盖教案指定题号，并严格引用对应的已审核原题；不能改题号、漏题或拿其他题替代。\n",
+            6: "第6环节只能从给出的已审核题中按教案要求选择，不得自行编题；教案要求运算和可能性时，两类都要引用对应原题并分别呈现。\n",
+            7: "第7环节只演示教案规定的订正与巩固流程；没有真实学生错题时不得虚构错题。\n",
+        }.get(stage_no, "")
+        text = (
+            f"你是小学{subject}教师，为周末课第{stage_no}环节制作一组教师预演课件。"
+            "只输出 JSON，不要 HTML、代码或 Markdown。只能使用给出的教案和已审核题目；不得另编题目、答案、学生表现或教学事实。\n"
             f"课题：{lesson['title']}\n教学目标：{lesson['coreTarget']}\n"
-            "这一页的内容（课件必须演示这一页本身，图形、数据、问题与之一致，不能另换一道题）：\n" + lesson.get("pageText", "")[:1500] + "\n"
-            "可选模板（优先选最贴合的专用模板；都不贴合时选 steps）：\n" + "\n".join(f"- {spec[k]}" for k in kinds))
-    if subject == "数学":
+            f"当前环节：第{stage_no}环节 {lesson.get('stageName') or ''}\n"
+            f"环节目标：{lesson.get('stageGoal') or ''}\n"
+            "本环节的教案依据与可用原题：\n"
+            + str(lesson.get("stageSource") or "")[:7000]
+            + "\n"
+            "为本环节生成 1—6 张幻灯片。每张只写标题和学生能看到的正文；原题必须逐字引用给出的题干，"
+            "不要显示标准答案、评分答案或教师私下建议。资料不足时如实标出待教师补充，不要补造数据。\n"
+            + stage_rules
+            + "可选模板：\n"
+            + "\n".join(f"- {spec[k]}" for k in kinds)
+        )
+    else:
+        text = (
+            f"你是小学{subject}教师，为大屏上的一页例题选择一个互动课件模板并填写参数。"
+            "只输出 JSON，不要 HTML、代码或 Markdown。\n"
+            f"课题：{lesson['title']}\n教学目标：{lesson['coreTarget']}\n"
+        )
+        if stage_no:
+            text += (
+                f"当前环节：第{stage_no}环节 {lesson.get('stageName') or ''}\n"
+                f"环节目标：{lesson.get('stageGoal') or ''}\n"
+            )
+        text += (
+            "这一页的内容（课件必须演示这一页本身，图形、数据、问题与之一致，不能另换一道题）：\n"
+            + lesson.get("pageText", "")[:1500]
+            + "\n"
+            "可选模板（优先选最贴合的专用模板；都不贴合时选 steps）：\n"
+            + "\n".join(f"- {spec[k]}" for k in kinds)
+        )
+        if lesson.get("stageSource"):
+            text += "\n本环节相关教案依据：\n" + str(lesson["stageSource"])[:3000]
+    if subject == "数学" and not activity_stage:
         text += (
             "\\n教学引导质量要求：首步只提出观察或操作问题，不得直接公布规律、公式、正确选项或最终答案。"
             "第二步引导学生比较图形的数量/空间关系，第三步让学生自己表示或推导，最后一步安排检验或解释。"

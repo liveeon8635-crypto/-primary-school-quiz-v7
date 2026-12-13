@@ -93,5 +93,7 @@ with TestClient(app) as client:
     assert 'button.lesson-capsule[aria-current="true"]{outline:' not in response.text
     assert '当前选中：看按钮上的“当前”' in response.text
     assert 'data-lesson-navigation' in response.text
+    assert '在课件预览页模拟课堂' in response.text
+    assert '/weekend/rehearsal/' in response.text and '?embed=1' in response.text
     print('OK')
 ''')

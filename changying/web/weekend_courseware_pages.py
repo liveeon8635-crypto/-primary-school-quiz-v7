@@ -1367,7 +1367,7 @@ function cwPlan(box,lessonId,refresh){
     if(!CW_STAGES.length){box.appendChild(el('div',{class:'notice warn',text:'语文课型尚未选择，暂不能配置课件。请先在备课工作栏选择阅读课或作文课。'}));return}
     if(!stageNo||!CW_STAGES.some(function(x){return String(x.no)===stageNo})){stageNo=d.courseType&&d.courseType!=='math'?'2':'3';if(!CW_STAGES.some(function(x){return String(x.no)===stageNo}))stageNo=String(CW_STAGES[0].no);}
     data=d;rowEls={};box.textContent='';
-    box.appendChild(el('p',{class:'muted',text:d.subject==='语文'?'课件生成结果是待确认草稿。按六环节核对原文、题目与素材，再逐页审核；缺项不会用其他环节内容填充。':'讲解、例题和已通过的随堂练习可逐题配置互动课件。你需逐页预览、修改、审核；随堂练习在课堂公布该题答案后才显示对应讲解。上课翻页和操作不调用 AI。'}));
+    box.appendChild(el('p',{class:'muted',text:d.subject==='语文'?'课件生成结果是待确认草稿。按六环节核对原文、题目与素材，再逐页审核；缺项不会用其他环节内容填充。':d.subject==='数学'?'数学课按环节配置：热身、知识点、复盘、互动和课后环节用本课教案生成幻灯片，例题用分步课件，随堂练习沿用已审核题目。缺少来源内容时不生成；AI 结果先存草稿，须逐页核对。':'讲解、例题和已通过的随堂练习可逐题配置互动课件。你需逐页预览、修改、审核；随堂练习在课堂公布该题答案后才显示对应讲解。上课翻页和操作不调用 AI。'}));
     function writingImageGallery(stage, editable){
       var images=d.writingImages.filter(function(x){return Number(x.stage)===Number(stage)});
       if(!images.length)return null;
@@ -1409,6 +1409,17 @@ function cwPlan(box,lessonId,refresh){
       gallery.appendChild(grid);return gallery;
     }
     var wholePreviewWrap=el('div',{hidden:true});
+    var rehearsalFrame=null,rehearsalPanel=el('section',{class:'card','data-rehearsal-preview':'1',hidden:true,style:'margin:12px 0;padding:10px'});
+    var rehearsalBtn=el('button',{class:'primary',text:'🎙️ 在课件预览页模拟课堂','aria-expanded':'false',onclick:function(){
+      if(!rehearsalFrame){
+        rehearsalFrame=el('iframe',{title:'本课模拟课堂互动',src:'/weekend/rehearsal/'+encodeURIComponent(lessonId)+'?embed=1',allow:'microphone',referrerpolicy:'same-origin',style:'display:block;width:100%;height:850px;border:1px solid #dce4ef;border-radius:12px;background:#fff'});
+        rehearsalPanel.appendChild(rehearsalFrame);
+      }
+      rehearsalPanel.hidden=!rehearsalPanel.hidden;
+      rehearsalBtn.textContent=rehearsalPanel.hidden?'🎙️ 在课件预览页模拟课堂':'收起模拟课堂';
+      rehearsalBtn.setAttribute('aria-expanded',rehearsalPanel.hidden?'false':'true');
+      if(!rehearsalPanel.hidden&&rehearsalPanel.scrollIntoView)rehearsalPanel.scrollIntoView({block:'start'});
+    }});
     function renderWholePreview(){
       wholePreviewWrap.textContent='';
       CW_STAGES.forEach(function(st){
@@ -1427,9 +1438,21 @@ function cwPlan(box,lessonId,refresh){
         wholePreviewWrap.appendChild(sec);
       });
     }
+    function generateMissingCourseware(){
+      api('/teacher/weekend/lessons/'+lessonId+'/courseware/generate-all',{json:{}}).then(function(res){
+        paint(res);
+        if(res.remaining){
+          busy=true;msg.className='notice warn';msg.textContent=res.notice||'正在补充下一环节课件…';
+          setTimeout(generateMissingCourseware,0);
+        }else{
+          busy=false;msg.className=res.generated===0?'notice warn':'notice ok';msg.textContent=res.notice||'课件草稿生成完成，请逐页核对并审核。';
+          if(refresh)refresh();
+        }
+      }).catch(function(e){busy=false;msg.className='notice error';msg.textContent=e.message});
+    }
     var genAllBtn=el('button',{class:'primary',text:'补充课件草稿',onclick:function(){
       if(busy)return;busy=true;msg.className='';msg.textContent='正在补充课件草稿…';
-      api('/teacher/weekend/lessons/'+lessonId+'/courseware/generate-all',{json:{}}).then(function(res){busy=false;paint(res);msg.textContent=res.notice||'已生成整套课件';if(refresh)refresh()}).catch(function(e){busy=false;msg.textContent=e.message});
+      generateMissingCourseware();
     }});
     var totalSlides=0,audioCount=0;
     d.items.forEach(function(it){
@@ -1559,13 +1582,14 @@ function cwPlan(box,lessonId,refresh){
           el('label',{class:'row',style:'font-size:13px;color:#475467;gap:4px;cursor:pointer'},replacePrepared,el('span',{text:'替换对应页并保留上一版'})),
           preparedImport),
         el('div',{class:'row',style:'align-items:center;gap:8px;flex-wrap:wrap'},
-          approveAllStagesBtn,previewAllBtn,
+          approveAllStagesBtn,previewAllBtn,rehearsalBtn,
           (d.subject==='语文'||totalSlides>0)?audioAuditBtn:null,
           moreTools)),
       el('div',{class:'muted',style:'margin-top:6px;font-size:12px',text:'提示：这里只用于补传课件包（不动教案与课堂记录）；若需导入含教案和习题的整包，请回到课次列表点“导入教案/整包”。'}));
     box.appendChild(topCard);
     box.appendChild(audioAuditWrap);
     box.appendChild(wholePreviewWrap);
+    box.appendChild(rehearsalPanel);
     if(typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('view')==='preview'&&!box.dataset.previewOpened&&String(lessonId)===new URLSearchParams(location.search||'').get('lesson')){
       box.dataset.previewOpened='1';previewAllBtn.click();wholePreviewWrap.scrollIntoView({block:'start'});
     }
