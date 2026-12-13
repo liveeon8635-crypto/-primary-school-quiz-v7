@@ -94,7 +94,7 @@ with TestClient(app) as client:
         db.commit(); mid, cid, cls_id = math.id, chin.id, cls.id
     base = f"/teacher/weekend/lessons/{mid}/courseware"
     info = client.get(base, headers=th).json()
-    assert info["templates"] == ["rotation", "clock", "steps"] and len(info["pages"]["3"]) == 3 and info["items"] == []
+    assert info["templates"] == ["slide", "rotation", "clock", "steps"] and len(info["pages"]["3"]) == 3 and info["items"] == []
     assert client.get(base, headers=sh).status_code == 403
     assert client.post(base + "/generate", headers=th, json={"stageNo": 3}).status_code == 400          # paged stage needs a page
 
