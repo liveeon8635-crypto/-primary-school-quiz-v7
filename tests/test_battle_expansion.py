@@ -169,3 +169,56 @@ def test_same_stem_different_audio_not_deduplicated():
     phonics_items = [s for s in specs_g5_en if s.get("text") == "选出划线部分发音不同的一项："]
     assert len(phonics_items) >= 2
     assert len({s.get("audioText") for s in phonics_items}) >= 2
+
+
+def test_max_rounds_at_least_72_and_pvp_accepts_round_71():
+    from changying.web import battle_pvp_views as bpv
+
+    assert bv.MAX_ROUNDS >= 72
+    assert bpv.PVP_MAX_ROUNDS >= 72
+    body = bpv.PvpAnswerBody(round_index=71, selected_index=0)
+    assert body.round_index == 71
+    ans_body = bv.AnswerBody(round_index=71, selected_index=0, idempotency_key="round71-test-key")
+    assert ans_body.round_index == 71
+    # 全年级（含 1-2 年级低段）均应备足 72 题，避免加时赛题量耗尽提前结算
+    for g in range(1, 7):
+        counts, _ = bv._match_selection(g, g, "数学")
+        assert sum(counts.values()) == bv.MAX_ROUNDS, f"G{g} planned rounds={sum(counts.values())}"
+
+
+def test_no_pinyin_fill_blank_in_battle_pool():
+    import re
+
+    pinyin_pat = re.compile(
+        r"看拼音|根据拼音|拼音写|读拼音|[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛ]"
+    )
+    for grade in range(1, 7):
+        for subject in ("语文", "数学", "英语"):
+            if subject == "英语" and grade < 3:
+                continue
+            specs = bv._build_specs(grade, subject)
+            offenders = [
+                s["text"]
+                for s in specs
+                if s.get("question_type") == "fill_blank" and pinyin_pat.search(str(s.get("text") or ""))
+            ]
+            assert not offenders, f"G{grade} {subject} 存在拼音拼字填空题: {offenders[:3]}"
+
+
+def test_expanded_chinese_and_english_pool_volumes():
+    for grade in range(1, 7):
+        assert len(bv._build_specs(grade, "语文")) >= 165
+    for grade in range(3, 7):
+        assert len(bv._build_specs(grade, "英语")) >= 165
+    for grade in range(1, 7):
+        assert len(bv._build_specs(grade, "数学")) >= 120
+
+
+def test_battle_page_mobile_topbar_and_result_side_guide_avoidance():
+    from changying.web.battle_pages import battle_page_html
+
+    html = battle_page_html()
+    assert "white-space:nowrap;flex-shrink:0" in html
+    assert "@media (max-width:420px)" in html
+    assert 'id="sideGuide"' in html
+    assert "show('resultbox',true);show('sideGuide',false)" in html

@@ -67,7 +67,7 @@ button{font:inherit;cursor:pointer}
 @keyframes riverFlow{0%{transform:translateX(-18%)}100%{transform:translateX(18%)}}
 .ambient-spark{position:absolute;width:6px;height:6px;border-radius:50%;background:rgba(255,238,168,.75);box-shadow:0 0 8px rgba(255,230,130,.9);animation:sparkFloat 6.5s ease-in-out infinite}
 @keyframes sparkFloat{0%,100%{transform:translateY(0) scale(.7);opacity:.18}50%{transform:translateY(-26px) scale(1.2);opacity:.85}}
-.bgm-btn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:2px 6px;font-size:11px;line-height:1.2}
+.bgm-btn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:2px 6px;font-size:11px;line-height:1.2;white-space:nowrap;flex-shrink:0}
 .rules-overlay{position:absolute;inset:0;z-index:30;background:rgba(8,14,34,.76);display:flex;align-items:center;justify-content:center;padding:14px}
 .rules-box{width:100%;max-width:356px;max-height:82vh;overflow-y:auto;background:rgba(250,252,255,.96);color:#17213e;border-radius:18px;padding:14px 15px;box-shadow:0 14px 36px rgba(0,0,0,.55);border:1.5px solid #f4cc6c;text-align:left}
 .rules-box h3{margin:0 0 8px;font-size:16px;text-align:center;color:#1d2b57}
@@ -223,6 +223,14 @@ button{font:inherit;cursor:pointer}
 .fill-box{margin:8px 0 10px}
 .fill-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:2px solid rgba(148,163,184,.45);background:rgba(15,23,42,.72);color:#fff;font-size:16px;outline:none}
 .fill-input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.22)}
+@media (max-width:420px){
+ .top{padding:0 6px;gap:3px}
+ .back{font-size:12px;flex-shrink:0}
+ .rank-badge,.power-badge{display:inline-block;padding:2px 5px;font-size:9px;flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .bgm-btn{padding:2px 5px;font-size:10px;white-space:nowrap;flex-shrink:0}
+ .count{font-size:10px;flex-shrink:0}
+ .guide-bubble-side{max-width:132px}
+}
 </style></head><body><main class="app" id="appRoot">
 <div class="ground" id="ground"></div>
 <div class="ground-scrim"></div>
@@ -251,7 +259,7 @@ button{font:inherit;cursor:pointer}
 <div class="tower friendly center king" id="pKing"><div class="tower-stage"><div class="pedestal"></div><span class="crown-tag">👑</span><img class="tower-img" alt="王塔" /><span class="tower-shield-dot">🛡️</span><span class="shield-badge">🛡️50%减伤</span><span class="float-pop"></span></div><div class="tower-label">王塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
 <div class="tower friendly right" id="pGuard1"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
 <div class="crown-board"><div class="crown-pill enemy">👑 <span id="enemyCrowns">0</span></div><div class="crown-pill friendly">👑 <span id="playerCrowns">0</span></div></div>
-<aside class="side-guide">
+<aside class="side-guide" id="sideGuide">
   <button id="guideFab" type="button" class="guide-fab" aria-label="悟空向导"><img id="refereeImg" alt="悟空" /></button>
   <div id="refereeBubble" class="guide-bubble-side">地图抬血解锁大招，专项抬攻解锁法宝！点我收起</div>
 </aside>
@@ -693,7 +701,7 @@ button{font:inherit;cursor:pointer}
   if(payload.boards){paintBoards(payload.boards,payload.maxBoards,payload.crowns)}
   roundIndex=payload.roundIndex;selected=null;
   answerKey=payload.answerKey||'battle:'+matchId+':'+roundIndex+':'+String(new Date().getTime());
-  show('startbox',false);show('resultbox',false);show('gamebox',true);
+  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',true);
   var root=el('appRoot');
   if(root){
    var rCls='app'+(isLowGrade()?' ma-age-g12':'');
@@ -852,7 +860,7 @@ button{font:inherit;cursor:pointer}
  }
  function finishScreen(summary){
   stopTimers();current=null;
-  show('startbox',false);show('gamebox',false);show('resultbox',true);
+  show('startbox',false);show('gamebox',false);show('resultbox',true);show('sideGuide',false);
   var result=summary.result||'draw';
   if(result==='win'){sfx('win');fireConfetti()}
   text('resultTitle',result==='win'?'守护成功！':result==='loss'?'再挑战一次！':'势均力敌！');
@@ -951,7 +959,7 @@ button{font:inherit;cursor:pointer}
   busy=true;
   var demoBtn=el('demoBtn');if(demoBtn){demoBtn.disabled=true}
   previewDefaultBoards();
-  show('startbox',false);show('resultbox',false);show('gamebox',true);
+  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',true);
   text('round','演示回合 · 1/3');text('subject','数学 · 哪吒');
   text('question','如果 3/4 + 1/4 = ?（动效演示中）');
   var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
@@ -1017,7 +1025,7 @@ button{font:inherit;cursor:pointer}
    return;
   }
   if(st.status==='waiting'){
-   show('startbox',true);show('gamebox',false);show('resultbox',false);
+   show('startbox',true);show('gamebox',false);show('resultbox',false);show('sideGuide',true);
    show('pvpPanel',true);show('pvpFriendControls',false);show('pvpCancelBtn',true);
    if(st.roomType==='ranked'){
     show('pvpCodeShow',false);show('pvpStart2v2Btn',false);
@@ -1144,7 +1152,7 @@ button{font:inherit;cursor:pointer}
   if(rid){request(API+'/pvp/'+rid+'/cancel','POST',{}).catch(function(){})}
  }}
  if(el('posterBtn')){el('posterBtn').onclick=function(){if(typeof window.cyGenerateBattlePoster==='function'){window.cyGenerateBattlePoster({title:el('resultTitle')?el('resultTitle').textContent:'知识对战战报',headline:el('resultStats')?el('resultStats').textContent:'本场战绩汇总',scoreLine:el('rankBadge')?el('rankBadge').textContent:'神话知识竞技场',detail:el('resultText')?el('resultText').textContent:'边复盘错题边变强！'})}}}
- el('again').onclick=function(){stopPvp();show('resultbox',false);show('startbox',true);loadStatus()};
+ el('again').onclick=function(){stopPvp();show('resultbox',false);show('startbox',true);show('sideGuide',true);loadStatus()};
  document.addEventListener('click',function(e){
   var node=e&&e.target?e.target:null;
   while(node&&node!==document){

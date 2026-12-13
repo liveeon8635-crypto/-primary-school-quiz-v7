@@ -17,6 +17,7 @@ from changying.web import battle_maps as bmaps
 
 PVP_ROOM_EXPIRE_SECONDS = 300
 RANKED_WAIT_TIMEOUT_SECONDS = 10
+PVP_MAX_ROUNDS = 72
 
 
 class PvpCreateBody(BaseModel):
@@ -37,7 +38,7 @@ class PvpJoinBody(BaseModel):
 class PvpAnswerBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    round_index: int = Field(ge=0, le=35)
+    round_index: int = Field(ge=0, le=PVP_MAX_ROUNDS - 1)
     selected_index: int | None = Field(default=None, ge=-1, le=20)
     answer_text: str | None = Field(default=None, max_length=200)
     action: Literal["attack", "defend", "skill"] = "attack"

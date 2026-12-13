@@ -39,7 +39,7 @@ SUBJECTS = ("语文", "数学", "英语")
 GRADES = tuple(range(1, 7))
 DAILY_MATCH_LIMIT = max(1, int(os.getenv("BATTLE_DAILY_LIMIT", "10")))
 LEGACY_ROUNDS = 9
-MAX_ROUNDS = 36
+MAX_ROUNDS = 72
 MIN_PER_SUBJECT = 3
 POINTS_CONFIG = SubjectPointsConfig("知识对战", "battle", "battle", "知识对战", "知识对战", daily_cap=30)
 
@@ -155,13 +155,21 @@ _FILL_KINDS = {
     "fill_blank", "word_spell", "sentence_fill", "word_fill",
     "poem_fill", "dictation_spell",
 }
+_PINYIN_FILL_RE = re.compile(
+    r"看拼音|根据拼音|拼音写|读拼音|[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛ]"
+)
+
+
+def _is_pinyin_fill_blank(text: str) -> bool:
+    """Return True if a fill_blank prompt is a pinyin-to-hanzi typing item."""
+    return bool(_PINYIN_FILL_RE.search(text or ""))
 
 
 def _arena_specs(grade: int, subject: str, seed: int = 0):
     if subject == "数学":
         groups = (
             (node, math_builtin_map.generate_node_questions(
-                node["key"], count=12, seed=seed,
+                node["key"], count=20, seed=seed,
                 types=["single_choice", "true_false", "fill_blank"],
             ))
             for node in math_builtin_map.get_builtin_math_map(grade)["nodes"]
@@ -213,6 +221,8 @@ def _build_specs(grade: int, subject: str, seed: int = 0) -> list[dict[str, Any]
             kind = "fill_blank"
 
         if kind == "fill_blank":
+            if _is_pinyin_fill_blank(text):
+                continue
             answer_val = str(spec.get("answer") or "").strip()
             if not answer_val:
                 answer_json = spec.get("answer_json") or {}
@@ -460,8 +470,8 @@ def _match_selection(grade: Any, question_grade: Any, king_subject: Any) -> tupl
     if not playable:
         return {}, {}
     per_cap = min(MAX_ROUNDS // len(playable), *(len(_specs(int(question_grade), subject)) for subject in playable))
-    # 常规 180s + 加时 120s = 300s，备足 36 题（低段 24 题），绝不因题量耗尽提前结束
-    planned = min(per_cap * len(playable), 24 if (grade is not None and int(grade) <= 2) else 36)
+    # 常规 180s + 加时 120s = 300s，全年级均备足 72 题，绝不因题量耗尽提前结束
+    planned = min(per_cap * len(playable), MAX_ROUNDS)
     planned = max(len(playable), planned)
     hero = _hero_subject(king_subject)
     order = [hero] + [subject for subject in SUBJECTS if subject != hero]
