@@ -1236,7 +1236,9 @@ function cwSlide(box,p,view,big,teacher){
   }
   var idx=Math.max(0,Math.min(slides.length-1,Number(view.slideIndex||0)));
   var cur=slides[idx]||{};
-  box.appendChild(cwRenderOneSlide(p,cur,idx,slides.length,big,view,teacher));
+  var displayIdx=typeof view.displaySlideIndex==='number'?view.displaySlideIndex:idx;
+  var displayTotal=typeof view.displaySlideTotal==='number'?view.displaySlideTotal:slides.length;
+  box.appendChild(cwRenderOneSlide(p,cur,displayIdx,displayTotal,big,view,teacher));
   if(teacher&&slides.length>1){
     var nav=el('div',{class:'row',style:'margin-top:6px;justify-content:center;align-items:center'});
     nav.appendChild(el('button',{type:'button',text:'‹ 上一页',disabled:idx<=0,onclick:function(){view.slideIndex=Math.max(0,idx-1);box.textContent='';cwSlide(box,p,view,big,teacher)}}));

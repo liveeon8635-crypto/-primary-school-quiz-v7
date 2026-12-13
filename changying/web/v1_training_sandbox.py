@@ -58,7 +58,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "teacher_homework", "page": "/v1/homework", "title": "晚托作业助手：通知、求助与巩固练习"},
         {"id": "teacher_follow_ups", "page": "/v1/homework", "title": "晚托作业助手：待跟进（试点）"},
         {"id": "teacher_weekend_plan", "page": "/v1/weekend-plan", "title": "周末课备课：课次导航、导入教案与审核课件"},
-        {"id": "teacher_weekend_rehearsal", "page": "/weekend/rehearsal/1", "title": "周末课模拟课堂：按课次、环节和课件页练师生互动"},
+        {"id": "teacher_weekend_rehearsal", "page": "/weekend/rehearsal/1", "title": "周末课模拟课堂：同屏展示课件页并走完整师生互动"},
         {"id": "teacher_weekend_writing_review", "page": "/v1/weekend-writing", "title": "作文课：六环节素材审核与开课检查"},
         {"id": "teacher_weekend_class", "page": "/v1/weekend", "title": "周末课上课：控制页、大屏、作答与预批进度"},
         {"id": "teacher_weekend_report", "page": "/v1/weekend", "title": "周末课课后：学情反馈与纸质备用"},
@@ -200,6 +200,8 @@ STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 如果只�
 STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 第4环节按已通过的随堂练习逐题配置课件；课堂公布该题答案后才展示对应讲解。"
 STEP_RELATIONSHIPS["teacher_weekend_plan"]["communication_tip"] += " 语文课先选择并保存阅读课或作文课型；没有课型的旧课显示待选择，不会被系统猜测。课型和导入成功不代表素材关系或学生可见权限已验收。"
 STEP_RELATIONSHIPS["teacher_weekend_rehearsal"]["communication_tip"] += " Edge 的普通话语音识别会将录音交给 Azure 语音服务处理；每段录音前需重新勾选授权，识别期间不要重复点击语音按钮，失败提示会显示浏览器返回的故障类别。"
+STEP_RELATIONSHIPS["teacher_weekend_rehearsal"]["communication_tip"] += " 模拟课堂要求所选课次每个环节都有可展示的当前课件页；缺页或课件与教案不匹配时会阻止启动。页面显示真实课件，切换幻灯片会同步更新 AI 的内容，模拟学生针对当前页提具体问题。每张课件页完成一轮师生互动后才计入进度，全部完成才可生成报告。"
+STEP_RELATIONSHIPS["teacher_weekend_rehearsal"]["communication_tip"] += " 教师可在环节间切换，但结束前要完成全部环节、全部课件页上的模拟学生提问、教师回应和学生回应；对话会标出对应的课件原页和幻灯片页。"
 STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 数学继续七环节；阅读课和作文课使用各自六环节。新课堂冻结创建时的流程配置，已经创建的课堂不会随课型选择变化。语文素材分组与学生端逐步开放仍在开发，不能把教师大屏内容视为学生接口已通过权限验收。"
 STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 创建和开始语文课堂均检查六环节缺项及逐页审核；普通教案默认本地导入，外发需要独立授权。完整课件冻结版本仍待施工，请勿在授课中修改备课课件。"
 STEP_RELATIONSHIPS["teacher_weekend_class"]["communication_tip"] += " 若教师控制页已点配音而大屏没出声，看大屏提示并在大屏音频条手动点播放。"
