@@ -317,6 +317,7 @@ def _tower_subjects(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 def _get_match_wrong_items(db: Any, rounds: Table, match_id: int) -> list[dict[str, Any]]:
     """收集一场对战中学生答错的题目详情，用于战后复盘与错题修补。"""
+    from urllib.parse import quote
     rows = db.execute(
         select(rounds.c.question_json, rounds.c.correct)
         .where(rounds.c.match_id == int(match_id))
@@ -327,18 +328,47 @@ def _get_match_wrong_items(db: Any, rounds: Table, match_id: int) -> list[dict[s
         if r.correct == 0 and r.question_json:
             q = _load_json(r.question_json, {})
             subj = q.get("subject", "数学")
-            node_key = q.get("nodeKey") or q.get("node_key") or q.get("knowledge") or ""
-            node_name = q.get("nodeName") or q.get("node_name") or q.get("knowledge") or node_key or "基础题"
+            grade = int(q.get("grade") or 0)
+            node_key = str(q.get("knowledge") or q.get("nodeKey") or q.get("node_key") or "")[:24]
+            node_name = str(q.get("nodeName") or q.get("node_name") or q.get("knowledge") or node_key or "基础题")[:120]
             map_base = analytics.SUBJECT_MAP_ROUTES.get(subj, "/v1/math-star-map")
-            map_url = f"{map_base}?nodeKey={node_key}" if node_key else ""
+            map_url = f"{map_base}?nodeKey={quote(node_key)}" if node_key else map_base
+            wrongbook_url = f"/classic?legacy=1&unified=1&page=wrongbook&subject={quote(subj)}"
             wrong_items.append({
                 "subject": subj,
+                "grade": grade,
                 "nodeKey": node_key,
                 "nodeName": node_name,
                 "questionText": q.get("text", ""),
                 "mapUrl": map_url,
+                "wrongbookUrl": wrongbook_url,
+                "needsRepair": bool(node_key),
             })
     return wrong_items
+
+
+def _get_match_repair_nodes(wrong_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """按学科与知识点聚合本局触发 needs_repair=1 的知识点列表，用于结算页直达修补卡片。"""
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in wrong_items:
+        node_key = str(item.get("nodeKey") or "")
+        if not node_key:
+            continue
+        subj = str(item.get("subject") or "数学")
+        key = (subj, node_key)
+        if key not in grouped:
+            grouped[key] = {
+                "subject": subj,
+                "grade": int(item.get("grade") or 0),
+                "nodeKey": node_key,
+                "nodeName": str(item.get("nodeName") or node_key),
+                "wrongCount": 1,
+                "mapUrl": str(item.get("mapUrl") or analytics.SUBJECT_MAP_ROUTES.get(subj, "/v1/math-star-map")),
+                "wrongbookUrl": str(item.get("wrongbookUrl") or "/classic?legacy=1&unified=1&page=wrongbook"),
+            }
+        else:
+            grouped[key]["wrongCount"] += 1
+    return list(grouped.values())
 
 
 def _row(db: Any, table: Table, match_id: int, user: Any, lock: bool = False) -> Any:
@@ -472,7 +502,9 @@ def _match_payload(db: Any, matches: Table, rounds: Table, row: Any, now: dateti
     payload["pickSeconds"] = config.tower_pick_timeout
     payload["towerTargets"] = ["king"] + [f"guard:{index}" for index in range(config.default_guard_count)]
     if row.status == "finished":
-        payload["wrongItems"] = _get_match_wrong_items(db, rounds, int(row.id))
+        wrong_items = _get_match_wrong_items(db, rounds, int(row.id))
+        payload["wrongItems"] = wrong_items
+        payload["repairNodes"] = _get_match_repair_nodes(wrong_items)
     current = _round(db, rounds, int(row.id), int(row.current_round)) if row.status == "active" else None
     if current is not None:
         payload.update(_round_payload(current, current_time, config))
@@ -721,7 +753,7 @@ def install_battle_views(implementation: Any) -> Any:
         else:
             opponent = matchmaking.system_ghost_opponent(snapshot, seed=seed)
             opponent["match_scope"] = "system"
-        question_grade = grade
+        question_grade = min(grade, int(opponent.get("grade") or grade))
         counts, caps = _match_selection(grade, question_grade, body.king_subject)
         rng = random.Random(seed)
         sampled = [item for subject, want in counts.items() if want > 0
@@ -792,6 +824,9 @@ def install_battle_views(implementation: Any) -> Any:
             judgment = rules.judge_winner(boards, match_elapsed)
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             summary = _finish(implementation, db, matches, profiles, match, user, result, judgment["reason"], now)
+            wrong_items = _get_match_wrong_items(db, rounds, match_id)
+            summary["wrongItems"] = wrong_items
+            summary["repairNodes"] = _get_match_repair_nodes(wrong_items)
             crowns = {"p1": rules.count_crowns(boards["p2"]), "p2": rules.count_crowns(boards["p1"])}
             outcome = {"roundIndex": int(body.round_index), "correct": False, "timedOut": True,
                        "crowns": crowns, "boards": boards, "match": summary}
@@ -965,7 +1000,11 @@ def install_battle_views(implementation: Any) -> Any:
             judgment = rules.judge_winner(event["boards"], config.match_duration)
         result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
         fresh = _row(db, matches, match_id, user)
-        outcome["match"] = _finish(implementation, db, matches, profiles, fresh, user, result, judgment["reason"], now)
+        summary = _finish(implementation, db, matches, profiles, fresh, user, result, judgment["reason"], now)
+        wrong_items = _get_match_wrong_items(db, rounds, match_id)
+        summary["wrongItems"] = wrong_items
+        summary["repairNodes"] = _get_match_repair_nodes(wrong_items)
+        outcome["match"] = summary
         db.execute(update(rounds).where(rounds.c.id == r.id).values(outcome_json=json.dumps(outcome, ensure_ascii=False)))
         db.commit()
         return outcome
@@ -976,7 +1015,11 @@ def install_battle_views(implementation: Any) -> Any:
         ensure(db)
         match = _row(db, matches, match_id, user, lock=True)
         if match.status == "finished":
-            return _summary(match)
+            payload = _summary(match)
+            wrong_items = _get_match_wrong_items(db, rounds, match_id)
+            payload["wrongItems"] = wrong_items
+            payload["repairNodes"] = _get_match_repair_nodes(wrong_items)
+            return payload
         now = datetime.utcnow()
         boards = {"p1": _load_json(match.player_board_json, {}), "p2": _load_json(match.opponent_board_json, {})}
         elapsed = (now - match.started_at).total_seconds()
@@ -1011,7 +1054,9 @@ def install_battle_views(implementation: Any) -> Any:
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             reason = judgment["reason"]
         payload = _finish(implementation, db, matches, profiles, match, user, result, reason, now)
-        payload["wrongItems"] = _get_match_wrong_items(db, rounds, match_id)
+        wrong_items = _get_match_wrong_items(db, rounds, match_id)
+        payload["wrongItems"] = wrong_items
+        payload["repairNodes"] = _get_match_repair_nodes(wrong_items)
         db.commit()
         return payload
 

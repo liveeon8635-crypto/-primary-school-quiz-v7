@@ -113,9 +113,15 @@ def tier_for_trophies(trophies: int) -> dict[str, Any]:
 
 
 def apply_trophy_delta(trophies: int, result: str) -> tuple[int, int]:
-    """Apply win/draw/loss trophy delta without negative loss penalty."""
+    """Apply win/draw/loss trophy delta with bronze (<100) and tier-floor loss protection."""
     current = max(0, int(trophies))
-    raw_delta = max(0, int(TROPHY_DELTAS.get(str(result or "").strip().lower(), 0)))
+    raw_delta = int(TROPHY_DELTAS.get(str(result or "").strip().lower(), 0))
+    if raw_delta < 0:
+        if current < 100:
+            return current, 0
+        tier_floor = int(tier_for_trophies(current)["minTrophies"])
+        new_trophies = max(tier_floor, current + raw_delta)
+        return new_trophies, new_trophies - current
     new_trophies = current + raw_delta
     return new_trophies, new_trophies - current
 
@@ -130,7 +136,7 @@ def format_map_entry(entry: dict[str, Any], trophies: int) -> dict[str, Any]:
         "tier": entry["tier"],
         "tierLabel": entry["tierLabel"],
         "minTrophies": min_t,
-        "unlocked": True,
+        "unlocked": max(0, int(trophies)) >= min_t,
         "imageUrl": battle_map_url(entry["assetFile"]),
     }
 

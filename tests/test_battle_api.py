@@ -184,6 +184,20 @@ with TestClient(app) as client:
     finish_again = client.post(f"/student/battle/{first_data['matchID']}/finish", headers=sh, json=finish_body)
     assert finish.status_code == 200 and finish_again.status_code == 200
     assert finish.json()["result"] == "loss" and finish_again.json()["pointsAwarded"] == finish.json()["pointsAwarded"]
+
+    # End-to-end verification: match with wrong answers returns aggregated repairNodes & dual URLs
+    second_finish = client.post(f"/student/battle/{second.json()['matchID']}/finish", headers=sh, json=finish_body)
+    second_finish_again = client.post(f"/student/battle/{second.json()['matchID']}/finish", headers=sh, json=finish_body)
+    assert second_finish.status_code == 200 and second_finish_again.status_code == 200
+    sf_data = second_finish.json()
+    assert len(sf_data.get("wrongItems") or []) >= 2
+    assert isinstance(sf_data.get("repairNodes"), list)
+    assert sf_data["repairNodes"] == second_finish_again.json().get("repairNodes")
+    for wi in sf_data["wrongItems"]:
+        assert wi.get("mapUrl", "").startswith("/v1/")
+        assert wi.get("wrongbookUrl", "").startswith("/classic?legacy=1&unified=1&page=wrongbook&subject=")
+        wb_res = client.get(wi["wrongbookUrl"])
+        assert wb_res.status_code == 200, wb_res.text
     with legacy.SessionLocal() as db:
         ledger = db.execute(select(legacy.PointLedger).where(
             legacy.PointLedger.idempotency_key == f"battle:{first_data['matchID']}:{sid}")).scalars().all()

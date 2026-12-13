@@ -354,10 +354,12 @@ def test_battle_maps_tiers_and_trophy_protection():
     assert tier_for_trophies(260)["tier"] == "gold"
     assert tier_for_trophies(500)["tier"] == "king"
 
-    # 胜 +30, 平 +5, 负 -10
+    # 胜 +30, 平 +5；低杯段 (<100) 掉杯保护不扣杯，高杯段负 -10
     assert apply_trophy_delta(80, "win") == (110, 30)
     assert apply_trophy_delta(80, "draw") == (85, 5)
-    assert apply_trophy_delta(80, "loss") == (70, -10)
+    assert apply_trophy_delta(80, "loss") == (80, 0)
+    assert apply_trophy_delta(120, "loss") == (110, -10)
+    assert apply_trophy_delta(300, "loss") == (290, -10)
 
     # 大段保护：白银 105 输一局最多扣到 100，不掉回青铜
     assert apply_trophy_delta(105, "loss") == (100, -5)
@@ -439,3 +441,41 @@ def test_match_student_four_tier_priority_and_privacy():
     r4 = match_student(me, [far_cross])
     assert r4["source"] == "system" and r4["scope"] == "system"
     assert r4["opponent"]["power"] == 500
+
+
+def test_repair_nodes_aggregation_and_urls():
+    from changying.web.battle_views import _get_match_repair_nodes
+
+    wrong_items = [
+        {
+            "subject": "数学",
+            "grade": 5,
+            "nodeKey": "分数加减",
+            "nodeName": "分数加减法",
+            "mapUrl": "/v1/math-star-map?nodeKey=%E5%88%86%E6%95%B0%E5%8A%A0%E5%87%8F",
+            "wrongbookUrl": "/v1/arena-wrongbook?subject=%E6%95%B0%E5%AD%A6",
+        },
+        {
+            "subject": "数学",
+            "grade": 5,
+            "nodeKey": "分数加减",
+            "nodeName": "分数加减法",
+            "mapUrl": "/v1/math-star-map?nodeKey=%E5%88%86%E6%95%B0%E5%8A%A0%E5%87%8F",
+            "wrongbookUrl": "/v1/arena-wrongbook?subject=%E6%95%B0%E5%AD%A6",
+        },
+        {
+            "subject": "语文",
+            "grade": 5,
+            "nodeKey": "",
+            "nodeName": "基础题",
+            "mapUrl": "/v1/chinese-star-map",
+            "wrongbookUrl": "/v1/arena-wrongbook?subject=%E8%AF%AD%E6%96%87",
+        },
+    ]
+    nodes = _get_match_repair_nodes(wrong_items)
+    assert len(nodes) == 1
+    assert nodes[0]["subject"] == "数学"
+    assert nodes[0]["nodeKey"] == "分数加减"
+    assert nodes[0]["wrongCount"] == 2
+    assert nodes[0]["mapUrl"].startswith("/v1/math-star-map?nodeKey=")
+    assert nodes[0]["wrongbookUrl"].startswith("/v1/arena-wrongbook?subject=")

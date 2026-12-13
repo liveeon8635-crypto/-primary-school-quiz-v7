@@ -1,7 +1,7 @@
 """Real-time 1v1 PvP knowledge battle rooms (4-digit friend code & ranked lobby, 1s HTTP polling)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import random
 from typing import Any, Literal
@@ -137,6 +137,24 @@ def _viewer_state(room: Any, user_id: int, now: datetime) -> dict[str, Any]:
     elapsed = (now - datetime.fromisoformat(started_raw)).total_seconds() if started_raw else 0.0
     in_ot = bool(state.get("inOvertime"))
     rem_sec = max(0, int(180 - elapsed)) if not in_ot else max(0, int(rules.OVERTIME_SECONDS - float(state.get("otElapsed", 0))))
+    server_time_ms = int(now.replace(tzinfo=timezone.utc).timestamp() * 1000)
+    match_deadline_ms: int | None = None
+    question_deadline_ms: int | None = None
+    question_rem_sec = 0
+    if room.status == "active":
+        if not in_ot and started_raw:
+            match_deadline_ms = int(datetime.fromisoformat(started_raw).replace(tzinfo=timezone.utc).timestamp() * 1000) + 180 * 1000
+        else:
+            match_deadline_ms = server_time_ms + rem_sec * 1000
+        if cur_q:
+            q_limit_sec = 30 if (in_ot and (cur_q.get("subject") == "英语" or cur_q.get("questionType") in ("fill_blank", "listening"))) else 20
+            round_started_raw = state.get("roundStartedAt") or started_raw
+            if round_started_raw:
+                round_started_ms = int(datetime.fromisoformat(round_started_raw).replace(tzinfo=timezone.utc).timestamp() * 1000)
+                question_deadline_ms = round_started_ms + q_limit_sec * 1000
+            else:
+                question_deadline_ms = server_time_ms + q_limit_sec * 1000
+            question_rem_sec = max(0, int((question_deadline_ms - server_time_ms + 999) // 1000))
     pending = state.get("pendingPicker")
     needs_target = bool(room.status == "active" and pending == my_key)
     return {
@@ -154,6 +172,10 @@ def _viewer_state(room: Any, user_id: int, now: datetime) -> dict[str, Any]:
         "roundCount": len(questions),
         "roundIndex": r_idx,
         "question": public_q,
+        "serverTime": server_time_ms,
+        "matchDeadlineMs": match_deadline_ms,
+        "questionDeadlineMs": question_deadline_ms,
+        "questionSecondsRemaining": question_rem_sec,
         "matchSecondsRemaining": rem_sec,
         "inOvertime": in_ot,
         "needsTarget": needs_target,
@@ -202,6 +224,7 @@ def install_battle_pvp_routes(
         guest_guards = [s for s in subjs_all if s != guest_king]
         state = {
             "startedAt": now.isoformat(),
+            "roundStartedAt": now.isoformat(),
             "currentRound": 0,
             "eventSeq": 0,
             "lastEvent": None,
@@ -339,6 +362,7 @@ def install_battle_pvp_routes(
         coop_board = {"king_hp": 4000, "guards_hp": [2000] * len(guards), "king_shield": False, "guards_shield": [False] * len(guards)}
         state = {
             "startedAt": now.isoformat(),
+            "roundStartedAt": now.isoformat(),
             "currentRound": 0,
             "eventSeq": 0,
             "lastEvent": None,
@@ -454,6 +478,7 @@ def install_battle_pvp_routes(
             state["eventSeq"] = int(state.get("eventSeq") or 0) + 1
             state["lastEvent"] = {k: v for k, v in res.items() if k != "boards"}
             state["currentRound"] = r_idx + 1
+            state["roundStartedAt"] = now.isoformat()
             started_at = datetime.fromisoformat(state["startedAt"])
             elapsed = (now - started_at).total_seconds()
             judg = rules.judge_winner(state["boards"], elapsed if state["currentRound"] < len(questions) else 180)
@@ -505,6 +530,7 @@ def install_battle_pvp_routes(
             if ra.get("host") is False and ra.get("guest") is False:
                 state["roundAnswers"] = {}
                 state["currentRound"] = r_idx + 1
+                state["roundStartedAt"] = now.isoformat()
                 state["eventSeq"] = int(state.get("eventSeq") or 0) + 1
                 state["lastEvent"] = {"voided": True}
             db.execute(update(rooms).where(rooms.c.id == room_id).values(match_state_json=json.dumps(state, ensure_ascii=False), updated_at=now))

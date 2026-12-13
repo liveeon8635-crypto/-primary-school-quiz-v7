@@ -122,18 +122,18 @@ button{font:inherit;cursor:pointer}
 .crown-pill{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:12px;font-size:11px;font-weight:900;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
 .crown-pill.enemy{background:linear-gradient(135deg,#c9374b,#8a182d)}
 .crown-pill.friendly{background:linear-gradient(135deg,#2578cf,#194596)}
-.side-guide{position:absolute;right:8px;top:178px;z-index:14;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}
-.guide-fab{width:44px;height:44px;border-radius:50%;padding:2px;border:2px solid #ffe073;background:radial-gradient(circle,#364d94,#182450);box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.guide-fab img{width:38px;height:38px;object-fit:contain;border-radius:50%}
-.guide-bubble-side{max-width:195px;background:rgba(16,25,60,.92);border:1px solid rgba(255,224,115,.72);border-radius:12px;padding:5px 8px;font-size:10px;line-height:1.35;color:#fff4cc;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:opacity .25s}
+.side-guide{position:absolute;right:8px;top:148px;z-index:14;display:flex;flex-direction:row-reverse;align-items:center;gap:6px;pointer-events:none}
+.guide-fab{width:42px;height:42px;border-radius:50%;padding:2px;border:2px solid #ffe073;background:radial-gradient(circle,#364d94,#182450);box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;pointer-events:auto}
+.guide-fab img{width:36px;height:36px;object-fit:contain;border-radius:50%}
+.guide-bubble-side{max-width:154px;background:rgba(16,25,60,.94);border:1px solid rgba(255,224,115,.72);border-radius:12px;padding:4px 7px;font-size:10px;line-height:1.35;color:#fff4cc;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:opacity .25s;pointer-events:auto}
 .guide-bubble-side.fade{opacity:.3}
 .attack-svg{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
 .charge-unit{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid #ffe073;background:rgba(20,34,82,.85);z-index:13;display:none;pointer-events:none;box-shadow:0 0 18px rgba(255,220,110,.9);object-fit:contain}
 .charge-unit.go{display:block;transition:top .48s cubic-bezier(.25,.8,.25,1),left .48s ease,transform .48s ease}
 .skill-banner{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%) scale(.85);z-index:16;padding:8px 18px;border-radius:20px;background:linear-gradient(90deg,#d9361e,#f5a623,#d9361e);color:#fff;font-size:15px;font-weight:900;letter-spacing:1px;border:2px solid #fff3b0;box-shadow:0 6px 24px rgba(245,140,20,.75);opacity:0;pointer-events:none;white-space:nowrap;transition:opacity .25s,transform .25s}
 .skill-banner.show{opacity:1;transform:translate(-50%,-50%) scale(1.05)}
-.center-modal{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);width:86%;max-width:348px;max-height:49vh;overflow-y:auto;z-index:10;background:rgba(248,251,255,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#17213e;border-radius:20px;padding:11px 12px;box-shadow:0 12px 34px rgba(6,12,34,.55),inset 0 1px 0 rgba(255,255,255,.9);border:1.5px solid rgba(255,224,140,.65);transition:opacity .25s}
-.center-modal.dim{opacity:.14;pointer-events:none}
+.center-modal{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);width:88%;max-width:356px;max-height:56vh;overflow-y:auto;z-index:10;background:#f8fbff;color:#17213e;border-radius:20px;padding:11px 12px;box-shadow:0 12px 34px rgba(6,12,34,.55),inset 0 1px 0 rgba(255,255,255,.95);border:1.5px solid rgba(255,224,140,.75)}
+.center-modal.dim{opacity:0;pointer-events:none}
 .combat-line{position:absolute;left:50%;bottom:122px;transform:translateX(-50%);z-index:6;padding:3px 10px;border-radius:12px;background:rgba(14,22,52,.78);color:#e4ecff;font-size:10px;white-space:nowrap;pointer-events:none}
 .startbox h2,.resultbox h2{margin:2px 0 4px;font-size:17px;text-align:center}
 .startbox p,.resultbox p{font-size:11px;line-height:1.45;color:#5c6882;margin:3px 0;text-align:center}
@@ -201,10 +201,12 @@ button{font:inherit;cursor:pointer}
 .unlock-banner{margin:6px 0;padding:7px 9px;border-radius:11px;background:linear-gradient(135deg,#fff6d6,#ffe5a3);border:1.5px solid #f0b83a;color:#7a4300;font-size:11px;font-weight:800;text-align:center}
 .ph-wrong-card{margin-top:8px;padding:8px 10px;background:#fff5f5;border:1px solid #ffd0d0;border-radius:11px;text-align:left}
 .ph-wrong-title{font-size:11px;font-weight:800;color:#b22d2d;margin-bottom:4px}
+#wrongList{max-height:132px;overflow-y:auto;padding-right:2px}
 .wrong-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid #ffe0e0;font-size:10px;color:#3d2525}
 .wrong-item:last-child{border-bottom:0}
 .wrong-item-btn{flex-shrink:0;padding:3px 7px;background:#e15b5b;color:#fff;border-radius:7px;font-size:10px;font-weight:700;text-decoration:none}
-.wrong-book-btn{display:inline-block;margin-top:5px;padding:4px 9px;background:#fff;color:#b22d2d;border:1px solid #e8a4a4;border-radius:8px;font-size:10px;font-weight:700;text-decoration:none}
+.result-footer{position:sticky;bottom:0;background:#f8fbff;padding-top:8px;margin-top:8px;border-top:1px solid #e2e9f8;z-index:2;display:flex;flex-direction:column;gap:6px}
+.wrong-book-btn{display:block;width:100%;text-align:center;padding:6px 9px;background:#fff;color:#b22d2d;border:1px solid #e8a4a4;border-radius:10px;font-size:11px;font-weight:800;text-decoration:none}
 .ma-age-g12 .question{font-size:17px;line-height:1.5}
 .ma-age-g12 .option{font-size:14px;min-height:48px}
 .hidden{display:none!important}
@@ -250,7 +252,7 @@ button{font:inherit;cursor:pointer}
     <h2>神话知识竞技场</h2>
     <div id="curfewBanner" style="display:none;margin:8px 0;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#1e293b,#312e81);color:#fef3c7;border:1px solid rgba(251,191,36,.45);font-size:13px;line-height:1.5;text-align:left">
       <div id="curfewMsg">🌙 22:00-08:00 未成年人夜间休息保护中，神话英雄已入睡，明早 08:00 再战！</div>
-      <a href="/v1/arena-wrongbook" style="display:inline-block;margin-top:8px;padding:6px 12px;border-radius:8px;background:#10b981;color:#fff;font-weight:700;text-decoration:none;font-size:12px">📖 安静查看我的对战错题本</a>
+      <a href="/classic?legacy=1&unified=1&page=wrongbook" style="display:inline-block;margin-top:8px;padding:6px 12px;border-radius:8px;background:#10b981;color:#fff;font-weight:700;text-decoration:none;font-size:12px">📖 安静查看我的对战错题本</a>
     </div>
     <p id="startDesc">答对可过桥进攻、筑盾防守或释放地图100%解锁大招！</p>
     <div class="map-section">
@@ -311,10 +313,12 @@ button{font:inherit;cursor:pointer}
     <div id="wrongCard" class="ph-wrong-card hidden">
       <div class="ph-wrong-title">📝 本场错题直达修补</div>
       <div id="wrongList"></div>
-      <a class="wrong-book-btn" href="/classic?page=wrongbook">查看我的错题本</a>
     </div>
-    <button id="posterBtn" type="button" class="tts-btn" style="margin-bottom:8px;width:100%;justify-content:center;padding:8px 0;font-weight:800">📸 生成专属战报海报（可保存转发）</button>
-    <button id="again" class="primary">再来一场</button>
+    <div class="result-footer">
+      <a class="wrong-book-btn" href="/classic?legacy=1&unified=1&page=wrongbook">📖 查看我的错题本</a>
+      <button id="posterBtn" type="button" class="tts-btn" style="width:100%;justify-content:center;padding:8px 0;font-weight:800">📸 生成专属战报海报（可保存转发）</button>
+      <button id="again" class="primary" style="margin-top:0">再来一场</button>
+    </div>
   </div>
   <div id="error" class="error"></div>
 </section>
@@ -335,8 +339,8 @@ button{font:inherit;cursor:pointer}
       • 应试专项：提升 70% 基础攻 + 0–30% 暴击率；本年级单科专项 100% 解锁常驻法宝（风火轮+15%伤 / 金墨砚防守多回40HP / 西山石破盾+30%）。
     </div>
     <div class="rule-sec">
-      <b>4. 段位解锁地图与三种模式</b>
-      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。胜 +30 杯、平 +5 杯、负 -10 杯且不掉出当前大段。幽灵对战与真人排位计杯；4 位房间码好友约战为友谊切磋，不掉杯且照常收录错题本。
+      <b>4. 段位解锁地图与四种模式</b>
+      青铜(0杯·陈塘关) → 白银(100杯·马良山水) → 黄金(260杯·精卫仙山) → 王者(500杯·花果天宫)。胜 +30 杯、平 +5 杯、负 -10 杯且不掉出当前大段。幽灵对战与真人排位计杯；4 位房间码好友约战与 2v2 组队为友谊切磋，不掉杯且照常收录错题本。
     </div>
     <button id="rulesClose" type="button" class="primary">我知道了，开始挑战！</button>
   </div>
@@ -794,15 +798,20 @@ button{font:inherit;cursor:pointer}
    text('unlockBanner','🎉 段位晋升！解锁新战场「'+summary.newlyUnlockedMap.name+'」');show('unlockBanner',true);
   }else{show('unlockBanner',false)}
   text('resultText','获得 '+(summary.pointsAwarded||0)+' 积分 · 对手：'+(summary.opponent?summary.opponent.nickname:'知识幽灵'));
-  var items=summary.wrongItems||[],wCard=el('wrongCard'),wList=el('wrongList');
+  var items=(summary.repairNodes&&summary.repairNodes.length)?summary.repairNodes:(summary.wrongItems||[]),wCard=el('wrongCard'),wList=el('wrongList');
   if(wCard&&wList){
    while(wList.firstChild){wList.removeChild(wList.firstChild)}
    if(items.length>0){
     items.forEach(function(item){
-     var row=document.createElement('div');row.className='wrong-item';
-     var txt=document.createElement('div');txt.textContent='['+(item.subject||'数学')+'] '+(item.nodeName||'知识点');
-     var link=document.createElement('a');link.className='wrong-item-btn';link.href=item.mapUrl||MAP_ROUTES[item.subject||'数学']||'/v1/math-star-map';link.textContent='去修补';
-     row.appendChild(txt);row.appendChild(link);wList.appendChild(row);
+     var row=document.createElement('div');row.className='wrong-item';row.style.flexWrap='wrap';row.style.gap='6px';
+     var txt=document.createElement('div');txt.style.flex='1 1 140px';
+     var cnt=item.wrongCount>1?(' ×'+item.wrongCount):'';
+     txt.textContent='['+(item.subject||'数学')+'] '+(item.nodeName||'知识点')+cnt;
+     var btns=document.createElement('div');btns.style.display='flex';btns.style.gap='6px';btns.style.flexWrap='wrap';
+     var link=document.createElement('a');link.className='wrong-item-btn';link.href=item.mapUrl||MAP_ROUTES[item.subject||'数学']||'/v1/math-star-map';link.textContent='去星图修补';
+     var wbLink=document.createElement('a');wbLink.className='wrong-item-btn';wbLink.style.background='#0ea5e9';wbLink.href=item.wrongbookUrl||('/classic?legacy=1&unified=1&page=wrongbook&subject='+encodeURIComponent(item.subject||'数学'));wbLink.textContent='去错题本专项练';
+     btns.appendChild(link);btns.appendChild(wbLink);
+     row.appendChild(txt);row.appendChild(btns);wList.appendChild(row);
     });
     show('wrongCard',true);
    }else{show('wrongCard',false)}
@@ -910,13 +919,25 @@ button{font:inherit;cursor:pointer}
  if(el('rulesOverlay')){el('rulesOverlay').onclick=function(e){if(e&&e.target===el('rulesOverlay')){show('rulesOverlay',false)}}}
  if(el('bgmBtn')){el('bgmBtn').onclick=function(){bgmOn=!bgmOn;text('bgmBtn',bgmOn?'🎵':'🔇');if(bgmOn){startBgm()}else{stopBgm()}}}
  if(el('demoBtn')){el('demoBtn').onclick=runDemo}
- var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0;
+ var pvpRoomId=null,pvpPollHandle=null,pvpWaitSec=0,pvpEventSeq=0,pvpClockOffsetMs=0;
+ var PVP_ROOM_STORAGE_KEY='changying_pvp_room_id';
+ function savePvpRoomId(rid){try{if(rid){sessionStorage.setItem(PVP_ROOM_STORAGE_KEY,String(rid))}else{sessionStorage.removeItem(PVP_ROOM_STORAGE_KEY)}}catch(_){}}
+ function loadSavedPvpRoomId(){try{var v=sessionStorage.getItem(PVP_ROOM_STORAGE_KEY);return v?Number(v):null}catch(_){return null}}
  function stopPvp(){
   if(pvpPollHandle){clearInterval(pvpPollHandle);pvpPollHandle=null}
   pvpRoomId=null;pvpWaitSec=0;pvpEventSeq=0;
+  savePvpRoomId(null);
+ }
+ function syncPvpNow(){
+  if(!pvpRoomId){return}
+  request(API+'/pvp/'+pvpRoomId+'/state').then(applyPvpState).catch(function(){});
  }
  function applyPvpState(st){
   if(!st){return}
+  if(typeof st.serverTime==='number'&&isFinite(st.serverTime)){
+   pvpClockOffsetMs=st.serverTime-Date.now();
+  }
+  var syncedNow=Date.now()+pvpClockOffsetMs;
   if(st.fallbackToGhost){
    stopPvp();show('pvpPanel',false);show('pvpCancelBtn',false);
    sayReferee('当前暂无同校在线对手，已自动匹配同级幽灵开战！');
@@ -924,7 +945,10 @@ button{font:inherit;cursor:pointer}
    return;
   }
   if(st.status==='waiting'){
+   show('startbox',true);show('gamebox',false);show('resultbox',false);
+   show('pvpPanel',true);show('pvpFriendControls',false);show('pvpCancelBtn',true);
    if(st.roomType==='ranked'){
+    show('pvpCodeShow',false);show('pvpStart2v2Btn',false);
     var waitLimit=Number(st.waitTimeoutSeconds||10);
     pvpWaitSec++;
     text('pvpStatusText','正在匹配同校在线真人...（'+pvpWaitSec+'/'+waitLimit+'秒）');
@@ -934,6 +958,14 @@ button{font:inherit;cursor:pointer}
      sayReferee('当前暂无同校在线对手，已自动匹配同级幽灵开战！');
      startGhostBattle();
     }
+   }else if(st.roomType==='coop_2v2'){
+    text('pvpStatusText','2v2 组队房等待中！队友输码加入蓝队，或直接开打双幽灵：');
+    if(st.roomCode){text('pvpCodeShow',st.roomCode);show('pvpCodeShow',true)}
+    show('pvpStart2v2Btn',true);
+   }else{
+    text('pvpStatusText','等待好友输入下方 4 位房间码加入，加入即刻开战！');
+    if(st.roomCode){text('pvpCodeShow',st.roomCode);show('pvpCodeShow',true)}
+    show('pvpStart2v2Btn',false);
    }
    return;
   }
@@ -948,11 +980,19 @@ button{font:inherit;cursor:pointer}
    }
    paintBoards(st.boards,st.maxBoards,st.crowns);
    show('matchClock',true);
-   text('matchClock',(st.inOvertime?'⚡加时 ':'真人 ')+(st.matchSecondsRemaining||0)+'s');
+   var calibratedMatchSec=typeof st.matchDeadlineMs==='number'?Math.max(0,Math.ceil((st.matchDeadlineMs-syncedNow)/1000)):(st.matchSecondsRemaining||0);
+   text('matchClock',(st.inOvertime?'⚡加时 ':'真人 ')+calibratedMatchSec+'s');
    if(st.needsTarget){
     if(el('targetArea').className.indexOf('show')<0){targetPhase(st.targetSeconds||5)}
-   }else if(st.question&&(!current||current.roundIndex!==st.roundIndex)){
-    renderQuestion({roundIndex:st.roundIndex,question:st.question,boards:st.boards,maxBoards:st.maxBoards,crowns:st.crowns,secondsRemaining:20,inOvertime:st.inOvertime});
+   }else if(st.question){
+    var calibratedQSec=typeof st.questionDeadlineMs==='number'?Math.max(0,Math.ceil((st.questionDeadlineMs-syncedNow)/1000)):(st.questionSecondsRemaining||20);
+    if(!current||current.roundIndex!==st.roundIndex){
+     renderQuestion({roundIndex:st.roundIndex,question:st.question,boards:st.boards,maxBoards:st.maxBoards,crowns:st.crowns,secondsRemaining:Math.max(1,calibratedQSec),inOvertime:st.inOvertime});
+    }else if(typeof st.questionDeadlineMs==='number'){
+     remaining=calibratedQSec;
+     text('timer',Math.max(0,remaining));
+     if(remaining<=0&&timerHandle){clearInterval(timerHandle);timerHandle=null;submitAnswer(true)}
+    }
    }
   }else if(st.status==='finished'){
    stopPvp();
@@ -961,12 +1001,13 @@ button{font:inherit;cursor:pointer}
  }
  function startPvpPolling(roomId){
   pvpRoomId=roomId;pvpWaitSec=0;pvpEventSeq=0;
+  savePvpRoomId(roomId);
   if(pvpPollHandle){clearInterval(pvpPollHandle)}
-  pvpPollHandle=setInterval(function(){
-   if(!pvpRoomId){return}
-   request(API+'/pvp/'+pvpRoomId+'/state').then(applyPvpState).catch(function(){});
-  },1000);
+  pvpPollHandle=setInterval(syncPvpNow,1000);
  }
+ document.addEventListener('visibilitychange',function(){
+  if(!document.hidden&&pvpRoomId){syncPvpNow()}
+ });
  function fireConfetti(){
   var root=el('appRoot');if(!root){return}
   var cols=['#ffd84d','#ff5c6c','#4cd9ff','#6effa0','#c77dff'];
@@ -1032,7 +1073,35 @@ button{font:inherit;cursor:pointer}
  }}
  if(el('posterBtn')){el('posterBtn').onclick=function(){if(typeof window.cyGenerateBattlePoster==='function'){window.cyGenerateBattlePoster({title:el('resultTitle')?el('resultTitle').textContent:'知识对战战报',headline:el('resultStats')?el('resultStats').textContent:'本场战绩汇总',scoreLine:el('rankBadge')?el('rankBadge').textContent:'神话知识竞技场',detail:el('resultText')?el('resultText').textContent:'边复盘错题边变强！'})}}}
  el('again').onclick=function(){stopPvp();show('resultbox',false);show('startbox',true);loadStatus()};
- obtainToken().then(function(){loadStatus()});
+ document.addEventListener('click',function(e){
+  var node=e&&e.target?e.target:null;
+  while(node&&node!==document){
+   if(node.tagName==='A'&&node.getAttribute){
+    var href=node.getAttribute('href')||'';
+    if(href.indexOf('/classic')===0||href.indexOf('/v1/tool')===0){
+     var tk=token();
+     if(tk&&tk!=='demo'){
+      e.preventDefault();
+      fetch('/v1/auth-handoff',{method:'POST',headers:{Authorization:'Bearer '+tk},cache:'no-store',credentials:'same-origin'})
+       .then(function(){location.href=href}).catch(function(){location.href=href});
+      return;
+     }
+    }
+   }
+   node=node.parentNode;
+  }
+ });
+ obtainToken().then(function(){
+  loadStatus();
+  var savedRoomId=loadSavedPvpRoomId();
+  if(savedRoomId){
+   request(API+'/pvp/'+savedRoomId+'/state').then(function(st){
+    if(st&&(st.status==='waiting'||st.status==='active')){
+     startPvpPolling(savedRoomId);applyPvpState(st);
+    }else{savePvpRoomId(null)}
+   }).catch(function(){savePvpRoomId(null)});
+  }
+ });
 })();
 </script><script src="/v1/battle-poster.js" defer></script></body></html>'''
 
