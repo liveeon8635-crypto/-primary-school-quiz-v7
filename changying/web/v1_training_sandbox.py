@@ -58,7 +58,7 @@ ROLE_FLOW: dict[str, list[dict[str, str]]] = {
         {"id": "teacher_homework", "page": "/v1/homework", "title": "晚托作业助手：通知、求助与巩固练习"},
         {"id": "teacher_follow_ups", "page": "/v1/homework", "title": "晚托作业助手：待跟进（试点）"},
         {"id": "teacher_weekend_plan", "page": "/v1/weekend-plan", "title": "周末课备课：课次导航、导入教案与审核课件"},
-        {"id": "teacher_weekend_rehearsal", "page": "/weekend/rehearsal/1", "title": "周末课模拟课堂：同屏展示课件并走完整师生互动"},
+        {"id": "teacher_weekend_rehearsal", "page": "/weekend/rehearsal/1", "title": "周末课模拟课堂：同屏展示课件页并走完整师生互动"},
         {"id": "teacher_weekend_writing_review", "page": "/v1/weekend-writing", "title": "作文课：六环节素材审核与开课检查"},
         {"id": "teacher_weekend_class", "page": "/v1/weekend", "title": "周末课上课：控制页、大屏、作答与预批进度"},
         {"id": "teacher_weekend_report", "page": "/v1/weekend", "title": "周末课课后：学情反馈与纸质备用"},
