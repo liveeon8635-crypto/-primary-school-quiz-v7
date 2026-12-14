@@ -1332,6 +1332,7 @@ with TestClient(app) as client:
         program_id = program.id
         lesson = legacy.TeachingLesson(school_id=school_id, program_id=program.id, subject="数学",
             lesson_no=301, title="分数比较", core_target="同分母分数比较",
+            teacher_plan="热身：先说说同分母分数怎样比较，再进入本课例题。",
             examples_json=json.dumps(["例题：判断同分母分数的大小"], ensure_ascii=False))
         db.add(lesson); db.commit(); lesson_id = lesson.id
         db.add(legacy.TeachingQuestion(
@@ -1379,6 +1380,8 @@ with TestClient(app) as client:
                 "strengths": ["结合题目进行了讲解"], "improvements": ["继续关注学生回答"],
                 "sampleScripts": [{"situation": "学生比较分数", "script": "说说你比较的依据。"}],
             }, ensure_ascii=False)
+        if "当前教学环节：到课与热身" in prompt:
+            return f"第{turn_number}次提问：老师，热身时我们先回顾什么，再看今天的例题？"
         if "当前教学环节：布置课后" in prompt:
             return f"第{turn_number}次提问：本课的收尾如何回顾同分母分数的比较方法？"
         if "当前教学环节：随堂练习" in prompt:
@@ -1390,17 +1393,8 @@ with TestClient(app) as client:
     legacy._ai_call = rehearsal_ai
     os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
     blocked = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
-    assert blocked.status_code == 409 and "无课件" in blocked.text
-    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(2, 8))
-    partially_configured = client.post(
-        base + "/start",
-        headers=th,
-        json={"lessonId": lesson_id},
-    )
-    assert partially_configured.status_code == 409
-    assert "1.到课与热身（无课件）" in partially_configured.json()["detail"]
-    assert not replies_by_prompt
-    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, range(1, 8))
+    assert blocked.status_code == 409 and "无课件页可展示" in blocked.text
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, [2, 3, 4])
     with patch.object(legacy, "_ai_call", side_effect=RuntimeError("offline")):
         failed_start = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
     assert failed_start.status_code == 503
@@ -1408,7 +1402,13 @@ with TestClient(app) as client:
     assert started.status_code == 200, started.text
     session = started.json(); sid = session["session_id"]; path = base + "/" + sid
     assert len(session["stages"]) == 7 and session["messages"]
+    assert session["current_courseware"] is None
+    assert "热身" in session["stages"][0]["material"]
+    assert "没有独立课件页" in replies_by_prompt[-1]
     assert session["messages"][0]["source"] == "ai"
+    warmup_reply = client.post(path + "/reply", headers=th, json={"text": "我们先回顾同分母分数的比较方法。"})
+    assert warmup_reply.status_code == 200
+    assert "没有独立课件页" in replies_by_prompt[-1]
     assert session["question_review"]["approved_count"] == 1
     assert session["question_review"]["approved_questions"][0]["options"] == ["3/8", "5/8"]
     assert "correct_index" not in json.dumps(session, ensure_ascii=False)
@@ -1842,6 +1842,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
     }
     reply_requests = []
     tts_requests = []
+    start_requests = []
 
     def route(request_route):
         request = request_route.request
@@ -1852,6 +1853,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
                 body=rehearsal_page_html(901, ai_egress_approved=True),
             )
         elif request.url.endswith("/api/weekend/rehearsal/start"):
+            start_requests.append(request.post_data_json)
             request_route.fulfill(json=initial_session)
         elif request.url.endswith("/voice-session/reply"):
             reply_requests.append(request.post_data_json)
@@ -1911,6 +1913,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         page.goto("http://weekend-rehearsal.test/weekend/rehearsal/901")
         page.get_by_role("button", name="开始本课演练").click()
         page.get_by_text("已审核快照：").wait_for()
+        assert len(start_requests) == 1
         assert page.get_by_text("复习题：比较3/8和5/8").count() >= 1
         assert len(tts_requests) == 1
         assert tts_requests[0]["text"] == "我看到题目里要比较两个分数的大小。"

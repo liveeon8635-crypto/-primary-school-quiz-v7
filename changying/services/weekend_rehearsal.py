@@ -926,18 +926,24 @@ def _stage_prompt(
         f"；当前课件页：{_courseware_label(selected_page, selected_slide_index)}"
         if selected_page else ""
     )
+    material_interaction_instruction = (
+        "请针对当前显示的课件页提出一个明确、具体的问题；问题必须点到本页可见的词句、图形、步骤或题目，不能只说观察、复述题目或给出答案。"
+        if selected_page
+        else "当前环节没有独立课件页。请只依据本环节展示的教案内容、已审核练习或图片提出一个明确、具体的问题；不要声称看到了课件，也不要借用其他环节的内容。"
+    )
     prompt = (
         "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。你不是老师、教学顾问或课堂助手。"
         f"年级：{session.get('grade') or '未设置'}；"
         f"课程：{session.get('lesson_title') or '未命名课次'}；学科：{session.get('subject') or '本课学科'}；"
         f"当前教学环节：{stage.get('name')}{page_hint}；环节目标：{stage_goal}；"
         f"模拟学生角色：{profile['label']}；行为：{profile['guidance']}\n"
-        f"当前选中课件页的审核标记（状态：{_material_status(session, stage)}）："
+        f"当前材料审核标记（状态：{_material_status(session, stage)}）："
         f"{material_for_prompt}\n"
         "有课件页时，只能依据当前选中的这一页及本页图片回应，不得引用同环节其他页或跨页题目；"
         "没有课件页时，只能依据当前环节材料。\n"
         f"此前模拟学生在本环节说过的话：{json.dumps(student_history, ensure_ascii=False)}\n"
-        "请以学生第一人称自然开口，针对当前显示的课件页提出一个明确、具体的问题；问题必须点到本页可见的词句、图形、步骤或题目，不能只说观察、复述题目或给出答案。"
+        "请以学生第一人称自然开口。"
+        f"{material_interaction_instruction}"
         "问题要符合所选学生角色，并以问号结束，给老师一个真实的讲解机会。"
         "只模拟合理的学生表达，不给教师建议、不讲授答案、不编造真实学生或课堂事实。"
         "不要复读题干或课件原句，不要固定说“我不懂”，不要连续重复同一意思。"
@@ -1162,39 +1168,46 @@ def start_rehearsal(
             })
         )
     if require_complete_courseware:
-        missing = []
+        available_courseware_pages = 0
+        invalid_pages = []
         for stage in course_stages:
             pages = stage.get("_courseware_pages") or []
-            missing_labels = []
             for page in pages:
                 display = page.get("display_courseware") or {}
                 if not display.get("kind") or not isinstance(display.get("params"), dict):
-                    missing_labels.append(_courseware_page_label(page))
+                    invalid_pages.append(
+                        f"{stage.get('no')}.{stage.get('name')} · "
+                        f"{_courseware_page_label(page)}"
+                    )
                     continue
                 slide_count = _courseware_slide_count(page)
                 if slide_count < 1:
-                    missing_labels.append(_courseware_page_label(page))
+                    invalid_pages.append(
+                        f"{stage.get('no')}.{stage.get('name')} · "
+                        f"{_courseware_page_label(page)}"
+                    )
                     continue
                 for slide_index in range(slide_count):
                     if not _courseware_page_material(page, slide_index).strip():
-                        missing_labels.append(_courseware_label(
-                            page,
-                            slide_index if display.get("kind") == "slide" else None,
-                        ))
-            if not pages:
-                missing.append(f"{stage.get('no')}.{stage.get('name')}（无课件）")
-            elif missing_labels:
-                missing.append(
-                    f"{stage.get('no')}.{stage.get('name')}（"
-                    + "、".join(missing_labels[:4])
-                    + ("等" if len(missing_labels) > 4 else "")
-                    + "无法展示当前课件）"
-                )
-        if missing:
+                        invalid_pages.append(
+                            f"{stage.get('no')}.{stage.get('name')} · "
+                            + _courseware_label(
+                                page,
+                                slide_index if display.get("kind") == "slide" else None,
+                            )
+                        )
+                    else:
+                        available_courseware_pages += 1
+        if invalid_pages:
             raise RehearsalCoursewareIncomplete(
-                "课件驱动模拟未启动："
-                + "；".join(missing[:8])
-                + "。请回到本课备课补齐并保存可展示的课件页；教案摘要不能代替课件。"
+                "课件驱动模拟未启动，以下已有课件页无法展示："
+                + "；".join(invalid_pages[:8])
+                + ("等" if len(invalid_pages) > 8 else "")
+                + "。请检查这些课件页的内容和审核状态。"
+            )
+        if available_courseware_pages < 1:
+            raise RehearsalCoursewareIncomplete(
+                "课件驱动模拟未启动：本课无课件页可展示，请先在当前课次导入或保存课件。"
             )
     session = {
         "session_id": session_id, "school_id": int(school_id), "teacher_id": int(teacher_id),
@@ -1518,6 +1531,12 @@ def teacher_reply(
             if selected_page
             else ""
         )
+        material_scope_instruction = (
+            "当前环节没有独立课件页，只能依据本环节展示的教案内容和已审核练习回应；"
+            "不要声称看到了课件，也不要借用其他环节的内容。"
+            if not selected_page
+            else ""
+        )
         prompt = (
             "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。"
             "只返回 JSON：{\"studentText\":\"模拟学生说的口语回复\"}。"
@@ -1532,6 +1551,7 @@ def teacher_reply(
             f"阶段：{stage['name']}；{page_hint}"
             f"阶段目标：{stage.get('goal') or ''}；材料审核状态：{_material_status(session, stage)}；"
             f"阶段材料：{material_for_prompt}；"
+            f"{material_scope_instruction}"
             "草稿只供教师预演，不代表学生当前已看到；只能按草稿内容模拟学习反应。只围绕当前环节材料回应，不提前借用其他环节内容。"
             "当前环节有课件页时，只能依据选中页和本页图片，不得引用同环节其他页或跨页题目。"
             f"\n最近对话：{json.dumps(recent, ensure_ascii=False)}"
