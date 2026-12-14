@@ -639,18 +639,23 @@ def _tiered_guidance(stage: dict[str, Any], step: int = 0) -> dict[str, Any]:
         or (lines[0] if intro else "") or slide.get("heading") or params.get("title") or stage.get("material") or ""
     )
     focus_lines = _clean_lesson_content(steps[step - 1] if step else subject)
-    focus = "；".join(focus_lines)[:64].rstrip("。？；")
-    if not focus:
-        focus = str(params.get("title") or "")[:64]
+    raw_focus = "；".join(focus_lines)
+    # 清洗原始教案拼接符号（如 "| ; 诊断："、"方法梳理："），提炼 16 字内自然短概念词
+    cleaned_focus = re.sub(r"^[^：:|；;]{2,20}(周末[语数英][^|；;]*\|?\s*)", "", raw_focus)
+    cleaned_focus = re.sub(r"(?:^|[|；;]\s*)(?:诊断|方法梳理|教学目标|课堂目标|设计意图|核心要点)\s*[：:]\s*", "", cleaned_focus)
+    cleaned_focus = re.split(r"[；;。！？|\n]", cleaned_focus.strip())[0].strip(" ；;。，,：:|")
+    focus = (cleaned_focus or str(slide.get("heading") or params.get("title") or stage.get("name") or "")).strip()
+    if len(focus) > 18:
+        focus = focus[:18].rstrip("，,、的与和") + "…"
     quote = "“" + focus + "”"
-    point = f"第{step}步" if step else "这里"
+    point = f"第{step}步" if step else "这一步"
     reactions = {
-        "basic": ("困惑", f"{quote}是什么意思？", [
-            f"先用自己的话说说{quote}。", f"{point}你能认出哪条信息？", "从你确定的部分开始，接着能做什么？"]),
-        "standard": ("举手", f"我注意到{quote}，还有哪个条件容易漏掉？", [
-            f"指出支持{quote}的依据。", f"{point}用到了哪些条件？", "逐条核对，哪一条还没用上？"]),
-        "advanced": ("追问", f"如果改变{quote}，原来的推理还成立吗？", [
-            f"试着换一种方式解释{quote}。", f"只改变{point}的一处信息，结果会怎样？", "能举一个原方法不再适用的例子吗？"]),
+        "basic": ("困惑", f"老师，{quote}我有点没听懂，能再拆慢一点吗？", [
+            f"先用自己的话说说{quote}。", f"{point}你先圈出最关键的条件。", "我们从你确定的一小步开始，接着怎么做？"]),
+        "standard": ("举手", f"老师，{quote}这里是不是容易漏掉隐藏条件？", [
+            f"说说支持{quote}的关键依据。", f"{point}用到了哪几个条件？", "逐条核对一下，还有哪条没用上？"]),
+        "advanced": ("追问", f"老师，如果改变{quote}里的条件，结论还成立吗？", [
+            f"试着换一种思路解释{quote}。", f"只改{point}的一个条件，结果会怎么变？", "能举一个原方法不再适用的反例吗？"]),
     }
     result = {
         "step": step, "total": len(steps), "focus": focus, "intro": intro,

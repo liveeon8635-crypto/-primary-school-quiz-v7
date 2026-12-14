@@ -1228,7 +1228,7 @@ with TestClient(app) as client:
     assert "当前预演课件页" in rehearsal_page.text
     assert "只依据该页内容和图片重新回应" in rehearsal_page.text
     assert "height:100dvh;overflow:hidden;display:flex;flex-direction:column" in rehearsal_page.text
-    assert "height:48px" in rehearsal_page.text and "@media(max-width:900px)" in rehearsal_page.text
+    assert "min-height:54px" in rehearsal_page.text and "@media(max-width:900px)" in rehearsal_page.text
     assert "flex:0 0 60%" in rehearsal_page.text and "flex:0 0 40%" in rehearsal_page.text
     assert "cwRender(screen" in rehearsal_page.text and "▶ 展开下一步" in rehearsal_page.text
     assert "changying_v1_product_assistant" not in rehearsal_page.text

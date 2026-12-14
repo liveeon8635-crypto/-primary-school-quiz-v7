@@ -22,7 +22,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #e9a839}
 .primary,button[aria-pressed=true]{background:#116c64;color:white;border-color:#116c64}
 .row,header,nav,footer,.seats,.chips,.tools{display:flex;align-items:center}
 .row{flex-wrap:wrap}
-header{height:48px;flex:none;background:#142e42;color:white;padding:0 10px;font-size:14px}
+header{min-height:54px;flex:none;background:#142e42;color:white;padding:6px 12px;font-size:14px;line-height:1.25;box-sizing:border-box}
 header a,header button{background:transparent;border-color:transparent;text-decoration:none;padding:5px 8px}
 header nav{flex:1;min-width:0;justify-content:center}
 nav button{border-radius:22px;padding:4px 10px;overflow:hidden;text-overflow:ellipsis}
