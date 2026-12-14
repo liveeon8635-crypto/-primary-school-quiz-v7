@@ -695,14 +695,17 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     async def tts(body: TTSBody, user: Any = Depends(current_user)):
         need(user, "teacher")
         session = owner(user, body.sessionId)
-        is_student_reply = any(
-            message.get("id") == body.messageId
-            and message.get("role") == "student"
-            and message.get("source") == "ai"
-            and message.get("text") == body.text
-            for message in session.get("messages", [])
+        matched_msg = next(
+            (
+                message for message in session.get("messages", [])
+                if message.get("id") == body.messageId
+                and message.get("role") == "student"
+                and message.get("source") == "ai"
+                and message.get("text") == body.text
+            ),
+            None,
         )
-        if not is_student_reply:
+        if not matched_msg:
             raise HTTPException(403, "只允许朗读本次演练中的模拟学生回复。")
         AI_SPEECH_LIMITER.check(user, "rehearsal_tts")
         if not teaching_document_ai_egress_approved():
@@ -711,8 +714,17 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 "fallback": "browser_speech",
                 "detail": "云端语音合成尚未获批，已切换浏览器朗读。",
             })
+        role_voice_map = {
+            "basic": "zh-CN-XiaoyiNeural",      # 精卫：温柔小女孩
+            "misconception": "zh-CN-XiaoyiNeural",
+            "standard": "zh-CN-YunxiNeural",    # 马良：清亮少年
+            "engaged": "zh-CN-YunxiNeural",
+            "advanced": "zh-CN-YunxiaNeural",   # 哪吒：活泼灵动童声
+            "hesitant": "zh-CN-YunxiaNeural",
+        }
+        voice_name = role_voice_map.get(str(matched_msg.get("profile") or ""), "zh-CN-XiaoyiNeural")
         try:
-            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice="zh-CN-XiaoyiNeural")
+            audio = await asyncio.to_thread(synthesize_domestic_tts, body.text, lang="zh-CN", voice=voice_name)
             return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         except Exception:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "语音合成暂不可用，请使用浏览器朗读。"})

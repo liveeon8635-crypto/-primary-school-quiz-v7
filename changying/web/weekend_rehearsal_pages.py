@@ -45,7 +45,7 @@ nav button[aria-pressed=true]{background:#d1f6e9;color:#104c48}
 footer{padding-top:10px;justify-content:center}
 footer .primary{flex:1}
 .seat{flex:1;min-width:0;white-space:normal;text-align:left;padding:8px 9px;border-top:3px solid #d4a142;display:flex;align-items:center;gap:7px}
-.seat-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#e6f0f5;border:1.5px solid rgba(20,46,66,.15)}
+.seat-avatar{width:44px;height:48px;border-radius:0;object-fit:contain;flex:none;background:transparent;border:0;filter:drop-shadow(0 3px 5px rgba(20,46,66,.22))}
 .seat-meta{min-width:0;flex:1}
 .seat:nth-child(2){border-top-color:#33948a}
 .seat:nth-child(3){border-top-color:#7e75c4}
@@ -162,7 +162,11 @@ function say(message){
     if(!browserSpeechAllowed||!window.speechSynthesis||!window.SpeechSynthesisUtterance){
       setFeedback('语音播放失败，可在语音设置中授权浏览器朗读。');return
     }
-    var speech=new SpeechSynthesisUtterance(message.text);speech.lang='zh-CN';window.speechSynthesis.speak(speech)
+    var speech=new SpeechSynthesisUtterance(message.text);speech.lang='zh-CN';
+    var p=message.profile||'standard';
+    speech.rate=p==='basic'?0.95:(p==='advanced'?1.08:1.0);
+    speech.pitch=p==='basic'?1.15:(p==='advanced'?1.2:1.0);
+    window.speechSynthesis.speak(speech)
   }
   fetch(base+'tts',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/json'},
     body:JSON.stringify({sessionId:session.session_id,messageId:message.id,text:message.text})
