@@ -213,11 +213,27 @@ with TestClient(app) as client:
                 db.execute(update(matches).where(matches.c.id == timed_match_id).values(
                     started_at=datetime.utcnow() - timedelta(seconds=181)))
                 db.commit()
+            # 常规 180s 到时且同冠：应进入 2 分钟突然死亡加时赛，而不是立刻结算
+            ot_enter = client.post(f"/student/battle/{timed_match_id}/answer", headers=sh,
+                json={"round_index":0, "selected_index":19, "idempotency_key":"battle-ot-enter-0003"})
+            assert ot_enter.status_code == 200, ot_enter.text
+            assert ot_enter.json().get("inOvertime") is True and ot_enter.json()["match"]["status"] == "active", ot_enter.text
+            # 加时赛进行中再答一题，未破塔时仍应继续对局
+            ot_mid = client.post(f"/student/battle/{timed_match_id}/answer", headers=sh,
+                json={"round_index":1, "selected_index":19, "idempotency_key":"battle-ot-mid-0003"})
+            assert ot_mid.status_code == 200, ot_mid.text
+            assert ot_mid.json()["match"]["status"] == "active", ot_mid.text
+            # 加时 120s 耗尽后才强制超时结算
+            with legacy.SessionLocal() as db:
+                cur_row = db.execute(select(matches).where(matches.c.id == timed_match_id)).first()
+                ext_d = json.loads(cur_row.ext_json or "{}")
+                ext_d["overtimeStartedAt"] = (datetime.utcnow() - timedelta(seconds=125)).isoformat()
+                db.execute(update(matches).where(matches.c.id == timed_match_id).values(ext_json=json.dumps(ext_d)))
+                db.commit()
             late = client.post(f"/student/battle/{timed_match_id}/answer", headers=sh,
-                json={"round_index":0, "selected_index":0, "idempotency_key":"battle-timeout-answer-0003"})
+                json={"round_index":2, "selected_index":0, "idempotency_key":"battle-timeout-answer-0003"})
             assert late.status_code == 200 and late.json()["timedOut"] is True, late.text
             assert late.json()["match"]["status"] == "finished"
-            assert str(late.json()["match"]["reason"]).startswith("time_out_")
     limited = client.post("/student/battle/start", headers=sh, json={"idempotency_key":"battle-test-start-0011"})
     assert limited.status_code == 429, limited.text
 

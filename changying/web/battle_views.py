@@ -1038,12 +1038,31 @@ def install_battle_views(implementation: Any) -> Any:
         now = datetime.utcnow()
         match_elapsed = max(0.0, (now - match.started_at).total_seconds())
         config = _config_for_match(match.grade)
-        if match_elapsed >= config.match_duration:
-            boards = {
+        pre_ext = _load_json(match.ext_json, {})
+        pre_in_overtime = bool(pre_ext.get("inOvertime"))
+        pre_ot_start = pre_ext.get("overtimeStartedAt")
+        pre_ot_elapsed = (now - datetime.fromisoformat(pre_ot_start)).total_seconds() if (pre_in_overtime and pre_ot_start) else 0.0
+        pre_boards = None
+        should_force_timeout = False
+        if pre_in_overtime:
+            should_force_timeout = pre_ot_elapsed >= rules.OVERTIME_SECONDS
+        elif match_elapsed >= config.match_duration:
+            pre_boards = {
                 "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
                 "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
             }
-            judgment = rules.judge_winner(boards, match_elapsed)
+            if not rules.should_enter_overtime(pre_boards, match_elapsed, in_overtime=False, config=config):
+                should_force_timeout = True
+        if should_force_timeout:
+            boards = pre_boards or {
+                "p1": _normalize_board_shields(_load_json(match.player_board_json, {})),
+                "p2": _normalize_board_shields(_load_json(match.opponent_board_json, {})),
+            }
+            if pre_in_overtime:
+                ot_crowns = pre_ext.get("overtimeStartCrowns") or {"p1": 0, "p2": 0}
+                judgment = rules.judge_overtime_sudden_death(boards, ot_crowns, rules.OVERTIME_SECONDS)
+            else:
+                judgment = rules.judge_winner(boards, match_elapsed)
             result = judgment["result"] if judgment["winner"] == "p1" else ("draw" if judgment["winner"] is None else "loss")
             summary = _finish(implementation, db, matches, profiles, match, user, result, judgment["reason"], now)
             wrong_items = _get_match_wrong_items(db, rounds, match_id)

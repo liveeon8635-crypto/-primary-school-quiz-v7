@@ -119,7 +119,7 @@ button{font:inherit;cursor:pointer}
 .float-pop.crit{color:#ff6b4a;font-size:15px}
 .float-pop.go{animation:floatUp .95s ease-out forwards}
 @keyframes floatUp{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-30px)}}
-.crown-board{position:absolute;left:8px;top:186px;z-index:11;display:flex;flex-direction:row;gap:5px;pointer-events:none}
+.crown-board{position:absolute;left:8px;top:48px;z-index:11;display:flex;flex-direction:row;gap:5px;pointer-events:none}
 .crown-pill{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:12px;font-size:11px;font-weight:900;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
 .crown-pill.enemy{background:linear-gradient(135deg,#c9374b,#8a182d)}
 .crown-pill.friendly{background:linear-gradient(135deg,#2578cf,#194596)}
@@ -701,7 +701,7 @@ button{font:inherit;cursor:pointer}
   if(payload.boards){paintBoards(payload.boards,payload.maxBoards,payload.crowns)}
   roundIndex=payload.roundIndex;selected=null;
   answerKey=payload.answerKey||'battle:'+matchId+':'+roundIndex+':'+String(new Date().getTime());
-  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',true);
+  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',false);
   var root=el('appRoot');
   if(root){
    var rCls='app'+(isLowGrade()?' ma-age-g12':'');
@@ -959,7 +959,7 @@ button{font:inherit;cursor:pointer}
   busy=true;
   var demoBtn=el('demoBtn');if(demoBtn){demoBtn.disabled=true}
   previewDefaultBoards();
-  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',true);
+  show('startbox',false);show('resultbox',false);show('gamebox',true);show('sideGuide',false);
   text('round','演示回合 · 1/3');text('subject','数学 · 哪吒');
   text('question','如果 3/4 + 1/4 = ?（动效演示中）');
   var box=el('options');while(box.firstChild){box.removeChild(box.firstChild)}
