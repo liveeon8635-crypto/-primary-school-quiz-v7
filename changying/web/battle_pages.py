@@ -120,6 +120,8 @@ button{font:inherit;cursor:pointer}
 .float-pop.go{animation:floatUp .95s ease-out forwards}
 @keyframes floatUp{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-30px)}}
 .crown-board{position:absolute;left:8px;top:48px;z-index:11;display:flex;flex-direction:row;gap:5px;pointer-events:none}
+.match-clock-hud{position:absolute;right:8px;top:48px;z-index:12;padding:3px 9px;border-radius:12px;font-size:12px;font-weight:900;color:#fff7d6;background:linear-gradient(135deg,rgba(22,36,84,.94),rgba(42,68,140,.94));border:1.5px solid rgba(255,224,115,.85);box-shadow:0 3px 10px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
+.match-clock-hud.overtime{background:linear-gradient(135deg,#c9374b,#9b152a);border-color:#ffe073;color:#fff}
 .crown-pill{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:12px;font-size:11px;font-weight:900;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
 .crown-pill.enemy{background:linear-gradient(135deg,#c9374b,#8a182d)}
 .crown-pill.friendly{background:linear-gradient(135deg,#2578cf,#194596)}
@@ -250,7 +252,6 @@ button{font:inherit;cursor:pointer}
   <button id="sceneBtn" type="button" class="bgm-btn" aria-label="切换对战场景">🏞️昆仑云巅</button>
   <button id="bgmBtn" type="button" class="bgm-btn" aria-label="背景音乐开关">🎵</button>
   <span id="daily" class="count">0/5</span>
-  <span id="matchClock" class="count hidden"></span>
 </header>
 <div class="tower enemy left" id="eGuard0"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
 <div class="tower enemy center king" id="eKing"><div class="tower-stage"><div class="pedestal"></div><span class="crown-tag">👑</span><img class="tower-img" alt="王塔" /><span class="tower-shield-dot">🛡️</span><span class="shield-badge">🛡️50%减伤</span><span class="float-pop"></span></div><div class="tower-label">王塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
@@ -259,6 +260,7 @@ button{font:inherit;cursor:pointer}
 <div class="tower friendly center king" id="pKing"><div class="tower-stage"><div class="pedestal"></div><span class="crown-tag">👑</span><img class="tower-img" alt="王塔" /><span class="tower-shield-dot">🛡️</span><span class="shield-badge">🛡️50%减伤</span><span class="float-pop"></span></div><div class="tower-label">王塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
 <div class="tower friendly right" id="pGuard1"><div class="tower-stage"><div class="pedestal"></div><img class="tower-img" alt="守卫塔" /><span class="tower-shield-dot">🛡️</span><span class="float-pop"></span></div><div class="tower-label">守卫塔</div><div class="tower-hp"></div><div class="hpbar"><div class="hpfill"></div></div></div>
 <div class="crown-board"><div class="crown-pill enemy">👑 <span id="enemyCrowns">0</span></div><div class="crown-pill friendly">👑 <span id="playerCrowns">0</span></div></div>
+<span id="matchClock" class="match-clock-hud hidden"></span>
 <aside class="side-guide" id="sideGuide">
   <button id="guideFab" type="button" class="guide-fab" aria-label="悟空向导"><img id="refereeImg" alt="悟空" /></button>
   <div id="refereeBubble" class="guide-bubble-side">地图抬血解锁大招，专项抬攻解锁法宝！点我收起</div>
@@ -678,7 +680,8 @@ button{font:inherit;cursor:pointer}
   }
   function tick(){
    var seconds=Math.max(0,Math.ceil((matchDeadline-Date.now())/1000));
-   text('matchClock',(matchInOvertime?'⚡加时 ':'')+seconds+'s');
+   var clk=el('matchClock');if(clk)clk.classList.toggle('overtime',!!matchInOvertime||seconds<=60);
+   text('matchClock',(matchInOvertime?'⚡加时 ':'⏱ ')+seconds+'s');
    if(!matchInOvertime&&seconds<=60&&seconds>0&&!warned30){
     warned30=true;
     var root=el('appRoot');if(root&&root.className.indexOf('double-mode')<0){root.className+=' double-mode'}
@@ -1061,7 +1064,8 @@ button{font:inherit;cursor:pointer}
    paintBoards(st.boards,st.maxBoards,st.crowns);
    show('matchClock',true);
    var calibratedMatchSec=typeof st.matchDeadlineMs==='number'?Math.max(0,Math.ceil((st.matchDeadlineMs-syncedNow)/1000)):(st.matchSecondsRemaining||0);
-   text('matchClock',(st.inOvertime?'⚡加时 ':'真人 ')+calibratedMatchSec+'s');
+   var clk=el('matchClock');if(clk)clk.classList.toggle('overtime',!!st.inOvertime||calibratedMatchSec<=60);
+   text('matchClock',(st.inOvertime?'⚡加时 ':'⏱ 真人 ')+calibratedMatchSec+'s');
    if(st.needsTarget){
     if(el('targetArea').className.indexOf('show')<0){targetPhase(st.targetSeconds||5)}
    }else if(st.question){

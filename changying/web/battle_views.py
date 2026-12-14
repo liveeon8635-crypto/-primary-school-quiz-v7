@@ -366,6 +366,9 @@ def _sample_with_cooldown(
     return picked
 
 
+_ORDER_SENSITIVE_OPT_RE = re.compile(r"(以上都|以上均|全选|全对|全错|都对|都不对|[A-D]\s*[和与及]\s*[A-D])")
+
+
 def _question(spec: dict[str, Any], index: int) -> dict[str, Any]:
     answer_json = spec.get("answer_json") or {}
     if isinstance(answer_json, str):
@@ -373,6 +376,17 @@ def _question(spec: dict[str, Any], index: int) -> dict[str, Any]:
     qtype = str(spec.get("question_type") or "single_choice")
     options = [str(x) for x in (spec.get("options") or [])]
     correct_index = int(spec.get("correct_index", -1))
+    # 动态洗牌选择题选项，避免同一题复用时通过背诵 A/B/C/D 位置作答
+    if (
+        qtype == "single_choice"
+        and len(options) >= 2
+        and 0 <= correct_index < len(options)
+        and not any(_ORDER_SENSITIVE_OPT_RE.search(opt) for opt in options)
+    ):
+        indexed = list(enumerate(options))
+        random.shuffle(indexed)
+        options = [opt for _, opt in indexed]
+        correct_index = next(i for i, (orig_i, _) in enumerate(indexed) if orig_i == correct_index)
     answer = str(
         spec.get("answer")
         or answer_json.get("answer")
