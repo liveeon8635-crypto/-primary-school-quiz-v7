@@ -227,7 +227,14 @@ function request(action,payload){
     if(action==='step'){currentStage().guidance=data;stageMaterial();renderGuidance();return}
     session=action==='reply'?data.session:data;
     if(action==='reply'&&byId('answer').value.trim()===payload.text)byId('answer').value='';
-    if(action==='start')showTab('screen');
+    if(action==='start'){
+      showTab('screen');
+      if(!session.current_courseware&&session.stages){
+        var firstCw=null;
+        for(var i=0;i<session.stages.length;i++){if(session.stages[i].courseware_pages&&session.stages[i].courseware_pages.length){firstCw=session.stages[i];break}}
+        if(firstCw&&firstCw.no!==session.current_stage){paint();request('stage',{stageNo:firstCw.no});return}
+      }
+    }
     paint()
   }).catch(function(error){
     busy=false;setFeedback(error.message);
