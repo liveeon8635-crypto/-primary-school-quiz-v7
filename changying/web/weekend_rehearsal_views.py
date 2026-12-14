@@ -43,8 +43,15 @@ class StageBody(BaseModel):
 
 
 class CoursewarePageBody(BaseModel):
-    pageIndex: int = Field(ge=0, le=500)
+    pageIndex: int | None = Field(default=None, ge=0, le=500)
+    questionIndex: int | None = Field(default=None, ge=0)
     slideIndex: int = Field(default=0, ge=0, le=11)
+
+
+class PodiumBody(StageBody):
+    pageIndex: int | None = None
+    slideIndex: int = Field(default=0, ge=0)
+    step: int = Field(ge=0)
 
 
 class ReplyBody(BaseModel):
@@ -174,7 +181,12 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     notes_table = register_rehearsal_notes_table(implementation)
 
     @app.get("/weekend/rehearsal/{lesson_id}", response_class=HTMLResponse, include_in_schema=False)
-    def rehearsal_page(lesson_id: int):
+    def rehearsal_page(lesson_id: int, embed: str = ""):
+        if embed == "1":
+            return HTMLResponse(
+                f'<meta charset="utf-8"><a target="_top" href="/weekend/rehearsal/{lesson_id}">进入全屏模拟课堂 →</a>',
+                headers={"Cache-Control": "no-store"},
+            )
         return HTMLResponse(
             rehearsal_page_html(lesson_id, teaching_document_ai_egress_approved()),
             headers={"Cache-Control": "no-store"},
@@ -590,6 +602,19 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
 
+    @router.post("/{session_id}/step")
+    def step(session_id: str, body: PodiumBody, user: Any = Depends(current_user)):
+        need(user, "teacher")
+        try:
+            return rehearsal.podium_step(
+                session_id, int(user.school_id), int(user.id), body.stage,
+                body.pageIndex, body.slideIndex, body.step,
+            )
+        except KeyError:
+            raise HTTPException(404, "没有找到这次演练") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
     @router.post("/{session_id}/courseware-page")
     def change_courseware_page(
         session_id: str,
@@ -602,9 +627,11 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         AI_TEXT_LIMITER.check(user, "rehearsal_text")
         owner(user, session_id)
         try:
+            if (body.questionIndex is None) == (body.pageIndex is None):
+                raise ValueError("请选择一页课件或一道随堂题")
             return rehearsal.change_courseware_page(
                 session_id,
-                body.pageIndex,
+                body.pageIndex if body.questionIndex is None else -body.questionIndex - 1,
                 int(user.school_id),
                 int(user.id),
                 llm(db, user),

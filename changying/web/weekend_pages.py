@@ -1446,18 +1446,17 @@ function plan(){
       var open=el('button',{text:'教案与题目审核',disabled:!r.lessonId,onclick:function(){detail.hidden=!detail.hidden;if(!detail.hidden)lessonDetail(r,detail,refreshRow)}});
       var materialReviewBtn=SUBJ==='语文'&&r.lessonId?el('button',{text:'导入素材审核',onclick:function(){detail.hidden=false;reviewImportedMaterials(r,detail,refreshRow)}}):null;
       var pairedImportBtn=SUBJ==='语文'&&r.lessonId?el('button',{text:'双文件成对导入与绑定',onclick:function(){detail.hidden=false;pairedImportPanel(r,detail)}}):null;
-      function showCourseware(simulate){
+      function showCourseware(){
         if(!r.hasPlan||!r.lessonId){tools.open=true;impBtn.focus();return}
         detail.hidden=false;
         var pane=detail.querySelector('[data-courseware-pane]');
         if(pane){
           detail.querySelector('[data-courseware-tab]').click();
-          if(pane.focusCourseware)pane.focusCourseware(simulate);
-          else pane.dataset.simulate=simulate?'1':'0';
-        }else lessonDetail(r,detail,refreshRow,3,simulate);
+          if(pane.focusCourseware)pane.focusCourseware();
+        }else lessonDetail(r,detail,refreshRow,3);
       }
-      var cwBtn=el('button',{text:'备课/审课件',onclick:function(){showCourseware(false)}});
-      var simulateBtn=el('button',{text:'模拟课堂',disabled:!r.lessonId||!r.hasPlan,onclick:function(){showCourseware(true)}});
+      var cwBtn=el('button',{text:'备课/审课件',onclick:showCourseware});
+      var simulateBtn=el('button',{text:'模拟课堂',disabled:!r.lessonId||!r.hasPlan,onclick:function(){location.assign('/weekend/rehearsal/'+encodeURIComponent(r.lessonId))}});
       var go=el('button',{class:'primary',text:'正式开课',title:SUBJ==='语文'?'需选择课型、核对并审核六环节课件':'需选择课型、完成教案和审核任务',disabled:!(r.lessonId&&r.hasPlan&&(SUBJ==='语文'||(r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0)&&!(r.pendingMaterials>0)&&(SUBJ!=='语文'||r.courseType)&&(SUBJ!=='语文'||r.coursewareApproved)),onclick:function(){
         createWeekendClassroom(r.lessonId)}});
       // Say why 开课 is grey right next to it: a tooltip is invisible on tablets and phones.
@@ -1638,7 +1637,7 @@ function plan(){
     }
     return '';
   }
-  function lessonDetail(r,box,refreshStatus,startTab,simulate){
+  function lessonDetail(r,box,refreshStatus,startTab){
     box.textContent='';
     api('/teacher/weekend/lessons/'+r.lessonId).then(function(L){
       var title=el('input',{type:'text',value:L.title}),tgt=el('textarea',{class:'s'}),plan=el('textarea',{class:'s'}),ppt=el('textarea',{class:'s'}),ex=el('textarea',{class:'s'}),cl=el('textarea',{class:'s'}),source=el('textarea',{class:'s',readonly:true,'aria-label':'导入原文'});
@@ -1647,7 +1646,6 @@ function plan(){
       var nav=el('div',{class:'row',role:'tablist','aria-label':'教案内容分区'}),editPane=el('div'),questionPane=el('div'),originalPane=el('div'),coursewarePane=el('div');
       var panes=[editPane,questionPane,originalPane,coursewarePane],tabButtons=[],coursewareLoaded=false;
       coursewarePane.dataset.coursewarePane='1';
-      coursewarePane.dataset.simulate=simulate?'1':'0';
       ['教案编辑','习题审核','原文核对','互动课件'].forEach(function(label,i){
         var b=el('button',{role:'tab',text:label,'aria-selected':i===0?'true':'false',onclick:function(){
           panes.forEach(function(p,j){p.hidden=i!==j;tabButtons[j].setAttribute('aria-selected',i===j?'true':'false')});

@@ -569,6 +569,8 @@ def _selected_courseware_page(stage: dict[str, Any]) -> dict[str, Any] | None:
         selected_index = int(stage.get("selected_courseware_page"))
     except (TypeError, ValueError):
         return None
+    if selected_index < 0:
+        return _practice_page(stage, -selected_index - 1)
     return next(
         (page for page in pages if int(page.get("index", -1)) == selected_index),
         None,
@@ -603,56 +605,64 @@ def _courseware_page_material(page: dict[str, Any], slide_index: int = 0) -> str
     return str(page.get("material") or "")
 
 
-def _tiered_guidance(stage: dict[str, Any]) -> dict[str, Any]:
-    """三档分层分步引导：不调用 AI，直接依据当前环节已审核材料生成可编辑草稿。"""
-    page = _selected_courseware_page(stage)
-    page_text = _courseware_page_material(page, 0) if page else ""
-    material_lines = [
-        line for line in (page_text or str(stage.get("material") or "")).split("；")
-        if line.strip()
-    ]
-    review = stage.get("question_review") or {}
-    question_stems = [
-        str(item.get("stem") or "").strip()
-        for item in review.get("approved_questions", [])
-        if isinstance(item, dict) and str(item.get("stem") or "").strip()
-    ]
-    focus = (material_lines[0] if material_lines else (question_stems[0] if question_stems else "本环节教学内容"))[:80]
-    question_lines = question_stems[:3]
+def _practice_page(stage: dict[str, Any], index: int) -> dict[str, Any] | None:
+    questions = stage.get("_practice") or []
+    if not 0 <= index < len(questions):
+        return None
+    question = questions[index]
+    slide = {"heading": question["stem"], "body": question.get("options") or []}
+    if question.get("figure"):
+        slide["figure"] = question["figure"]
     return {
-        "focus": focus,
-        "questions": question_lines,
-        "basic": {
-            "tier": "basic",
-            "label": "基础薄弱",
-            "stuck": "概念卡壳：" + focus + " 的核心概念不熟，不知道先看哪个条件、第一步怎么走。",
-            "steps": [
-                "先让学生用自己的话说出题里已知什么、求什么，不急着算。",
-                "围绕“" + focus + "”，问最基础的一步：这一步在做什么、依据是什么。",
-                "给一个更小更简单的同类例子，让学生先独立做出，再回到原题。",
-            ],
-        },
-        "standard": {
-            "tier": "standard",
-            "label": "中等水平",
-            "stuck": "漏看条件：能上手，但容易漏掉“" + focus + "”里的关键条件、单位或细节。",
-            "steps": [
-                "让学生把已知条件逐条列出来，并核对有没有漏。",
-                "追问：这条条件用在哪里？不用会怎样？",
-                "让学生独立完成一遍，再对照步骤自查结果。",
-            ],
-        },
-        "advanced": {
-            "tier": "advanced",
-            "label": "拔高进阶",
-            "stuck": "变式追问：基本会做，需要围绕“" + focus + "”做变式与迁移。",
-            "steps": [
-                "先请学生讲清思路，再问：如果换掉一个条件会怎样？",
-                "给出一个改动条件的变式，请学生判断原方法是否仍然适用。",
-                "请学生自己编一道同类型题，并说明关键变化在哪里。",
-            ],
+        "index": -index - 1, "review_label": "已审核随堂题",
+        "display_courseware": {
+            "kind": "slide", "kindLabel": "随堂题",
+            "params": {"title": f"随堂题 {index + 1}", "slides": [slide]},
         },
     }
+
+
+def _tiered_guidance(stage: dict[str, Any], step: int = 0) -> dict[str, Any]:
+    page = _selected_courseware_page(stage) or {}
+    display = page.get("display_courseware") or {}
+    params = display.get("params") or {}
+    slides = params.get("slides") or []
+    slide = slides[stage.get("selected_courseware_slide", 0)] if slides else {}
+    lines = slide.get("body") or []
+    prompts = [item.get("q", "") for item in slide.get("qa") or [] if isinstance(item, dict)]
+    intro = 1 if lines and page.get("index", 0) >= 0 else 0
+    steps = params.get("steps") or params.get("sentences") or list(lines[intro:]) + prompts
+    if not 0 <= step <= len(steps):
+        raise ValueError("没有这个讲解步骤")
+    subject = (
+        params.get("problem") or params.get("sourceProblem") or params.get("question")
+        or (lines[0] if intro else "") or slide.get("heading") or params.get("title") or stage.get("material") or ""
+    )
+    focus_lines = _clean_lesson_content(steps[step - 1] if step else subject)
+    focus = "；".join(focus_lines)[:64].rstrip("。？；")
+    if not focus:
+        focus = str(params.get("title") or "")[:64]
+    quote = "“" + focus + "”"
+    point = f"第{step}步" if step else "这里"
+    reactions = {
+        "basic": ("困惑", f"{quote}是什么意思？", [
+            f"先用自己的话说说{quote}。", f"{point}你能认出哪条信息？", "从你确定的部分开始，接着能做什么？"]),
+        "standard": ("举手", f"我注意到{quote}，还有哪个条件容易漏掉？", [
+            f"指出支持{quote}的依据。", f"{point}用到了哪些条件？", "逐条核对，哪一条还没用上？"]),
+        "advanced": ("追问", f"如果改变{quote}，原来的推理还成立吗？", [
+            f"试着换一种方式解释{quote}。", f"只改变{point}的一处信息，结果会怎样？", "能举一个原方法不再适用的例子吗？"]),
+    }
+    result = {
+        "step": step, "total": len(steps), "focus": focus, "intro": intro,
+        "questions": [item["stem"] for item in stage.get("_practice", [])],
+    }
+    for tier, (status, reaction, scripts) in reactions.items():
+        result[tier] = {
+            "tier": tier, "label": STUDENT_PROFILES[tier]["label"],
+            "status": status if focus else "等待", "stuck": reaction if focus else "",
+            "steps": scripts if focus else [],
+        }
+    return result
 
 
 def _courseware_page_images(page: dict[str, Any], slide_index: int = 0) -> list[dict[str, str]]:
@@ -825,6 +835,8 @@ def _courseware_stage_coverage(
 
 
 def _courseware_page_label(page: dict[str, Any]) -> str:
+    if page.get("index", 0) < 0:
+        return f"随堂题 {-page['index']}"
     try:
         page_number = int(page.get("page")) + 1
     except (TypeError, ValueError):
@@ -833,26 +845,52 @@ def _courseware_page_label(page: dict[str, Any]) -> str:
 
 
 def _stage_images(stage: dict[str, Any]) -> list[dict[str, str]]:
-    if stage.get("_courseware_pages"):
+    if stage.get("_courseware_pages") or _selected_courseware_page(stage):
         page = _selected_courseware_page(stage)
         if page:
             try:
                 slide_index = int(stage.get("selected_courseware_slide") or 0)
             except (TypeError, ValueError):
                 slide_index = 0
+            params = (page.get("display_courseware") or {}).get("params") or {}
+            frames = params.get("stepFigures") or []
+            step = (stage.get("guidance") or {}).get("step", 0)
+            if step < len(frames):
+                return _image_materials([("当前步骤", frames[step])])
             return _courseware_page_images(page, slide_index)
         return []
     return list(stage.get("_images") or [])
 
 
 def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
-    if stage.get("_courseware_pages"):
+    if stage.get("_courseware_pages") or _selected_courseware_page(stage):
         page = _selected_courseware_page(stage)
         if page:
             try:
                 slide_index = int(stage.get("selected_courseware_slide") or 0)
             except (TypeError, ValueError):
                 slide_index = 0
+            guidance = stage.get("guidance") or {}
+            step = guidance.get("step", 0)
+            display = page.get("display_courseware") or {}
+            params = display.get("params") or {}
+            material = _courseware_page_material(page, slide_index)
+            if display.get("kind") == "slide":
+                slide = params["slides"][slide_index]
+                shown = step + guidance.get("intro", 0)
+                lines = slide.get("body") or []
+                questions = [item.get("q") for item in (slide.get("qa") or []) if isinstance(item, dict)]
+                visible = dict(slide, body=lines[:shown], qa=questions[:max(0, shown-len(lines))])
+                material = "；".join(_clean_lesson_content([params.get("title"), visible]))[:3600]
+            elif params.get("steps"):
+                visible = dict(params, steps=params["steps"][:step], stepFigures=[])
+                material = "；".join(_clean_lesson_content([params.get("sourceProblem"), visible]))[:3600]
+            elif display.get("kind") == "reading":
+                material = "；".join(_clean_lesson_content([params.get("sentences"), params.get("question")]))[:3600]
+            if step:
+                return f"当前展开第{step}步：{guidance['focus']}。请围绕这一步回应，不提前讲后续步骤。\n" + material
+            if material:
+                return material
             return _courseware_page_material(page, slide_index)
         return ""
     key = stage.get("key")
@@ -895,7 +933,7 @@ def _stage_material(session: dict[str, Any], stage: dict[str, Any]) -> str:
 
 
 def _material_status(session: dict[str, Any], stage: dict[str, Any]) -> str:
-    if stage.get("_courseware_pages"):
+    if stage.get("_courseware_pages") or _selected_courseware_page(stage):
         page = _selected_courseware_page(stage)
         if page:
             return str(page.get("review_label") or "课件审核状态待核对")
@@ -1063,7 +1101,7 @@ def _assistant_message(
         "stage": stage["no"],
         "courseware_page": (
             stage.get("selected_courseware_page")
-            if stage.get("_courseware_pages")
+            if _selected_courseware_page(stage)
             else None
         ),
         "courseware_slide": (
@@ -1243,6 +1281,7 @@ def start_rehearsal(
                 "approved_questions": [],
             })
         )
+        stage["_practice"] = stage_questions
         stage["guidance"] = _tiered_guidance(stage)
     if require_complete_courseware:
         available_courseware_pages = 0
@@ -1378,7 +1417,7 @@ def _public_session(session: dict[str, Any]) -> dict[str, Any]:
     public = {
         key: deepcopy(value)
         for key, value in session.items()
-        if not key.startswith("_") and key not in {"lesson_context", "questions"}
+        if not key.startswith("_") and key not in {"lesson_context", "questions", "stages"}
     }
     current_stage = int(session.get("current_stage") or 0)
     if 1 <= current_stage <= len(session.get("stages", [])):
@@ -1449,6 +1488,21 @@ def advance_stage(
 
 
 @_serialize_session_operation
+def podium_step(session_id: str, school_id: int, teacher_id: int, stage_no: int,
+                page_index: int | None, slide_index: int, step: int) -> dict[str, Any]:
+    session = _owned_session(session_id, school_id, teacher_id)
+    if session["status"] != "active" or session["current_stage"] != stage_no:
+        raise ValueError("演练已结束或环节已切换")
+    stage = session["stages"][stage_no - 1]
+    if (stage.get("selected_courseware_page") != page_index
+            or stage.get("selected_courseware_slide", 0) != slide_index):
+        raise ValueError("课件已切换，请在当前页操作")
+    stage["guidance"] = _tiered_guidance(stage, step)
+    session["_turn_revision"] += 1
+    return deepcopy(stage["guidance"])
+
+
+@_serialize_session_operation
 def change_courseware_page(
     session_id: str,
     page_index: int,
@@ -1462,7 +1516,7 @@ def change_courseware_page(
             raise ValueError("演练已结束")
         stage = session["stages"][int(session["current_stage"]) - 1]
         pages = stage.get("_courseware_pages") or []
-        page = next(
+        page = _practice_page(stage, -page_index - 1) if page_index < 0 else next(
             (item for item in pages if int(item.get("index", -1)) == int(page_index)),
             None,
         )
@@ -1560,7 +1614,7 @@ def teacher_reply(
         stage = session["stages"][reply_stage - 1]
         reply_page = (
             stage.get("selected_courseware_page")
-            if stage.get("_courseware_pages")
+            if _selected_courseware_page(stage)
             else None
         )
         selected_page = _selected_courseware_page(stage)

@@ -1227,11 +1227,20 @@ with TestClient(app) as client:
     assert rehearsal_page.status_code == 200
     assert "当前预演课件页" in rehearsal_page.text
     assert "只依据该页内容和图片重新回应" in rehearsal_page.text
-    embedded_page = client.get("/weekend/rehearsal/401?embed=1", headers=th)
-    assert embedded_page.status_code == 200
-    assert embedded_page.headers["x-frame-options"] == "SAMEORIGIN"
-    assert "frame-ancestors 'self'" in embedded_page.headers["content-security-policy"]
-    assert "cy-rehearsal-embedded" in embedded_page.text
+    assert "height:100dvh;overflow:hidden;display:flex;flex-direction:column" in rehearsal_page.text
+    assert "height:48px" in rehearsal_page.text and "@media(max-width:900px)" in rehearsal_page.text
+    assert "flex:0 0 60%" in rehearsal_page.text and "flex:0 0 40%" in rehearsal_page.text
+    assert "cwRender(screen" in rehearsal_page.text and "▶ 展开下一步" in rehearsal_page.text
+    assert "changying_v1_product_assistant" not in rehearsal_page.text
+    assert "cy-rehearsal-embedded" not in rehearsal_page.text
+    legacy_link = client.get("/weekend/rehearsal/401?embed=1", headers=th)
+    assert legacy_link.headers["x-frame-options"] == "SAMEORIGIN"
+    assert 'target="_top" href="/weekend/rehearsal/401"' in legacy_link.text
+    assert 'id="workspace"' not in legacy_link.text
+    plan = client.get("/v1/weekend-plan", headers=th)
+    assert plan.status_code == 200
+    assert plan.text.count("location.assign('/weekend/rehearsal/'") == 2
+    assert "rehearsalFrame" not in plan.text and "rehearsalPanel" not in plan.text
 
     started = client.post(
         "/api/weekend/rehearsal/start",
@@ -1256,6 +1265,25 @@ with TestClient(app) as client:
     assert image_payloads[-1] == ["data:image/png;base64,YWJj"]
     first_opening = stage_two.json()["messages"][-1]
     assert first_opening["courseware_page"] == 0
+    assert "根据余数重复判断循环节" not in first_prompt
+    start_guide = stage["guidance"]
+    assert start_guide["step"] == 0 and start_guide["total"] == 2
+    move = {"stage": 2, "pageIndex": 0, "slideIndex": 0, "step": 1}
+    assert client.post(path + "/step", headers=sh, json=move).status_code == 403
+    assert client.post(path + "/step", headers=th, json=dict(move, step=3)).status_code == 400
+    assert client.post(path + "/step", headers=th, json=dict(move, stage=1)).status_code == 400
+    expanded = client.post(path + "/step", headers=th, json=move)
+    assert expanded.status_code == 200, expanded.text
+    guide = expanded.json()
+    assert "除数变成整数" in guide["focus"] and "1.4×0.033" not in expanded.text
+    for tier, badge in (("basic", "困惑"), ("standard", "举手"), ("advanced", "追问")):
+        assert guide[tier]["status"] == badge
+        assert guide["focus"] in guide[tier]["stuck"]
+        assert 2 <= len(guide[tier]["steps"]) <= 3
+        assert guide[tier]["steps"] != start_guide[tier]["steps"]
+    assert client.post(path + "/step", headers=th, json=dict(move, step=0)).json() == start_guide
+    assert client.post(path + "/step", headers=th, json=move).json() == guide
+    assert prompts[-1] == first_prompt
 
     first_reply = client.post(
         path + "/reply",
@@ -1264,6 +1292,7 @@ with TestClient(app) as client:
     )
     assert first_reply.status_code == 200, first_reply.text
     first_reply_prompt = prompts[-1]
+    assert "当前展开第1步" in first_reply_prompt and "根据余数重复判断循环节" not in first_reply_prompt
     assert "4.88÷0.12" in first_reply_prompt
     assert "1.4×0.033" not in first_reply_prompt
     assert "我先把4.88和0.12同时扩大100倍。" in first_reply_prompt
@@ -1275,6 +1304,8 @@ with TestClient(app) as client:
     )
     assert second_page.status_code == 200, second_page.text
     selected_stage = second_page.json()["stages"][1]
+    assert selected_stage["guidance"]["step"] == 0
+    assert client.post(path + "/step", headers=th, json=move).status_code == 400
     assert selected_stage["selected_courseware_page"] == 1
     assert "1.4×0.033" in selected_stage["material"]
     assert "4.88÷0.12" not in selected_stage["material"]
@@ -1360,7 +1391,10 @@ with TestClient(app) as client:
     assert "SpeechRecognition" in page.text and "识别完成" not in page.text
     assert "说话并自动发送" in page.text and "课堂 AI 互动搭档" not in page.text
     assert "识别文本会发给网站 AI" in page.text
-    assert "我允许浏览器语音服务处理本次录音" in page.text
+    assert "window.confirm(" in page.text and "撤回本次演练录音授权" in page.text
+    assert "⚙ 语音设置" in page.text and "🎤 说话" in page.text
+    assert 'type="checkbox"' not in page.text and "browserVoiceConsent" not in page.text
+    assert "browserSpeechConsent" not in page.text and "voiceNote" not in page.text
     base = "/api/weekend/rehearsal"
     assert client.post(base + "/start", headers=sh, json={"lessonId": lesson_id}).status_code == 403
 
@@ -1660,6 +1694,13 @@ with TestClient(app) as client:
     math_response = client.post(base + "/start", headers=th, json={"lessonId": math_id})
     assert math_response.status_code == 200, math_response.text
     math_stages = {stage["no"]: stage for stage in math_response.json()["stages"]}
+    path = base + "/" + math_response.json()["session_id"]
+    question = client.post(path + "/courseware-page", headers=th, json={"questionIndex": 1})
+    assert question.status_code == 200, question.text
+    assert question.json()["current_courseware"]["params"]["slides"][0]["heading"] == "数学热身题2"
+    assert question.json()["stages"][0]["guidance"]["focus"] == "数学热身题2"
+    assert question.json()["courseware_progress"] == math_response.json()["courseware_progress"]
+    assert client.post(path + "/courseware-page", headers=th, json={"questionIndex": 15}).status_code == 400
     assert "数学本课练习题" not in math_stages[1]["material"]
     assert "数学第二环节题" not in math_stages[2]["material"]
     math_practice_stems = [
@@ -1815,6 +1856,9 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         "stage_timings": [],
         "report": None,
     }
+    for stage in initial_session["stages"]:
+        stage["guidance"] = rehearsal._tiered_guidance(stage)
+    initial_session["messages"][0].update(courseware_page=0, courseware_slide=0)
     reply_session = {
         **initial_session,
         "courseware_progress": {
@@ -1835,6 +1879,8 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
             },
         ],
     }
+    for message in reply_session["messages"]:
+        message.update(courseware_page=0, courseware_slide=0)
     changed_stage_session = {
         **reply_session,
         "current_stage": 2,
@@ -1912,7 +1958,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         page.route("**/*", route)
         page.goto("http://weekend-rehearsal.test/weekend/rehearsal/901")
         page.get_by_role("button", name="开始本课演练").click()
-        page.get_by_text("已审核快照：").wait_for()
+        page.locator("#workspace").wait_for()
         assert len(start_requests) == 1
         assert page.get_by_text("复习题：比较3/8和5/8").count() >= 1
         assert len(tts_requests) == 1
@@ -1921,17 +1967,15 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         assert tts_requests[0]["messageId"] == "student-opening-message"
         page.wait_for_function("audioPlays.length===1")
 
-        page.get_by_role(
-            "checkbox",
-            name="我允许浏览器语音服务处理模拟学生回复文字",
-        ).check()
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
-        page.get_by_text("请先勾选授权").wait_for()
+        page.locator("#settings").click()
+        page.get_by_text("允许浏览器朗读模拟学生回复", exact=True).click()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.locator("#voice").click()
         assert page.evaluate("recognitions.length") == 0
-        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#voice").click()
         page.wait_for_function("window.activeRecognition&&recognitions.length===1")
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.locator("#voice").click()
         assert page.evaluate("window.activeRecognition===recognitions[0]") is True
         page.get_by_text("不要重复点击语音按钮").wait_for()
         page.evaluate("""function(){
@@ -1953,8 +1997,7 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         ]
         cancellations_before_stage_change = page.evaluate("browserSpeechCancels")
 
-        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.locator("#voice").click()
         page.wait_for_function("recognitions.length===2")
         with page.expect_request("**/voice-session/reply") as second_reply:
             page.evaluate("""function(){
@@ -1966,38 +2009,34 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
                 window.activeRecognition.onend();
             }""")
         assert second_reply.value.post_data_json == {"text": "再核对一次分母是否相同。"}
-        page.wait_for_function(
-            "!document.getElementById('browserVoiceConsent').checked",
-        )
+        page.wait_for_function("document.getElementById('answer').value===''")
         assert len(reply_requests) == 2
 
-        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.locator("#voice").click()
         page.wait_for_function("recognitions.length===3")
         page.evaluate("""function(){
             window.activeRecognition.onerror({error:'network'});
             window.activeRecognition.onend();
         }""")
-        page.get_by_text("浏览器联网语音服务连接失败", exact=False).wait_for()
+        page.get_by_text("语音服务连接失败", exact=False).wait_for()
         assert len(reply_requests) == 2
 
-        page.get_by_role("checkbox", name="我允许浏览器语音服务处理本次录音").check()
-        page.get_by_role("button", name="🎙️ 说话并自动发送").click()
+        page.locator("#voice").click()
         page.wait_for_function("recognitions.length===4")
+        page.locator("#settings").click()
+        page.get_by_text("撤回浏览器朗读授权", exact=True).click()
+        page.locator("#chat button").last.click()
+        page.get_by_text("语音播放失败", exact=False).wait_for()
+        page.locator("#voice").click()
+        page.wait_for_function("recognitions.length===5")
         page.evaluate("""function(){
             window.lateRecognitionResult=window.activeRecognition.onresult;
             window.lateRecognitionEnd=window.activeRecognition.onend;
         }""")
         page.get_by_role("button", name="2. 知识点介绍").click()
-        page.get_by_text("知识点介绍 · 第1页 · 已审核通过").wait_for()
+        page.wait_for_function("document.getElementById('lesson').textContent.includes('知识点介绍')")
         assert page.locator("#coursewarePage option").first.is_enabled()
         assert page.evaluate("browserSpeechCancels") > cancellations_before_stage_change
-        page.get_by_role(
-            "checkbox",
-            name="我允许浏览器语音服务处理模拟学生回复文字",
-        ).uncheck()
-        page.locator(".read").last.click()
-        page.get_by_text("请先勾选浏览器朗读授权").wait_for()
         assert page.evaluate("browserSpeech.length") == 1
         assert len(tts_requests) == 3
         page.evaluate("""function(){
@@ -2039,6 +2078,10 @@ with TestClient(app) as client:
     teacher_id = client.get("/session", headers=th).json()["userID"]
     seed_rehearsal_courseware(lesson_id, school_id, teacher_id, [1, 2, 3])
 
+    sessions_table = legacy.Base.metadata.tables["weekend_sessions"]
+    notes_table = legacy.Base.metadata.tables["weekend_rehearsal_notes"]
+    with legacy.SessionLocal() as db:
+        original = db.execute(select(sessions_table)).all()
     turn = [0]
     def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
         turn[0] += 1
@@ -2065,6 +2108,8 @@ with TestClient(app) as client:
     assert legacy_changed.status_code == 200 and legacy_changed.json()["student_role"] == "misconception"
 
     notes_url = base + "/lesson/" + str(lesson_id) + "/notes"
+    with legacy.SessionLocal() as db:
+        assert not db.execute(select(notes_table)).first()
     saved = client.put(notes_url, headers=th, json={
         "stageNo": 1,
         "basic": "先让学生读条件",
@@ -2076,8 +2121,8 @@ with TestClient(app) as client:
     got = client.get(notes_url + "?stageNo=1", headers=th)
     assert got.status_code == 200 and got.json()["advanced"] == "换分母变式追问"
 
-    sessions_table = legacy.Base.metadata.tables.get("weekend_sessions")
     with legacy.SessionLocal() as db:
+        assert db.execute(select(sessions_table)).all() == original
         before_count = db.execute(select(func.count()).select_from(sessions_table)).scalar()
     created = client.post("/teacher/weekend/sessions", headers=th, json={"lessonId": lesson_id})
     assert created.status_code == 200, created.text
@@ -2091,7 +2136,7 @@ with TestClient(app) as client:
     assert after_count == before_count + 1
     assert rows[-1] == weekend_sid
 
-    notes_table = legacy.Base.metadata.tables.get("weekend_rehearsal_notes")
+    assert "课前分层引导锦囊" in client.get("/v1/weekend", headers=th).text
     with legacy.SessionLocal() as db:
         note_rows = db.execute(select(notes_table.c.stage_no, notes_table.c.basic_text).where(
             notes_table.c.lesson_id == lesson_id,

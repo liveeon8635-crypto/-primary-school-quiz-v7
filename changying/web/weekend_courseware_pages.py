@@ -1418,16 +1418,8 @@ function cwPlan(box,lessonId,refresh,updateLesson){
       gallery.appendChild(grid);return gallery;
     }
     var wholePreviewWrap=el('div',{hidden:true});
-    var rehearsalFrame=null,rehearsalPanel=el('section',{class:'card','data-rehearsal-preview':'1',hidden:true,style:'margin:12px 0;padding:10px'});
-    var rehearsalBtn=el('button',{class:'primary',text:'🎙️ 在课件预览页模拟课堂','aria-expanded':'false',onclick:function(){
-      if(!rehearsalFrame){
-        rehearsalFrame=el('iframe',{title:'本课模拟课堂互动',src:'/weekend/rehearsal/'+encodeURIComponent(lessonId)+'?embed=1',allow:'microphone',referrerpolicy:'same-origin',style:'display:block;width:100%;height:850px;border:1px solid #dce4ef;border-radius:12px;background:#fff'});
-        rehearsalPanel.appendChild(rehearsalFrame);
-      }
-      rehearsalPanel.hidden=!rehearsalPanel.hidden;
-      rehearsalBtn.textContent=rehearsalPanel.hidden?'🎙️ 在课件预览页模拟课堂':'收起模拟课堂';
-      rehearsalBtn.setAttribute('aria-expanded',rehearsalPanel.hidden?'false':'true');
-      if(!rehearsalPanel.hidden&&rehearsalPanel.scrollIntoView)rehearsalPanel.scrollIntoView({block:'start'});
+    var rehearsalBtn=el('button',{class:'primary',text:'🎙️ 模拟课堂',onclick:function(){
+      location.assign('/weekend/rehearsal/'+encodeURIComponent(lessonId));
     }});
     var previewStage=0,previewPage=0,previewVersion=0;
     function renderWholePreview(){
@@ -1617,12 +1609,7 @@ function cwPlan(box,lessonId,refresh,updateLesson){
     box.appendChild(topCard);
     box.appendChild(audioAuditWrap);
     box.appendChild(wholePreviewWrap);
-    box.appendChild(rehearsalPanel);
-    box.focusCourseware=function(simulate){
-      if(simulate&&rehearsalPanel.hidden)rehearsalBtn.click();
-      else (simulate?rehearsalPanel:topCard).scrollIntoView({block:'start'});
-    };
-    if(box.dataset.simulate==='1'){box.dataset.simulate='0';box.focusCourseware(true)}
+    box.focusCourseware=function(){topCard.scrollIntoView({block:'start'})};
     if(typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('view')==='preview'&&!box.dataset.previewOpened&&String(lessonId)===new URLSearchParams(location.search||'').get('lesson')){
       box.dataset.previewOpened='1';previewAllBtn.click();wholePreviewWrap.scrollIntoView({block:'start'});
     }
