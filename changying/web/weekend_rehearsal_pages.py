@@ -232,7 +232,7 @@ function request(action,payload){
       if(!session.current_courseware&&session.stages){
         var firstCw=null;
         for(var i=0;i<session.stages.length;i++){var st=session.stages[i];if((st.courseware_review_items&&st.courseware_review_items.length)||(st.courseware_pages&&st.courseware_pages.length)){firstCw=st;break}}
-        if(firstCw&&firstCw.no!==session.current_stage){paint();request('stage',{stageNo:firstCw.no});return}
+        if(firstCw&&firstCw.no!==session.current_stage){paint();request('stage',{stage:firstCw.no});return}
       }
     }
     paint()
