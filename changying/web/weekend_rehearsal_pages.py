@@ -44,7 +44,9 @@ nav button[aria-pressed=true]{background:#d1f6e9;color:#104c48}
 #screen img,#screen svg{max-width:100%}
 footer{padding-top:10px;justify-content:center}
 footer .primary{flex:1}
-.seat{flex:1;white-space:normal;text-align:left;padding:10px;border-top:3px solid #d4a142}
+.seat{flex:1;min-width:0;white-space:normal;text-align:left;padding:8px 9px;border-top:3px solid #d4a142;display:flex;align-items:center;gap:7px}
+.seat-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#e6f0f5;border:1.5px solid rgba(20,46,66,.15)}
+.seat-meta{min-width:0;flex:1}
 .seat:nth-child(2){border-top-color:#33948a}
 .seat:nth-child(3){border-top-color:#7e75c4}
 .seat span{display:inline-block;font-size:12px;padding:1px 6px;border-radius:12px;background:#fff2ca;color:#774607;margin-left:5px}
@@ -93,8 +95,8 @@ _HTML = """
  <p class="muted" id="notice">__NOTICE__</p>
  <label for="studentRole">选择模拟学生角色</label>
  <select id="studentRole">
-  <option value="basic">基础 · 概念卡壳</option><option value="standard" selected>中等 · 漏看条件</option>
-  <option value="advanced">拔高 · 变式追问</option>
+  <option value="basic">精卫 · 慢想拆步</option><option value="standard" selected>马良 · 举手核对</option>
+  <option value="advanced">哪吒 · 变式追问</option>
  </select>
  <button id="start" class="primary" disabled>开始本课演练</button>
 </section>
@@ -129,7 +131,8 @@ _JS = r"""
 var base='/api/weekend/rehearsal/',lessonId=Number(location.pathname.split('/')[3]);
 var session=null,busy=false,autoSpeak=true,micAllowed=false,browserSpeechAllowed=false;
 var speechSeq=0,audio=null,recognition=null,spokenId='',tiers=['basic','standard','advanced'];
-var labels={basic:'基础',standard:'中等',advanced:'拔高',engaged:'能跟上课程',misconception:'有常见疑问',hesitant:'表达比较犹豫'};
+var labels={basic:'精卫',standard:'马良',advanced:'哪吒',engaged:'马良',misconception:'精卫',hesitant:'哪吒'};
+var seatMeta={basic:{sub:'慢想拆步',img:'/assets/battle/jingwei_3d.png'},standard:{sub:'举手核对',img:'/assets/battle/maliang_3d.png'},advanced:{sub:'变式追问',img:'/assets/battle/nezha_3d.png'}};
 function byId(id){return document.getElementById(id)}
 function setFeedback(text){byId('feedback').textContent=text||'';fit()}
 function currentStage(){return session.stages[session.current_stage-1]}
@@ -326,11 +329,14 @@ function renderGuidance(){
     bubble.appendChild(el('div',{text:message.text}));chat.appendChild(bubble)
   });
   tiers.forEach(function(tier){
-    var item=guide[tier],seat=button('',function(){request('role',{role:tier})});
+    var item=guide[tier],meta=seatMeta[tier]||{sub:item.label,img:''},seat=button('',function(){request('role',{role:tier})});
     seat.className='seat';seat.disabled=byId('send').disabled;
     seat.setAttribute('aria-pressed',String(tier===activeTier()));
-    seat.appendChild(el('b',{text:labels[tier]}));seat.appendChild(el('span',{text:item.status}));
-    seat.appendChild(el('small',{class:'truncate',text:item.label}));seats.appendChild(seat);
+    if(meta.img)seat.appendChild(el('img',{class:'seat-avatar',src:meta.img,alt:labels[tier]}));
+    var box=el('div',{class:'seat-meta'});
+    box.appendChild(el('b',{text:labels[tier]}));box.appendChild(el('span',{text:item.status}));
+    box.appendChild(el('small',{class:'truncate',text:meta.sub}));
+    seat.appendChild(box);seats.appendChild(seat);
     if(item.stuck)chat.appendChild(el('div',{class:'hint',text:labels[tier]+' · '+item.stuck}))
   });
   guide[activeTier()].steps.slice(0,3).forEach(function(text){
