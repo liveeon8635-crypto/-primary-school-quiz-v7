@@ -1076,6 +1076,11 @@ def _stage_prompt(
         "stage opening",
         _stage_images(stage),
     ).strip().strip('"“”')
+    if candidate and not _TEACHER_ADVICE_RE.search(candidate) and not _assistant_line_repeats(candidate, student_history):
+        if len(candidate) > 120:
+            candidate = candidate[:118].rstrip("，,、；;。！!") + "？"
+        if session.get("require_complete_courseware") and not candidate.rstrip().endswith(("？", "?")):
+            candidate = candidate.rstrip("。！!，,；; ") + "？"
     if (
         not candidate
         or len(candidate) > 120

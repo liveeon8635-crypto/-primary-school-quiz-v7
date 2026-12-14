@@ -57,7 +57,7 @@ footer .primary{flex:1}
 .hint{background:white;border:1px solid #dee7ee;padding:7px 10px;border-radius:10px;margin:5px 0;font-size:14px}
 .chips button{flex:1;border-radius:20px;background:#edf5ff;color:#225189;font-size:13px}
 #answer{flex:1}
-#feedback{flex:none;color:#984511;font-size:13px;max-height:3em;overflow:hidden;margin:0 8px}
+#feedback{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;color:#984511;background:#fff5ed;border:1px solid #f0b88a;padding:8px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.15);font-size:13px;max-width:90vw;text-align:center}
 #feedback:empty{display:none}
 .dialog{position:fixed;inset:0;top:0;bottom:0;left:0;right:0;z-index:20;background:#10253777;display:flex;align-items:center;justify-content:center;padding:12px}
 .sheet{background:white;border-radius:16px;padding:18px;max-width:530px;width:100%;max-height:100%;overflow:auto}
