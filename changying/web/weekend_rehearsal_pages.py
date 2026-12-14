@@ -132,7 +132,7 @@ var base='/api/weekend/rehearsal/',lessonId=Number(location.pathname.split('/')[
 var session=null,busy=false,autoSpeak=true,micAllowed=false,browserSpeechAllowed=false;
 var speechSeq=0,audio=null,recognition=null,spokenId='',tiers=['basic','standard','advanced'];
 var labels={basic:'精卫',standard:'马良',advanced:'哪吒',engaged:'马良',misconception:'精卫',hesitant:'哪吒'};
-var seatMeta={basic:{sub:'慢想拆步',img:'/assets/battle/jingwei_3d.png'},standard:{sub:'举手核对',img:'/assets/battle/maliang_3d.png'},advanced:{sub:'变式追问',img:'/assets/battle/nezha_3d.png'}};
+var seatMeta={basic:{sub:'慢想拆步',img:'/v1/battle-heroes-3d/jingwei_3d.png'},standard:{sub:'举手核对',img:'/v1/battle-heroes-3d/maliang_3d.png'},advanced:{sub:'变式追问',img:'/v1/battle-heroes-3d/nezha_3d.png'}};
 function byId(id){return document.getElementById(id)}
 function setFeedback(text){byId('feedback').textContent=text||'';fit()}
 function currentStage(){return session.stages[session.current_stage-1]}
