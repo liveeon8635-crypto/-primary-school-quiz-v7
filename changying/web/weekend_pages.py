@@ -128,17 +128,33 @@ function control(){
   root.textContent='';
   if(!SID){picker();return}
   var back=document.querySelector('header a');if(back){back.href='/v1/weekend';back.textContent='返回周末课'}
-  var head=el('div',{class:'card'}),stagesBox=el('div',{class:'card'}),content=el('div',{class:'card'}),msgBox=el('div'),
+  var head=el('div',{class:'card'}),stagesBox=el('div',{class:'card'}),content=el('div',{class:'card'}),notesBox=el('div',{class:'card'}),msgBox=el('div'),
       progBox=el('div',{class:'card'}),hintBox=el('div',{class:'card'}),peerBox=el('div',{class:'card'}),scoreBox=el('div',{class:'card'});
-  root.appendChild(head);root.appendChild(stagesBox);root.appendChild(content);root.appendChild(progBox);root.appendChild(peerBox);root.appendChild(el('div',{class:'card'},el('h2',{text:'课后总结与家长反馈'}),el('div',{class:'muted',text:'用本节已有的提交与批改记录查看全班汇总，为每位学生生成学情草稿，编辑、预览后再发布给家长；不会结算积分或公布答案。'}),
+  root.appendChild(head);root.appendChild(stagesBox);root.appendChild(content);root.appendChild(notesBox);root.appendChild(progBox);root.appendChild(peerBox);root.appendChild(el('div',{class:'card'},el('h2',{text:'课后总结与家长反馈'}),el('div',{class:'muted',text:'用本节已有的提交与批改记录查看全班汇总，为每位学生生成学情草稿，编辑、预览后再发布给家长；不会结算积分或公布答案。'}),
     el('a',{class:'btn primary',href:'/v1/weekend-report?s='+SID,text:'打开课后总结与家长反馈'})));root.appendChild(scoreBox);root.appendChild(hintBox);root.appendChild(msgBox);
   var hintDetails=el('details',{},el('summary',{text:'提示准备（课前使用）'}));hintBox.appendChild(hintDetails);hintsCard(hintDetails);
+  var notesDetails=el('details',{},el('summary',{text:'💡 课前分层引导锦囊'}));notesBox.appendChild(notesDetails);var notesBody=el('div',{class:'muted'});notesDetails.appendChild(notesBody);
   var peerDetails=el('details',{},el('summary',{text:'请同学讲解（复盘时使用）'}));peerBox.appendChild(peerDetails);peerCard(peerDetails);
   var scoreDetails=el('details',{},el('summary',{text:'课后积分结算'}));scoreBox.appendChild(scoreDetails);scoreCard(scoreDetails);
   var writtenBox=el('div',{class:'card'});root.appendChild(writtenBox);var updateWritten=writtenTeacher(writtenBox);
   var backupBox=el('div',{class:'card'});root.appendChild(backupBox);backupTeacher(backupBox);
   function post(path,body){return api('/teacher/weekend/sessions/'+SID+'/'+path,{json:body||{}}).then(paint).catch(function(e){msgBox.textContent='';msgBox.appendChild(el('div',{class:'notice error',text:e.message}))})}
-  var lastHeadKey='',lastStagesKey='',lastContentKey='',activeCwBox=null,clockNode=null;
+  var lastHeadKey='',lastStagesKey='',lastContentKey='',lastNotesStage='',activeCwBox=null,clockNode=null;
+  notesDetails.addEventListener('toggle',function(){if(notesDetails.open)renderRehearsalNotes(Number(root.getAttribute('data-assistant-context-value'))||0)});
+  function renderRehearsalNotes(stageNo){
+    notesBody.textContent='正在读取本环节引导锦囊…';
+    api('/api/weekend/rehearsal/session/'+SID+'/notes?stageNo='+stageNo).then(function(n){
+      if(!n||(!n.basic&&!n.standard&&!n.advanced)){notesBody.textContent='本环节还没有保存过的引导锦囊。可在「模拟课堂」中按三档演练后保存。';return}
+      notesBody.textContent='';
+      [['basic','基础薄弱'],['standard','中等水平'],['advanced','拔高进阶']].forEach(function(pair){
+        var tier=pair[0],label=pair[1],text=String(n[tier]||'').trim();
+        var box=el('div',{style:'margin:10px 0;padding:10px 12px;background:#f7f9fc;border:1px solid #dce4ef;border-radius:10px'});
+        box.appendChild(el('b',{text:label}));
+        if(text)box.appendChild(el('p',{style:'margin:6px 0 0;white-space:pre-wrap',text:text}));else box.appendChild(el('p',{class:'muted',text:'（未填写）'}));
+        notesBody.appendChild(box);
+      });
+    }).catch(function(e){notesBody.textContent='读取失败：'+e.message});
+  }
   function paint(d){
     root.setAttribute('data-assistant-stage',d.status==='planned'?'before_class':d.status==='finished'?'after_class':'in_class');
     root.setAttribute('data-class-id',String(d.class?d.class.id:''));
@@ -183,6 +199,11 @@ function control(){
         stagesBox.appendChild(el('div',{class:'row'},b,el('span',{class:'muted',text:s.goal})));
       });
       lastStagesKey=stagesKey;
+    }
+    var notesKey=String(d.currentStage||0);
+    if(notesKey!==lastNotesStage){
+      lastNotesStage=notesKey;
+      if(notesDetails.open)renderRehearsalNotes(d.currentStage||0);
     }
     var cw=d.courseware||null;
     var canNextStage=running&&d.currentStage<d.stageCount;

@@ -2009,3 +2009,94 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         }""")
         assert len(reply_requests) == 2
         browser.close()
+
+
+def test_tiered_guidance_notes_and_console_read_keep_sessions_clean(tmp_path):
+    helpers.run_isolated(
+        tmp_path,
+        helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
+        + r'''
+from sqlalchemy import func
+os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client, weekend=True)
+    with legacy.SessionLocal() as db:
+        program = db.scalar(select(legacy.TeachingProgram).where(legacy.TeachingProgram.school_id == school_id))
+        lesson = legacy.TeachingLesson(
+            school_id=school_id, program_id=program.id, subject="数学",
+            lesson_no=305, title="同分母分数比较", core_target="同分母分数比较",
+            teacher_plan="热身：先说说同分母分数怎样比较，再进入本课例题。",
+            examples_json=json.dumps(["例题：判断同分母分数的大小"], ensure_ascii=False))
+        db.add(lesson); db.commit(); lesson_id = lesson.id
+        db.add(legacy.TeachingQuestion(
+            school_id=school_id, program_id=program.id, lesson_id=lesson_id,
+            stage="lesson", subject="数学", level="A", knowledge="同分母分数比较",
+            stem="已审核练习：比较3/8和5/8",
+            options_json=json.dumps(["3/8", "5/8"], ensure_ascii=False),
+            correct_index=1, active=True))
+        db.commit()
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    seed_rehearsal_courseware(lesson_id, school_id, teacher_id, [1, 2, 3])
+
+    turn = [0]
+    def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
+        turn[0] += 1
+        if "studentText" in prompt:
+            return json.dumps({"studentText": "我根据本环节题目试着回答。"}, ensure_ascii=False)
+        return "第" + str(turn[0]) + "次提问：这条课件内容怎样帮助我理解教案？"
+    legacy._ai_call = rehearsal_ai
+
+    base = "/api/weekend/rehearsal"
+    started = client.post(base + "/start", headers=th, json={"lessonId": lesson_id})
+    assert started.status_code == 200, started.text
+    started_body = started.json()
+    stages = {stage["no"]: stage for stage in started_body["stages"]}
+    guidance = stages[1]["guidance"]
+    assert set(("basic", "standard", "advanced")) <= set(guidance), guidance
+    for tier in ("basic", "standard", "advanced"):
+        assert guidance[tier]["stuck"] and len(guidance[tier]["steps"]) >= 3
+
+    for role in ("basic", "standard", "advanced"):
+        changed = client.post(base + "/" + started_body["session_id"] + "/role", headers=th, json={"role": role})
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["student_role"] == role
+    legacy_changed = client.post(base + "/" + started_body["session_id"] + "/role", headers=th, json={"role": "misconception"})
+    assert legacy_changed.status_code == 200 and legacy_changed.json()["student_role"] == "misconception"
+
+    notes_url = base + "/lesson/" + str(lesson_id) + "/notes"
+    saved = client.put(notes_url, headers=th, json={
+        "stageNo": 1,
+        "basic": "先让学生读条件",
+        "standard": "列条件防漏看",
+        "advanced": "换分母变式追问",
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["basic"] == "先让学生读条件"
+    got = client.get(notes_url + "?stageNo=1", headers=th)
+    assert got.status_code == 200 and got.json()["advanced"] == "换分母变式追问"
+
+    sessions_table = legacy.Base.metadata.tables.get("weekend_sessions")
+    with legacy.SessionLocal() as db:
+        before_count = db.execute(select(func.count()).select_from(sessions_table)).scalar()
+    created = client.post("/teacher/weekend/sessions", headers=th, json={"lessonId": lesson_id})
+    assert created.status_code == 200, created.text
+    weekend_sid = created.json()["id"]
+    console = client.get(base + "/session/" + str(weekend_sid) + "/notes?stageNo=1", headers=th)
+    assert console.status_code == 200, console.text
+    assert console.json()["basic"] == "先让学生读条件"
+    with legacy.SessionLocal() as db:
+        after_count = db.execute(select(func.count()).select_from(sessions_table)).scalar()
+        rows = db.execute(select(sessions_table.c.id).order_by(sessions_table.c.id)).scalars().all()
+    assert after_count == before_count + 1
+    assert rows[-1] == weekend_sid
+
+    notes_table = legacy.Base.metadata.tables.get("weekend_rehearsal_notes")
+    with legacy.SessionLocal() as db:
+        note_rows = db.execute(select(notes_table.c.stage_no, notes_table.c.basic_text).where(
+            notes_table.c.lesson_id == lesson_id,
+        )).all()
+    assert len(note_rows) == 1 and note_rows[0].stage_no == 1 and note_rows[0].basic_text == "先让学生读条件"
+print("OK")
+''',
+    )

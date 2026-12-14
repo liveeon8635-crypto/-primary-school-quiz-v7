@@ -45,6 +45,30 @@ STUDENT_PROFILES = {
         "label": "表达比较犹豫",
         "guidance": "先略犹豫地说出对当前课件页某个具体细节的部分理解，再提出清楚的确认问题；不反复只说不知道。",
     },
+    "basic": {
+        "label": "基础薄弱",
+        "guidance": "围绕当前课件页或随堂题先暴露基础概念上的卡壳（例如不知道先看哪个条件、第一步不会），再请求教师分步讲解；不装懂，不复读题目。",
+    },
+    "standard": {
+        "label": "中等水平",
+        "guidance": "围绕当前课件页或随堂题能上手，但容易漏看条件、单位或细节；做完后请教师核对依据；不凭空编造错误。",
+    },
+    "advanced": {
+        "label": "拔高进阶",
+        "guidance": "围绕当前课件页或随堂题在基本会做的基础上提出变式或追问（换一个条件会怎样、方法能否推广）；不脱离本页内容空问。",
+    },
+    "quiet": {
+        "label": "基础薄弱",
+        "guidance": "作为安静、基础薄弱的学生，先小声说出对本页内容的不确定，再请教师分步讲解；不反复只说不知道。",
+    },
+    "careless": {
+        "label": "中等水平",
+        "guidance": "作为容易粗心的中等学生，围绕当前课件页或随堂题漏看一个具体条件并请教师核对；不凭空编造错误。",
+    },
+    "curious": {
+        "label": "拔高进阶",
+        "guidance": "作为好奇追问的进阶学生，围绕当前课件页或随堂题提出变式与追问；不脱离本页内容空问。",
+    },
 }
 
 
@@ -577,6 +601,58 @@ def _courseware_page_material(page: dict[str, Any], slide_index: int = 0) -> str
             return ""
         return str(selected.get("material") or "")
     return str(page.get("material") or "")
+
+
+def _tiered_guidance(stage: dict[str, Any]) -> dict[str, Any]:
+    """三档分层分步引导：不调用 AI，直接依据当前环节已审核材料生成可编辑草稿。"""
+    page = _selected_courseware_page(stage)
+    page_text = _courseware_page_material(page, 0) if page else ""
+    material_lines = [
+        line for line in (page_text or str(stage.get("material") or "")).split("；")
+        if line.strip()
+    ]
+    review = stage.get("question_review") or {}
+    question_stems = [
+        str(item.get("stem") or "").strip()
+        for item in review.get("approved_questions", [])
+        if isinstance(item, dict) and str(item.get("stem") or "").strip()
+    ]
+    focus = (material_lines[0] if material_lines else (question_stems[0] if question_stems else "本环节教学内容"))[:80]
+    question_lines = question_stems[:3]
+    return {
+        "focus": focus,
+        "questions": question_lines,
+        "basic": {
+            "tier": "basic",
+            "label": "基础薄弱",
+            "stuck": "概念卡壳：" + focus + " 的核心概念不熟，不知道先看哪个条件、第一步怎么走。",
+            "steps": [
+                "先让学生用自己的话说出题里已知什么、求什么，不急着算。",
+                "围绕“" + focus + "”，问最基础的一步：这一步在做什么、依据是什么。",
+                "给一个更小更简单的同类例子，让学生先独立做出，再回到原题。",
+            ],
+        },
+        "standard": {
+            "tier": "standard",
+            "label": "中等水平",
+            "stuck": "漏看条件：能上手，但容易漏掉“" + focus + "”里的关键条件、单位或细节。",
+            "steps": [
+                "让学生把已知条件逐条列出来，并核对有没有漏。",
+                "追问：这条条件用在哪里？不用会怎样？",
+                "让学生独立完成一遍，再对照步骤自查结果。",
+            ],
+        },
+        "advanced": {
+            "tier": "advanced",
+            "label": "拔高进阶",
+            "stuck": "变式追问：基本会做，需要围绕“" + focus + "”做变式与迁移。",
+            "steps": [
+                "先请学生讲清思路，再问：如果换掉一个条件会怎样？",
+                "给出一个改动条件的变式，请学生判断原方法是否仍然适用。",
+                "请学生自己编一道同类型题，并说明关键变化在哪里。",
+            ],
+        },
+    }
 
 
 def _courseware_page_images(page: dict[str, Any], slide_index: int = 0) -> list[dict[str, str]]:
@@ -1167,6 +1243,7 @@ def start_rehearsal(
                 "approved_questions": [],
             })
         )
+        stage["guidance"] = _tiered_guidance(stage)
     if require_complete_courseware:
         available_courseware_pages = 0
         invalid_pages = []
@@ -1411,9 +1488,11 @@ def change_courseware_page(
         previous_turn_revision = int(session.get("_turn_revision") or 0)
         previous_message_count = len(session["messages"])
         previous_material = stage.get("material") or ""
+        previous_guidance = stage.get("guidance")
         stage["selected_courseware_page"] = int(page_index)
         stage["selected_courseware_slide"] = selected_slide
         stage["material"] = material
+        stage["guidance"] = _tiered_guidance(stage)
         session["_turn_revision"] = previous_turn_revision + 1
         try:
             message = _assistant_message(session, stage, llm_call)
@@ -1423,6 +1502,7 @@ def change_courseware_page(
             stage["selected_courseware_page"] = previous_page
             stage["selected_courseware_slide"] = previous_slide
             stage["material"] = previous_material
+            stage["guidance"] = previous_guidance
             session["_turn_revision"] = previous_turn_revision
             del session["messages"][previous_message_count:]
             raise

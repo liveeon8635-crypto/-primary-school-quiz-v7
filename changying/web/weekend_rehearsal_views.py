@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import Column, DateTime, Integer, String, Table, Text, func, insert, or_, select, update
 
 from changying.security.api_rate import AI_SPEECH_LIMITER, AI_TEXT_LIMITER
 from changying.services.guardian_consent import (
@@ -60,6 +61,107 @@ class TTSBody(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
 
 
+class NotesBody(BaseModel):
+    stageNo: int = Field(ge=1, le=7)
+    basic: str = Field(default="", max_length=4000)
+    standard: str = Field(default="", max_length=4000)
+    advanced: str = Field(default="", max_length=4000)
+
+
+def register_rehearsal_notes_table(implementation: Any) -> Table:
+    md = implementation.Base.metadata
+    if "weekend_rehearsal_notes" not in md.tables:
+        Table(
+            "weekend_rehearsal_notes",
+            md,
+            Column("id", Integer, primary_key=True),
+            Column("school_id", Integer, nullable=False, index=True),
+            Column("teacher_id", Integer, nullable=False, index=True),
+            Column("lesson_id", Integer, nullable=False, index=True),
+            Column("stage_no", Integer, nullable=False),
+            Column("basic_text", Text, nullable=False, default=""),
+            Column("standard_text", Text, nullable=False, default=""),
+            Column("advanced_text", Text, nullable=False, default=""),
+            Column("updated_at", DateTime, nullable=False, default=datetime.utcnow),
+        )
+    return md.tables["weekend_rehearsal_notes"]
+
+
+def _notes_payload(row: Any, stage_no: int) -> dict[str, Any]:
+    if row is None:
+        return {
+            "stageNo": stage_no,
+            "basic": "",
+            "standard": "",
+            "advanced": "",
+            "updatedAt": None,
+        }
+    return {
+        "stageNo": int(row.stage_no),
+        "basic": str(row.basic_text or ""),
+        "standard": str(row.standard_text or ""),
+        "advanced": str(row.advanced_text or ""),
+        "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+def _read_notes(
+    db: Any,
+    table: Table,
+    school_id: int,
+    teacher_id: int,
+    lesson_id: int,
+    stage_no: int,
+) -> dict[str, Any]:
+    row = db.execute(select(table).where(
+        table.c.school_id == school_id,
+        table.c.teacher_id == teacher_id,
+        table.c.lesson_id == lesson_id,
+        table.c.stage_no == stage_no,
+    ).order_by(table.c.id.desc())).first()
+    return _notes_payload(row, stage_no)
+
+
+def _write_notes(
+    db: Any,
+    table: Table,
+    school_id: int,
+    teacher_id: int,
+    lesson_id: int,
+    stage_no: int,
+    basic: str,
+    standard: str,
+    advanced: str,
+) -> dict[str, Any]:
+    now = datetime.utcnow()
+    row = db.execute(select(table).where(
+        table.c.school_id == school_id,
+        table.c.teacher_id == teacher_id,
+        table.c.lesson_id == lesson_id,
+        table.c.stage_no == stage_no,
+    ).order_by(table.c.id.desc())).first()
+    if row is None:
+        db.execute(insert(table).values(
+            school_id=school_id,
+            teacher_id=teacher_id,
+            lesson_id=lesson_id,
+            stage_no=stage_no,
+            basic_text=basic,
+            standard_text=standard,
+            advanced_text=advanced,
+            updated_at=now,
+        ))
+    else:
+        db.execute(update(table).where(table.c.id == row.id).values(
+            basic_text=basic,
+            standard_text=standard,
+            advanced_text=advanced,
+            updated_at=now,
+        ))
+    db.commit()
+    return _read_notes(db, table, school_id, teacher_id, lesson_id, stage_no)
+
+
 def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     app = implementation.app
     if getattr(app.state, "weekend_rehearsal_installed", False):
@@ -69,6 +171,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
     current_user, get_db, need = implementation.current_user, implementation.get_db, implementation.need
     Lesson, Program, Question = implementation.TeachingLesson, implementation.TeachingProgram, implementation.TeachingQuestion
     courseware_table = register_courseware_table(implementation)
+    notes_table = register_rehearsal_notes_table(implementation)
 
     @app.get("/weekend/rehearsal/{lesson_id}", response_class=HTMLResponse, include_in_schema=False)
     def rehearsal_page(lesson_id: int):
@@ -598,6 +701,78 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
         if len(data) > 8 * 1024 * 1024:
             return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "音频超过 8 MB，请使用浏览器语音输入。"}, status_code=200)
         return JSONResponse({"ok": False, "fallback": "browser_speech", "detail": "尚未配置云端语音识别，请使用浏览器语音输入。"})
+
+    def require_lesson(db: Any, user: Any, lesson_id: int):
+        lesson = db.scalar(select(Lesson).where(
+            Lesson.id == lesson_id,
+            Lesson.school_id == user.school_id,
+        ))
+        if lesson is None:
+            raise HTTPException(404, "没有找到这节课")
+        return lesson
+
+    @router.get("/lesson/{lesson_id}/notes")
+    def lesson_notes(
+        lesson_id: int,
+        stageNo: int = Query(default=1, ge=1, le=7),
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(user, "teacher")
+        require_lesson(db, user, lesson_id)
+        return _read_notes(
+            db, notes_table, int(user.school_id), int(user.id), lesson_id, stageNo,
+        )
+
+    @router.put("/lesson/{lesson_id}/notes")
+    def save_lesson_notes(
+        lesson_id: int,
+        body: NotesBody,
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(user, "teacher")
+        require_lesson(db, user, lesson_id)
+        return _write_notes(
+            db,
+            notes_table,
+            int(user.school_id),
+            int(user.id),
+            lesson_id,
+            body.stageNo,
+            body.basic.strip(),
+            body.standard.strip(),
+            body.advanced.strip(),
+        )
+
+    @router.get("/session/{session_id}/notes")
+    def session_notes(
+        session_id: int,
+        stageNo: int = Query(default=1, ge=1, le=7),
+        user: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(user, "teacher")
+        sessions_table = implementation.Base.metadata.tables.get("weekend_sessions")
+        if sessions_table is None:
+            raise HTTPException(400, "周末课堂表尚未注册")
+        row = db.execute(select(
+            sessions_table.c.lesson_id,
+        ).where(
+            sessions_table.c.id == session_id,
+            sessions_table.c.school_id == user.school_id,
+            sessions_table.c.teacher_id == user.id,
+        )).first()
+        if row is None:
+            raise HTTPException(404, "没有找到这节课的课堂")
+        return _read_notes(
+            db,
+            notes_table,
+            int(user.school_id),
+            int(user.id),
+            int(row.lesson_id),
+            stageNo,
+        )
 
     app.include_router(router)
     app.state.weekend_rehearsal_installed = True
