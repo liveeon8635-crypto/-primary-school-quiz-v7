@@ -7,7 +7,28 @@ from pathlib import Path
 import pytest
 
 from changying.services import weekend_courseware as cw
-from changying.web.weekend_courseware_pages import COURSEWARE_JS
+from changying.web.weekend_courseware import _without_courseware_media
+from changying.web.weekend_courseware_pages import COURSEWARE_JS, COURSEWARE_PLAN_JS
+from changying.web.weekend_pages import PLAN_JS
+
+
+def test_courseware_summary_and_review_controls():
+    image = "data:image/png;base64,AAAA"
+    value = {"writingImages": [{"dataUrl": image}], "approved": {"slides": [
+        {"gallery": [image], "figure": {"dataUrl": image}, "audioScenes": [{"data_url": image}]}
+    ]}}
+    summary = _without_courseware_media(value)
+    assert "data:" not in str(summary) and "gallery" not in str(summary)
+    assert value["writingImages"][0]["dataUrl"] == image
+    editor = COURSEWARE_PLAN_JS.split("function edit(", 1)[1]
+    assert "clearTimeout(previewTimer)" in editor and "setTimeout(show,250)" in editor
+    assert "addEventListener('input',debouncePreview)" in editor
+    assert "row[2]();debouncePreview()" in editor and "addEventListener('input',show)" not in editor
+    assert "?summary=1" in COURSEWARE_PLAN_JS and "/item?stageNo=" in COURSEWARE_PLAN_JS
+    assert "paint(data)" not in COURSEWARE_PLAN_JS
+    assert "readItem(stageItems[previewPage])" in COURSEWARE_PLAN_JS
+    assert "titleLabel,cwBtn,simulateBtn,go,why" in PLAN_JS
+    assert all(label in PLAN_JS for label in ("备课/审课件", "模拟课堂", "正式开课", "更多▾"))
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("weekend_courseware_helpers", ROOT / "tests" / "test_homework_solve.py")
@@ -109,9 +130,26 @@ with TestClient(app) as client:
     assert [g.status_code for g in gen] == [502, 502, 502] and "第 3 页" in gen[2].json()["detail"]
     assert "钟面上的指针从数字2出发" in prompts[-3] and "三角形ABC" in prompts[-2] and "钟面上的指针" not in prompts[-2]
     assert client.get(base, headers=th).json()["items"] == []
+    audio = "data:audio/mpeg;base64," + "AAAA" * 512
+    media_page = {"stageNo": 3, "page": 2}
+    uploaded = client.put(base, headers=th, json={**media_page, "kind": "slide",
+        "params": {"slides": [{"heading": "风车转动", "audioUrl": audio}]}})
+    assert uploaded.status_code == 200, uploaded.text
+    summary = client.get(base + "?summary=1", headers=th)
+    assert summary.status_code == 200 and "data:" not in summary.text
+    slide = summary.json()["items"][0]["params"]["slides"][0]
+    assert slide["hasAudio"] and "audioUrl" not in slide and "gallery" not in slide
+    item_url = base + "/item?stageNo=3&page=2"
+    assert client.get(item_url, headers=sh).status_code == 403
+    assert client.get(item_url, headers=th).json()["item"]["params"]["slides"][0]["audioUrl"] == audio
+    assert client.get(base, headers=th).json()["items"][0]["params"]["slides"][0]["audioUrl"] == audio
     for i, params in enumerate(manual):
         saved = client.put(base, headers=th, json={"stageNo": 3, "page": i, "kind": params["template"], "params": params})
         assert saved.status_code == 200, saved.text
+        assert [item["page"] for item in saved.json()["items"]] == [i] and "data:" not in saved.text
+    removed = client.post(base + "/remove", headers=th, json=media_page).json()
+    assert removed["items"] == [] and removed["summary"]["draftCount"] == 2
+    assert client.get(item_url, headers=th).status_code == 404
     d = client.post(base + "/generate", headers=th, json={"stageNo": 3, "page": 2}).json()
     kinds = {i["page"]: (i["kind"], i["status"]) for i in d["items"]}
     assert kinds == {0: ("clock", "draft"), 1: ("rotation", "draft"), 2: ("steps", "draft")}
@@ -134,7 +172,10 @@ with TestClient(app) as client:
     client.put(base, headers=th, json={"stageNo": 3, "page": 2, "kind": "steps", "writtenTask": True,
                                        "params": {**step_page["params"], "problem": "风车每分钟转4圈，转一圈要多少秒？"}})
     for i in (0, 1, 2):
-        assert client.post(base + "/approve", headers=th, json={"stageNo": 3, "page": i}).status_code == 200
+        reviewed = client.post(base + "/approve", headers=th, json={"stageNo": 3, "page": i})
+        assert reviewed.status_code == 200, reviewed.text
+        assert [item["page"] for item in reviewed.json()["items"]] == [i]
+        assert reviewed.json()["summary"]["draftCount"] == 2 - i
     templates = [q for q in client.get(f"/teacher/weekend/lessons/{mid}/written/questions", headers=th).json()["items"] if q.get("courseware")]
     assert len(templates) == 1 and "风车每分钟转4圈" in templates[0]["stem"] and "15秒" in templates[0]["reference"]
 
@@ -245,6 +286,9 @@ with TestClient(app) as client:
     assert c["kind"] == "reading" and "evidence" not in c["params"] and "reference" not in c["params"]
 
     plan = client.get("/v1/weekend-plan").text
+    safari = client.get("/v1/weekend-plan", headers={"User-Agent": "Version/12.1.2 Safari/604.1"})
+    assert safari.status_code == 200 and safari.headers.get("x-changying-safari12") == "compiled-v1"
+    assert "debouncePreview" in safari.text and "备课/审课件" in safari.text
     for text in ("为本环节全部", "全部草稿审核通过", "包括已有课件的页", "审核后同时生成学生书面作答任务", "/courseware/remove", "cwPlan("):
         assert text in plan, text
     board = client.get("/v1/weekend-board").text

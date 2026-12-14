@@ -23,7 +23,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Table, Text, delete, insert, select, update
 
@@ -877,6 +877,20 @@ def _serialize_courseware_items(items: list[dict[str, Any]]) -> str:
     if media:
         envelope["media"] = media
     return json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
+
+
+def _without_courseware_media(value: Any) -> Any:
+    if isinstance(value, dict):
+        result = {key: _without_courseware_media(child) for key, child in value.items()
+                  if key not in ("audioUrl", "gallery", "dataUrl", "data_url", "media")}
+        if value.get("audioUrl"):
+            result["hasAudio"] = True
+        return result
+    if isinstance(value, list):
+        return [_without_courseware_media(child) for child in value]
+    if isinstance(value, str) and value.startswith(("data:", _MEDIA_REF_PREFIX)):
+        return ""
+    return value
 
 
 def _slim_response_item(item: dict[str, Any]) -> dict[str, Any]:
@@ -2045,15 +2059,20 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         except ValueError as e:
             return {"stem": str(e), "reference": ""}
 
-    def payload(db: Any, lesson: Any, teacher_id: int, preloaded_items: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    def payload(db: Any, lesson: Any, teacher_id: int, preloaded_items: list[dict[str, Any]] | None = None,
+                *, summary: bool = False, changed: tuple[int, int | None] | None = None,
+                single: bool = False) -> dict[str, Any]:
         items = []
         course_type = course_type_for(db, implementation, lesson) or "pending"
         stage_options = stages_for(course_type)
         practice_no = practice_stage(course_type)
-        page_cache = {int(stage["no"]): pages_for(db, lesson, int(stage["no"]), teacher_id) for stage in stage_options}
-        stage4_sources = practice_courseware_sources(implementation, db, lesson, teacher_id)
-        source_items = preloaded_items if preloaded_items is not None else items_of(row_for(db, lesson))
+        stage_numbers = [changed[0]] if changed else [int(stage["no"]) for stage in stage_options]
+        page_cache = {number: pages_for(db, lesson, number, teacher_id) for number in stage_numbers}
+        stage4_sources = practice_courseware_sources(implementation, db, lesson, teacher_id) if practice_no in page_cache else []
+        source_items = preloaded_items if preloaded_items is not None else items_of(row_for(db, lesson), hydrate=not summary)
         for raw_item in source_items:
+            if changed and (int(raw_item["stage"]), raw_item.get("page")) != changed:
+                continue
             i = dict(raw_item)
             stage = int(i.get("stage") or 0)
             pages = page_cache.get(stage, [])
@@ -2073,6 +2092,26 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
             items.append({**i, "needsSync": needs_sync,
                           "kindLabel": cw.KIND_LABEL.get(i["kind"], i["kind"]),
                           "writtenTaskPreview": task(i, i["params"])})
+        if single:
+            if not items:
+                raise HTTPException(404, "这一页没有课件")
+            return {"item": _slim_response_item(items[0])}
+        if changed:
+            approved = any(entry.get("approved") is not None for entry in source_items)
+            state = {"coursewareStatus": ("approved" if approved else "draft") if source_items else "",
+                     "coursewareGenerated": bool(source_items), "coursewareApproved": approved,
+                     "draftCount": sum(entry.get("status") == "draft" for entry in source_items)}
+            if lesson.subject == "语文":
+                from changying.services.chinese_lesson_readiness import chinese_lesson_readiness
+                readiness = chinese_lesson_readiness(implementation, db, lesson, teacher_id)
+                state.update({key: readiness[key] for key in ("stageReadiness", "startReasons", "canStart",
+                              "coursewareApproved", "pendingMaterials") if key in readiness})
+            if course_type == "math" and changed[0] == 3:
+                state["qualityAudit"] = audit_example_pages(page_cache[3], source_items,
+                                                           globals()["required_visual_type"], stage=3)
+            return {"lessonId": lesson.id, "stageNo": changed[0], "page": changed[1],
+                    "items": [_slim_response_item(item) for item in items],
+                    "summary": _without_courseware_media(state)}
         quality_audit = (audit_example_pages(stage_pages(lesson, 3, course_type), items,
                                              globals()["required_visual_type"], stage=3)
                          if course_type == "math" else None)
@@ -2092,7 +2131,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
                 if package:
                     models = {n.get("id"): n.get("text", "") for n in package.get("nodes", []) if n.get("role") == "model" and n.get("status") != "ignored"}
                     writing_images = [dict(id=n.get("id"), targetIds=n.get("targets", []), stage=2 if n.get("role") == "model_image" else 3, dataUrl=n.get("dataUrl"), status=n.get("status"), source=n.get("declaredSource") or n.get("source"), targets=[models[t] for t in n.get("targets", []) if t in models]) for n in package.get("nodes", []) if n.get("role") in ("model_image", "picture") and n.get("kind") == "image" and n.get("dataUrl") and n.get("status") != "ignored"]
-        return {"lessonId": lesson.id, "subject": lesson.subject, "courseType": course_type,
+        result = {"lessonId": lesson.id, "subject": lesson.subject, "courseType": course_type,
                 "stageOptions": stage_options, "practiceStage": practice_no,
                 "templates": list(cw.TEMPLATES[lesson.subject]), "kindLabels": cw.KIND_LABEL,
                 "sourceQuestionCount": source_count, "sourcePageMismatch": mismatch,
@@ -2103,6 +2142,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
                 "canStart": readiness.get("canStart", True),
                 "writingImages": writing_images, "writingModels": models, "writingRevision": writing_revision,
                 "pages": {str(n): [_short(x, 80) for x in values] for n, values in page_cache.items()}}
+        return _without_courseware_media(result) if summary else result
 
     def upsert(db: Any, u: Any, lesson: Any, stage: int, page: int | None, kind: str, params: dict[str, Any],
                written_task: bool | None, page_text: str) -> list[dict[str, Any]]:
@@ -2204,8 +2244,25 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         return None, blockers
 
     @router.get("/teacher/weekend/lessons/{lid}/courseware")
-    def get_courseware(lid: int, u: Any = Depends(current_user), db: Any = Depends(get_db)):
-        return payload(db, my_lesson(db, u, lid), u.id)
+    def get_courseware(lid: int, summary: bool = False, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+        return payload(db, my_lesson(db, u, lid), u.id, summary=summary)
+
+    @router.get("/teacher/weekend/lessons/{lid}/courseware/item")
+    def get_courseware_item(lid: int, stageNo: int = Query(..., ge=1, le=STAGE_COUNT),
+                            page: int | None = Query(None, ge=0), u: Any = Depends(current_user), db: Any = Depends(get_db)):
+        return payload(db, my_lesson(db, u, lid), u.id, changed=(stageNo, page), single=True)
+
+    @router.get("/teacher/weekend/lessons/{lid}/courseware/writing-image")
+    def writing_image(lid: int, imageId: str, u: Any = Depends(current_user), db: Any = Depends(get_db)):
+        from changying.services.writing_lesson import writing_package
+        lesson = my_lesson(db, u, lid)
+        if course_type_for(db, implementation, lesson) == "writing":
+            _, package = writing_package(implementation, db, lesson.id)
+            for node in (package or {}).get("nodes", []):
+                if (str(node.get("id")) == imageId and node.get("kind") == "image"
+                        and node.get("role") in ("model_image", "picture") and node.get("status") != "ignored"):
+                    return {"dataUrl": node.get("dataUrl")}
+        raise HTTPException(404, "找不到这张配图")
 
     @router.post("/teacher/weekend/lessons/{lid}/courseware/prepared-import")
     def import_prepared(lid: int, b: PreparedPagesBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -2454,7 +2511,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         if b.kind == "steps":
             params = attach_original_figure(params, lesson_figures(implementation, db, lesson, written), page_text)
         items = upsert(db, u, lesson, b.stageNo, page, b.kind, params, b.writtenTask, page_text)
-        return payload(db, lesson, u.id, preloaded_items=items)
+        return payload(db, lesson, u.id, preloaded_items=items, changed=(b.stageNo, page))
 
     def drop_template(db: Any, u: Any, lesson: Any, template_id: int | None) -> None:
         # Only the lesson's preparation template (session_id 0); classroom snapshots are never touched.
@@ -2580,7 +2637,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         items = write(db, u, lesson, items, reset_pages=[(b.stageNo, page)], commit=False, locked_row=locked)
         implementation.audit(db, u, "weekend.courseware.approve", f"lesson={lid}:stage={b.stageNo}:page={page}:template={template_id}")
         db.commit()
-        return payload(db, lesson, u.id, preloaded_items=items)
+        return payload(db, lesson, u.id, preloaded_items=items, changed=(b.stageNo, page))
 
     @router.post("/teacher/weekend/lessons/{lid}/courseware/approve-all")
     def approve_all(lid: int, b: ApproveAllBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):
@@ -2647,7 +2704,7 @@ def install_weekend_courseware(implementation: Any) -> APIRouter:
         drop_template(db, u, lesson, item.get("templateId"))
         items.remove(item)
         items = write(db, u, lesson, items, locked_row=locked)
-        return payload(db, lesson, u.id, preloaded_items=items)
+        return payload(db, lesson, u.id, preloaded_items=items, changed=(b.stageNo, b.page))
 
     @router.get("/teacher/weekend/courseware/templates")
     def list_templates(subject: str = "", u: Any = Depends(current_user), db: Any = Depends(get_db)):

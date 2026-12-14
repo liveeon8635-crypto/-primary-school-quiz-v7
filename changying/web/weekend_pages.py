@@ -1232,7 +1232,7 @@ function plan(){
   }).catch(function(e){nextBox.appendChild(el('div',{class:'notice error',text:e.message}))});
 
   toolBox.appendChild(el('summary',{text:'学校进度表（选填）'}));
-  toolBox.appendChild(el('div',{class:'notice ok',text:'备课方法：在下面每一次课的那一行，点“导入教案/整包”上传自己的 Word / PPT / PDF 教案，或上传一个 JSON 整包，一次带入教案、随堂题和互动课件草稿；没有教案时才用“AI 帮我写”。学校进度表只是用来对照学校讲到哪里，可以不填。'}));
+  toolBox.appendChild(el('div',{class:'notice ok',text:'备课时，展开课次卡片的“更多▾”，点“导入教案/整包”上传 Word、PPT、PDF 教案或 JSON 整包。整包可一次带入教案、随堂题和互动课件草稿。没有教案时可选“AI 帮我写”。学校进度表可不填。'}));
   toolBox.appendChild(el('div',{class:'muted',text:'把学校发的进度安排粘贴进来，AI 帮你整理成 18 次课；也可以手动填。学校调课时，用“整体顺延”一次改完。'}));
   var paste=el('textarea',{placeholder:'粘贴学校的教学进度表文字'}),parseBtn=el('button',{text:'AI 识别进度',onclick:function(){
     parseBtn.disabled=true;note('ok','AI 正在整理…');
@@ -1277,10 +1277,11 @@ function plan(){
   lessonControls.appendChild(el('span',{text:'当前选中：看按钮上的“当前”'}));
   lessonNav.appendChild(el('div',{class:'lesson-nav-toolbar'},prevLessonBtn,el('b',{text:'18 次课导航'}),nextLessonBtn,allLessonsBtn));lessonNav.appendChild(lessonCapsules);lessonNav.appendChild(lessonControls);
   function focusLesson(no){if(!state.length)return;selectedLessonNo=Math.max(1,Math.min(state.length,+no||1));PLAN_LESSON_SELECTION[SUBJ]=selectedLessonNo;userSelectedLesson=true;allLessons=false;updateLessonNavigation();var current=lessonCards.filter(function(x){return x.lessonNo===selectedLessonNo})[0];if(current&&current.card.scrollIntoView)current.card.scrollIntoView({block:'nearest'})}
-  function updateLessonNavigation(){
+  function updateLessonNavigation(changedLesson){
     lessonCards.forEach(function(item){item.card.hidden=!allLessons&&item.lessonNo!==selectedLessonNo});
-    lessonCapsules.textContent='';
+    if(!changedLesson)lessonCapsules.textContent='';
     lessonCards.forEach(function(item){
+      if(changedLesson&&item.row!==changedLesson)return;
       var r=item.row,hasCourseware=!!(r.coursewareGenerated||r.coursewareStatus||r.coursewareApproved),selected=r.lessonNo===selectedLessonNo;
       var pending=(r.draftQuestions||0)+(r.examplePending||0)+(r.pendingMaterials||0)+(r.coursewareStatus&&!r.coursewareApproved?1:0);
       var ready=r.hasPlan&&!pending&&(SUBJ==='语文'?!!(r.courseType&&r.coursewareApproved):((r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0));
@@ -1290,7 +1291,9 @@ function plan(){
       var label=el('button',{class:'lesson-capsule'+(hasCourseware?' has-courseware':''),'data-lesson-no':String(r.lessonNo),title:description,'aria-label':description,'aria-current':selected?'true':'false',onclick:function(){focusLesson(r.lessonNo)}});
       label.appendChild(el('span',{class:'lesson-top'},el('span',{class:'lesson-number',text:String(r.lessonNo)}),el('span',{class:'lesson-current',text:selected?'当前':''})));
       label.appendChild(el('span',{class:'lesson-state',text:stateText}));label.appendChild(el('span',{class:'lesson-courseware',text:coursewareText}));
-      lessonCapsules.appendChild(label);
+      if(item.capsule&&item.capsule.parentNode===lessonCapsules)lessonCapsules.replaceChild(label,item.capsule);
+      else lessonCapsules.appendChild(label);
+      item.capsule=label;
     });
     prevLessonBtn.disabled=selectedLessonNo<=1;nextLessonBtn.disabled=selectedLessonNo>=state.length;allLessonsBtn.textContent=allLessons?'只看当前课':'展开全部 18 次课';
   }
@@ -1379,6 +1382,7 @@ function plan(){
         api(scopedPlanUrl('/teacher/weekend/lessons/import'),{method:'POST',body:fd}).then(function(d){
           if(d.lessonId&&SUBJ==='语文'&&(r.courseType==='writing'||(d.status||{}).courseType==='writing')){
             r.lessonId=d.lessonId;r.hasPlan=true;
+            simulateBtn.disabled=false;
             impBtn.disabled=false;impBtn.textContent='导入教案/整包';
             importFeedback.className='notice ok';
             importFeedback.textContent='已导入备课草稿，请在下方原地审核六环节素材。';
@@ -1410,12 +1414,30 @@ function plan(){
         api('/teacher/weekend/lessons/'+r.lessonId+'/questions/generate',{json:{count:+qCount.value}}).then(function(g){note('ok','习题草稿已生成：'+genSummary(g)+' 展开“审改”逐题通过后才会给学生。');load()}).catch(function(e){note('error',e.message);qBtn.disabled=false});
       }}):null;
       var titleLabel=el('span',{class:'muted',text:r.title||''});
-      function refreshRow(st){Object.assign(r,st);titleLabel.textContent=r.title||'';var needsQ=SUBJ!=='语文';go.disabled=!(r.lessonId&&r.hasPlan&&(!needsQ||(r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0)&&!(r.pendingMaterials>0)&&(SUBJ!=='语文'||r.courseType)&&(SUBJ!=='语文'||r.coursewareApproved));why.textContent=startReason(r);tag.textContent=lessonRowTagText(r);if(cwBtn)cwBtn.textContent=SUBJ==='语文'?'六环节课件与审核':'互动课件预览';updateLessonNavigation()}
+      function refreshRow(st){
+        Object.assign(r,st);titleLabel.textContent=r.title||'';
+        var needsQ=SUBJ!=='语文';
+        go.disabled=!(r.lessonId&&r.hasPlan&&(!needsQ||(r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0)&&!(r.pendingMaterials>0)&&(SUBJ!=='语文'||r.courseType)&&(SUBJ!=='语文'||r.coursewareApproved));
+        why.textContent=startReason(r);tag.textContent=lessonRowTagText(r);
+        if(writingStageBar&&st.stageReadiness)renderWritingStages();
+        updateLessonNavigation(r);
+      }
       var open=el('button',{text:'教案与题目审核',disabled:!r.lessonId,onclick:function(){detail.hidden=!detail.hidden;if(!detail.hidden)lessonDetail(r,detail,refreshRow)}});
       var materialReviewBtn=SUBJ==='语文'&&r.lessonId?el('button',{text:'导入素材审核',onclick:function(){detail.hidden=false;reviewImportedMaterials(r,detail,refreshRow)}}):null;
       var pairedImportBtn=SUBJ==='语文'&&r.lessonId?el('button',{text:'双文件成对导入与绑定',onclick:function(){detail.hidden=false;pairedImportPanel(r,detail)}}):null;
-      var cwBtn=r.hasPlan&&r.lessonId?el('button',{text:SUBJ==='语文'?'六环节课件与审核':'互动课件预览',onclick:function(){detail.hidden=false;lessonDetail(r,detail,refreshRow,3)}}):null;
-      var go=el('button',{class:'primary',text:'开课',title:SUBJ==='语文'?'需选择课型、核对并审核六环节课件':'需选择课型、完成教案和审核任务',disabled:!(r.lessonId&&r.hasPlan&&(SUBJ==='语文'||(r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0)&&!(r.pendingMaterials>0)&&(SUBJ!=='语文'||r.courseType)&&(SUBJ!=='语文'||r.coursewareApproved)),onclick:function(){
+      function showCourseware(simulate){
+        if(!r.hasPlan||!r.lessonId){tools.open=true;impBtn.focus();return}
+        detail.hidden=false;
+        var pane=detail.querySelector('[data-courseware-pane]');
+        if(pane){
+          detail.querySelector('[data-courseware-tab]').click();
+          if(pane.focusCourseware)pane.focusCourseware(simulate);
+          else pane.dataset.simulate=simulate?'1':'0';
+        }else lessonDetail(r,detail,refreshRow,3,simulate);
+      }
+      var cwBtn=el('button',{text:'备课/审课件',onclick:function(){showCourseware(false)}});
+      var simulateBtn=el('button',{text:'模拟课堂',disabled:!r.lessonId||!r.hasPlan,onclick:function(){showCourseware(true)}});
+      var go=el('button',{class:'primary',text:'正式开课',title:SUBJ==='语文'?'需选择课型、核对并审核六环节课件':'需选择课型、完成教案和审核任务',disabled:!(r.lessonId&&r.hasPlan&&(SUBJ==='语文'||(r.practiceReady!=null?r.practiceReady:r.approvedQuestions)>0)&&!(r.pendingMaterials>0)&&(SUBJ!=='语文'||r.courseType)&&(SUBJ!=='语文'||r.coursewareApproved)),onclick:function(){
         createWeekendClassroom(r.lessonId)}});
       // Say why 开课 is grey right next to it: a tooltip is invisible on tablets and phones.
       var why=el('span',{class:'muted','data-start-reason':'1',style:'color:#b54708',text:startReason(r)});
@@ -1465,24 +1487,29 @@ function plan(){
       }}):null;
       var writingLink=r.courseType==='writing'&&r.lessonId?el('a',{class:'btn',href:'/v1/weekend-writing?lesson='+encodeURIComponent(r.lessonId),target:'_blank',rel:'noopener',text:'新窗口打开作文页'}):null;
       var writingStageBar=null;
-      if(r.courseType==='writing'){
+      function renderWritingStages(){
         var sr=r.stageReadiness&&r.stageReadiness.length?r.stageReadiness:['点名与回顾','范文导览','看图写话','技法梳理','随堂练习','课后反馈'].map(function(nm,idx){return {no:idx+1,name:nm,status:r.hasPlan?'待确认':'缺少素材',missing:[]}});
-        writingStageBar=el('div',{class:'row','aria-label':'作文六环节状态',style:'gap:6px;margin:8px 0;flex-wrap:wrap'});
+        writingStageBar.textContent='';
         sr.forEach(function(st){
           var ok=st.status==='已审核';
           var miss=st.missing&&st.missing.length?'（缺'+st.missing.join('、')+'）':'';
           writingStageBar.appendChild(el('span',{class:'tag '+(ok?'ok':'warn'),text:st.no+'.'+st.name+'：'+st.status+miss}));
         });
       }
-      var mainMaterialBtn=SUBJ==='语文'&&r.courseType!=='writing'&&(r.pendingMaterials>0)?materialReviewBtn:null;
-      var extraMaterialBtn=SUBJ==='语文'&&!(r.pendingMaterials>0)?materialReviewBtn:null;
-      var mainCwBtn=r.courseType==='writing'?null:cwBtn;
+      if(r.courseType==='writing'){
+        writingStageBar=el('div',{class:'row','aria-label':'作文六环节状态',style:'gap:6px;margin:8px 0;flex-wrap:wrap'});
+        renderWritingStages();
+      }
+      var tools=el('details',{},el('summary',{text:'更多▾'}),
+        el('div',{class:'row'},impBtn,fileIn,open,materialReviewBtn,pairedImportBtn,writingInlineBtn,writingLink,
+          SCOPED_PROGRAM?null:draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,
+          SCOPED_PROGRAM?null:cancelDebugBtn,SCOPED_PROGRAM?null:deleteBtn));
       var lessonCard=el('div',{class:'card'});
       list.appendChild(lessonCard);lessonCards.push({lessonNo:r.lessonNo,row:r,card:lessonCard});
       lessonCard.appendChild(el('div',{class:'row'},el('b',{text:'第 '+r.lessonNo+' 次'}),SCOPED_PROGRAM?null:wk,SCOPED_PROGRAM?null:un,SCOPED_PROGRAM?null:dt));
       if(writingStageBar)lessonCard.appendChild(writingStageBar);
-      lessonCard.appendChild(el('div',{class:'row'},tag,workflowSelect,titleLabel,writingInlineBtn,impBtn,fileIn,SUBJ==='语文'?null:open,mainMaterialBtn,mainCwBtn,go,why));
-      lessonCard.appendChild(el('details',{},el('summary',{text:'更多操作：AI 辅助与课堂维护'}),el('div',{class:'row'},writingLink,SCOPED_PROGRAM?null:draftBtn,SUBJ==='语文'?null:qCount,SUBJ==='语文'?null:qBtn,SUBJ==='语文'?open:null,extraMaterialBtn,pairedImportBtn,SCOPED_PROGRAM?null:cancelDebugBtn,SCOPED_PROGRAM?null:deleteBtn)));
+      lessonCard.appendChild(el('div',{class:'row'},tag,workflowSelect,titleLabel,cwBtn,simulateBtn,go,why));
+      lessonCard.appendChild(tools);
       lessonCard.appendChild(importFeedback);lessonCard.appendChild(deleteFeedback);lessonCard.appendChild(detail);
       if(planQuery.get('lesson')===String(r.lessonId)&&r.lessonId){
         selectedLessonNo=r.lessonNo;PLAN_LESSON_SELECTION[SUBJ]=selectedLessonNo;userSelectedLesson=true;
@@ -1590,7 +1617,7 @@ function plan(){
     }
     return '';
   }
-  function lessonDetail(r,box,refreshStatus,startTab){
+  function lessonDetail(r,box,refreshStatus,startTab,simulate){
     box.textContent='';
     api('/teacher/weekend/lessons/'+r.lessonId).then(function(L){
       var title=el('input',{type:'text',value:L.title}),tgt=el('textarea',{class:'s'}),plan=el('textarea',{class:'s'}),ppt=el('textarea',{class:'s'}),ex=el('textarea',{class:'s'}),cl=el('textarea',{class:'s'}),source=el('textarea',{class:'s',readonly:true,'aria-label':'导入原文'});
@@ -1598,12 +1625,14 @@ function plan(){
       function ls(t){return t.value.split('\n').map(function(x){return x.trim()}).filter(Boolean)}
       var nav=el('div',{class:'row',role:'tablist','aria-label':'教案内容分区'}),editPane=el('div'),questionPane=el('div'),originalPane=el('div'),coursewarePane=el('div');
       var panes=[editPane,questionPane,originalPane,coursewarePane],tabButtons=[],coursewareLoaded=false;
+      coursewarePane.dataset.coursewarePane='1';
+      coursewarePane.dataset.simulate=simulate?'1':'0';
       ['教案编辑','习题审核','原文核对','互动课件'].forEach(function(label,i){
         var b=el('button',{role:'tab',text:label,'aria-selected':i===0?'true':'false',onclick:function(){
           panes.forEach(function(p,j){p.hidden=i!==j;tabButtons[j].setAttribute('aria-selected',i===j?'true':'false')});
-          if(i===3&&!coursewareLoaded){coursewareLoaded=true;cwPlan(coursewarePane,r.lessonId,function(){api(scopedScheduleUrl()).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})})}
+          if(i===3&&!coursewareLoaded){coursewareLoaded=true;cwPlan(coursewarePane,r.lessonId,function(){api(scopedScheduleUrl()).then(function(d){var st=d.items.filter(function(x){return x.lessonId===r.lessonId})[0];if(st)refreshStatus(st)})},refreshStatus)}
           Array.prototype.forEach.call(panes[i].querySelectorAll('textarea'),growTextarea);
-        }});tabButtons.push(b);nav.appendChild(b);
+        }});if(i===3)b.dataset.coursewareTab='1';tabButtons.push(b);nav.appendChild(b);
       });
       box.appendChild(nav);panes.forEach(function(p,i){p.hidden=i!==0;box.appendChild(p)});if(startTab)tabButtons[startTab].click();
       originalPane.appendChild(el('p',{class:'muted',text:'原文完整保留，含阅读文章、全部题目和教师评分细则；不会整份发给学生。'}));

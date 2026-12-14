@@ -1353,16 +1353,22 @@ function cwControl(box,c,sid,opts){
 
 # Preparation editor: only the lesson-plan page needs it.
 COURSEWARE_PLAN_JS = r"""
-var CW_STAGES=[];
-function cwPlan(box,lessonId,refresh){
+function cwPlan(box,lessonId,refresh,updateLesson){
   var stageNo='',practiceNo='4',msg=el('div',{role:'status','aria-live':'polite'}),data=null,busy=false,editorBox=null,notes={},rowEls={},audioAuditOpen=false;
-  function load(){api('/teacher/weekend/lessons/'+lessonId+'/courseware').then(paint).catch(function(e){box.textContent='';box.appendChild(el('div',{class:'notice error',text:e.message}))})}
+  var base='/teacher/weekend/lessons/'+lessonId+'/courseware',applyChange,editorVersion=0,previewTimer;
+  function load(){api(base+'?summary=1').then(paint).catch(function(e){box.textContent='';box.appendChild(el('div',{class:'notice error',text:e.message}))})}
+  function readItem(it){
+    return api(base+'/item?stageNo='+Number(it.stage)+(it.page==null?'':'&page='+Number(it.page))).then(function(result){
+      if(!result.item||Number(result.item.stage)!==Number(it.stage)||result.item.page!==it.page)throw new Error('课件页已变化，请重新打开');
+      return result.item;
+    });
+  }
   function itemAt(page){return (data.items||[]).filter(function(i){return String(i.stage)===stageNo&&i.page===page})[0]}
   function paint(d){
     d=d||{};
     // AI 或网络偶尔会回一个空对象：先把缺的字段补齐再画，避免 Cannot convert undefined or null to object。
     d.templates=d.templates||[];d.kindLabels=d.kindLabels||{};d.pages=d.pages||{};d.items=d.items||[];d.stageOptions=d.stageOptions||[];d.writingImages=d.writingImages||[];
-    CW_STAGES=d.stageOptions;
+    var CW_STAGES=d.stageOptions;
     practiceNo=String(d.practiceStage||4);
     if(!CW_STAGES.length){box.appendChild(el('div',{class:'notice warn',text:'语文课型尚未选择，暂不能配置课件。请先在备课工作栏选择阅读课或作文课。'}));return}
     if(!stageNo||!CW_STAGES.some(function(x){return String(x.no)===stageNo})){stageNo=d.courseType&&d.courseType!=='math'?'2':'3';if(!CW_STAGES.some(function(x){return String(x.no)===stageNo}))stageNo=String(CW_STAGES[0].no);}
@@ -1377,7 +1383,10 @@ function cwPlan(box,lessonId,refresh){
       var grid=el('div',{style:'display:flex;flex-wrap:wrap;gap:12px'});
       images.forEach(function(x){
         var card=el('div',{style:'flex:1 1 240px;max-width:420px;padding:10px'});
-        card.appendChild(el('img',{src:x.dataUrl,alt:title,style:'width:100%;max-height:280px;object-fit:contain'}));
+        var image=el('img',{alt:title,style:'width:100%;max-height:280px;object-fit:contain'});
+        card.appendChild(image);
+        if(x.dataUrl)image.src=x.dataUrl;
+        else api(base+'/writing-image?imageId='+encodeURIComponent(x.id)).then(function(result){image.src=result.dataUrl}).catch(function(err){image.alt=err.message});
         card.appendChild(el('p',{text:'来源：'+((x.source||{}).file||'未标明')}));
         var selected=(x.targetIds||[]).slice(), options=d.writingModels||{};
         if(x.targets&&x.targets.length)card.appendChild(el('p',{text:'对应段落：'+x.targets.join('；')}));
@@ -1420,23 +1429,35 @@ function cwPlan(box,lessonId,refresh){
       rehearsalBtn.setAttribute('aria-expanded',rehearsalPanel.hidden?'false':'true');
       if(!rehearsalPanel.hidden&&rehearsalPanel.scrollIntoView)rehearsalPanel.scrollIntoView({block:'start'});
     }});
+    var previewStage=0,previewPage=0,previewVersion=0;
     function renderWholePreview(){
+      var version=++previewVersion,st=CW_STAGES[previewStage];
       wholePreviewWrap.textContent='';
-      CW_STAGES.forEach(function(st){
-        var stageItems=d.items.filter(function(it){return Number(it.stage)===Number(st.no)});
-
-        var sec=el('div',{class:'card'});
-        var stageImages=writingImageGallery(st.no);if(stageImages)sec.appendChild(stageImages);
-        sec.appendChild(el('h3',{text:'第'+st.no+'环节：'+st.name}));
-        if(!stageItems.length)sec.appendChild(el('p',{class:'notice warn',text:'缺少素材：请配置本环节内容并审核。'}));
-        stageItems.forEach(function(it){
-          sec.appendChild(el('p',{class:'muted',text:it.approved?'已审核版本（教师预览）':'已导入 · 待确认草稿（教师预览）'}));
-          var previewHost=el('div');sec.appendChild(previewHost);
-          var previewParams=(it.status==='approved'||!it.approved||(it.kind==='slide'&&!(it.approved.slides&&it.approved.slides.length)))?(it.params||it.approved):it.approved;
-          cwRender(previewHost,{kind:it.kind,params:previewParams,kindLabel:it.kindLabel||d.kindLabels[it.kind]||it.kind},{showAllSlides:true},false,true);
-        });
-        wholePreviewWrap.appendChild(sec);
+      var nav=el('div',{class:'row'});
+      CW_STAGES.forEach(function(option,index){
+        nav.appendChild(el('button',{text:option.no+'. '+option.name,disabled:index===previewStage,onclick:function(){
+          previewStage=index;previewPage=0;renderWholePreview();
+        }}));
       });
+      wholePreviewWrap.appendChild(nav);
+      var stageItems=d.items.filter(function(it){return Number(it.stage)===Number(st.no)});
+      var sec=el('div',{class:'card'});
+      var stageImages=writingImageGallery(st.no);if(stageImages)sec.appendChild(stageImages);
+      sec.appendChild(el('h3',{text:'第'+st.no+'环节：'+st.name}));
+      wholePreviewWrap.appendChild(sec);
+      if(!stageItems.length){sec.appendChild(el('p',{class:'muted',text:'本环节没有独立课件页。'}));return}
+      previewPage=Math.min(previewPage,stageItems.length-1);
+      sec.appendChild(el('div',{class:'row'},
+        el('button',{text:'上一页',disabled:previewPage===0,onclick:function(){previewPage--;renderWholePreview()}}),
+        el('span',{text:(previewPage+1)+' / '+stageItems.length}),
+        el('button',{text:'下一页',disabled:previewPage===stageItems.length-1,onclick:function(){previewPage++;renderWholePreview()}})));
+      readItem(stageItems[previewPage]).then(function(it){
+        if(version!==previewVersion||wholePreviewWrap.hidden)return;
+        sec.appendChild(el('p',{class:'muted',text:it.approved?'已审核版本（教师预览）':'已导入 · 待确认草稿（教师预览）'}));
+        var previewHost=el('div');sec.appendChild(previewHost);
+        var previewParams=(it.status==='approved'||!it.approved||(it.kind==='slide'&&!(it.approved.slides&&it.approved.slides.length)))?(it.params||it.approved):it.approved;
+        cwRender(previewHost,{kind:it.kind,params:previewParams,kindLabel:it.kindLabel||d.kindLabels[it.kind]||it.kind},{showAllSlides:true},false,true);
+      }).catch(function(err){sec.appendChild(el('p',{class:'notice error',text:err.message}))});
     }
     function generateMissingCourseware(){
       api('/teacher/weekend/lessons/'+lessonId+'/courseware/generate-all',{json:{}}).then(function(res){
@@ -1454,14 +1475,18 @@ function cwPlan(box,lessonId,refresh){
       if(busy)return;busy=true;msg.className='';msg.textContent='正在补充课件草稿…';
       generateMissingCourseware();
     }});
-    var totalSlides=0,audioCount=0;
-    d.items.forEach(function(it){
-      if(it.kind!=='slide')return;
-      var prm=it.params||it.approved||{};
-      var sls=Array.isArray(prm.slides)?prm.slides:[];
-      totalSlides+=sls.length;
-      sls.forEach(function(sl){if(sl&&sl.audioUrl)audioCount++});
-    });
+    var totalSlides,audioCount;
+    function countAudio(){
+      totalSlides=0;audioCount=0;
+      d.items.forEach(function(it){
+        if(it.kind!=='slide')return;
+        var prm=it.params||it.approved||{};
+        var sls=Array.isArray(prm.slides)?prm.slides:[];
+        totalSlides+=sls.length;
+        sls.forEach(function(sl){if(sl&&(sl.audioUrl||sl.hasAudio))audioCount++});
+      });
+    }
+    countAudio();
     var audioAuditWrap=el('div',{hidden:!audioAuditOpen});
     function renderAudioAudit(){
       audioAuditWrap.textContent='';
@@ -1472,7 +1497,14 @@ function cwPlan(box,lessonId,refresh){
       CW_STAGES.forEach(function(st){
         var entries=d.items.filter(function(it){return Number(it.stage)===Number(st.no)&&it.kind==='slide'});
         entries.forEach(function(it){
-          var prm=it.params||it.approved||{};
+            var expand=el('button',{text:'载入第'+st.no+'环节 · '+(it.page==null?'整段':'第'+(it.page+1)+'页')+'音频',onclick:function(){
+              expand.disabled=true;
+              readItem(it).then(function(full){renderAudioPage(full,expand)}).catch(function(err){expand.disabled=false;expand.textContent=err.message+'，点此重试'});
+            }});
+            panel.appendChild(expand);
+        });
+        function renderAudioPage(it,expand){
+          var prm=it.params||it.approved||{},group=el('div');
           var sls=Array.isArray(prm.slides)?prm.slides:[];
           sls.forEach(function(sl,sIdx){
             var row=el('div',{class:'card',style:'margin:8px 0;padding:10px 12px;background:#fff'});
@@ -1505,7 +1537,7 @@ function cwPlan(box,lessonId,refresh){
                 if(Array.isArray(copy.slides)&&copy.slides[sIdx]){
                   copy.slides[sIdx].audioUrl=String(reader.result||'');
                   api('/teacher/weekend/lessons/'+lessonId+'/courseware',{method:'PUT',json:{stageNo:it.stage,page:it.page,kind:it.kind,params:copy,writtenTask:!!it.writtenTask}})
-                    .then(function(updated){audioAuditOpen=true;msg.textContent='已替换第'+st.no+'环节第'+(sIdx+1)+'页音频（保存为草稿，需重新审核）';paint(updated);if(refresh)refresh()})
+                    .then(function(updated){applyChange(updated);msg.textContent='已替换第'+st.no+'环节第'+(sIdx+1)+'页音频（保存为草稿，需重新审核）'})
                     .catch(function(e){repStatus.textContent=e.message;repBtn.disabled=false});
                 }
               };
@@ -1513,9 +1545,10 @@ function cwPlan(box,lessonId,refresh){
             });
             ctrlRow.appendChild(trBtn);ctrlRow.appendChild(repBtn);ctrlRow.appendChild(repIn);ctrlRow.appendChild(repStatus);
             row.appendChild(ctrlRow);row.appendChild(audErr);row.appendChild(trBox);
-            panel.appendChild(row);
+            group.appendChild(row);
           });
-        });
+          panel.replaceChild(group,expand);
+        }
       });
       audioAuditWrap.appendChild(panel);
     }
@@ -1529,7 +1562,7 @@ function cwPlan(box,lessonId,refresh){
     var previewAllBtn=el('button',{text:'整体预览整套课件',onclick:function(){
       wholePreviewWrap.hidden=!wholePreviewWrap.hidden;
       previewAllBtn.textContent=wholePreviewWrap.hidden?'整体预览整套课件':'收起整体预览';
-      if(!wholePreviewWrap.hidden)renderWholePreview();
+      if(!wholePreviewWrap.hidden)renderWholePreview();else{previewVersion++;wholePreviewWrap.textContent=''}
     }});
     var allDrafts=d.items.filter(function(it){return it.status==='draft'});
     var approveAllStagesBtn=el('button',{class:allDrafts.length?'primary':'',disabled:!allDrafts.length,text:allDrafts.length?('一键审核全部待确认课件（'+allDrafts.length+'页）'):'全部课件已审核',onclick:function(e){
@@ -1574,27 +1607,34 @@ function cwPlan(box,lessonId,refresh){
       el('summary',{style:'cursor:pointer;list-style:none;padding:7px 12px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;font-size:14px;color:#344054',text:'更多工具 ▾'}),
       el('div',{class:'row',style:'margin-top:8px;padding:10px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#f8fafc'},
         genAllBtn));
-    var topCard=el('div',{class:'card',style:'margin:10px 0 12px;padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px'},
-      el('div',{class:'row',style:'align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap'},
-        el('div',{class:'row',style:'align-items:center;gap:8px;flex-wrap:wrap'},
+    moreTools.appendChild(el('div',{class:'row',style:'align-items:center;gap:8px;flex-wrap:wrap'},
           el('b',{style:'font-size:15px;color:#0f172a',text:'导入 / 更新课件包'}),
           pickFileBtn,preparedFile,fileLabel,
           el('label',{class:'row',style:'font-size:13px;color:#475467;gap:4px;cursor:pointer'},replacePrepared,el('span',{text:'替换对应页并保留上一版'})),
-          preparedImport),
-        el('div',{class:'row',style:'align-items:center;gap:8px;flex-wrap:wrap'},
-          approveAllStagesBtn,previewAllBtn,rehearsalBtn,
-          (d.subject==='语文'||totalSlides>0)?audioAuditBtn:null,
-          moreTools)),
-      el('div',{class:'muted',style:'margin-top:6px;font-size:12px',text:'提示：这里只用于补传课件包（不动教案与课堂记录）；若需导入含教案和习题的整包，请回到课次列表点“导入教案/整包”。'}));
+          preparedImport,approveAllStagesBtn,audioAuditBtn,
+      el('div',{class:'muted',style:'margin-top:6px;font-size:12px',text:'提示：这里只用于补传课件包（不动教案与课堂记录）；若需导入含教案和习题的整包，请回到课次列表点“更多▾”中的“导入教案/整包”。'})));
+    var topCard=el('div',{class:'card row'},previewAllBtn,rehearsalBtn,moreTools);
     box.appendChild(topCard);
     box.appendChild(audioAuditWrap);
     box.appendChild(wholePreviewWrap);
     box.appendChild(rehearsalPanel);
+    box.focusCourseware=function(simulate){
+      if(simulate&&rehearsalPanel.hidden)rehearsalBtn.click();
+      else (simulate?rehearsalPanel:topCard).scrollIntoView({block:'start'});
+    };
+    if(box.dataset.simulate==='1'){box.dataset.simulate='0';box.focusCourseware(true)}
     if(typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('view')==='preview'&&!box.dataset.previewOpened&&String(lessonId)===new URLSearchParams(location.search||'').get('lesson')){
       box.dataset.previewOpened='1';previewAllBtn.click();wholePreviewWrap.scrollIntoView({block:'start'});
     }
     var stageTabs=el('div',{class:'row','aria-label':d.subject==='语文'?'六环节课件状态':'各环节课件状态',style:'margin:8px 0 10px;gap:8px;flex-wrap:wrap'});
-    CW_STAGES.forEach(function(st){
+    var stageBody=el('div'),updateRow;
+    box.appendChild(stageTabs);box.appendChild(stageBody);
+    var tabButtons=CW_STAGES.map(function(st){
+      var button=el('button',{type:'button',onclick:function(){selectStage(String(st.no))}});
+      stageTabs.appendChild(button);
+      return button;
+    });
+    function updateTab(st,index){
       var server=(d.stageReadiness||[]).filter(function(x){return String(x.no)===String(st.no)})[0];
       var entries=d.items.filter(function(it){return Number(it.stage)===Number(st.no)});
       var draftCnt=entries.filter(function(it){return it.status==='draft'}).length;
@@ -1602,17 +1642,38 @@ function cwPlan(box,lessonId,refresh){
       var local=!entries.length?'未配置':draftCnt?('待审 '+draftCnt):(approved===entries.length?'已审核':'待确认');
       var label=server?server.status:local;
       var active=String(st.no)===String(stageNo);
-      stageTabs.appendChild(el('button',{
-        type:'button',
-        class:active?'primary':'',
-        style:'padding:7px 13px;border-radius:999px;font-size:13px;'+(active?'':'background:#fff;border:1px solid '+(draftCnt?'#f59e0b':'#d0d5dd')+';color:'+(draftCnt?'#b45309':'#344054')),
-        text:st.no+'. '+st.name+' · '+label,
-        onclick:function(){stageNo=String(st.no);paint(data)}
-      }));
-    });
-    box.appendChild(stageTabs);
+      var button=tabButtons[index];
+      button.className=active?'primary':'';
+      button.setAttribute('aria-pressed',String(active));
+      button.style.cssText='padding:7px 13px;border-radius:999px;font-size:13px;'+(active?'':'background:#fff;border:1px solid '+(draftCnt?'#f59e0b':'#d0d5dd')+';color:'+(draftCnt?'#b45309':'#344054'));
+      button.textContent=st.no+'. '+st.name+' · '+label;
+    }
+    function selectStage(next){
+      if(busy||next===stageNo)return;
+      stageNo=next;CW_STAGES.forEach(updateTab);renderStage(stageBody);
+    }
+    applyChange=function(result){
+      var current=result.items[0],state=result.summary;
+      d.items=d.items.filter(function(it){return Number(it.stage)!==result.stageNo||it.page!==result.page});
+      if(current)d.items.push(current);
+      d.items.sort(function(left,right){return left.stage-right.stage||(left.page==null?-1:left.page)-(right.page==null?-1:right.page)});
+      Object.assign(d,state);
+      approveAllStagesBtn.disabled=!state.draftCount;
+      approveAllStagesBtn.className=state.draftCount?'primary':'';
+      approveAllStagesBtn.textContent=state.draftCount?'一键审核全部待确认课件（'+state.draftCount+'页）':'全部课件已审核';
+      CW_STAGES.forEach(updateTab);
+      if(String(result.stageNo)===stageNo)updateRow(result.page);
+      countAudio();
+      if(audioAuditOpen&&(!current||current.kind==='slide'))renderAudioAudit();
+      if(!audioAuditOpen)audioAuditBtn.textContent='🎧 核对音频配套（'+audioCount+'/'+totalSlides+'）';
+      if(!wholePreviewWrap.hidden&&Number(CW_STAGES[previewStage].no)===result.stageNo)renderWholePreview();
+      if(updateLesson)updateLesson(state);
+    };
+    CW_STAGES.forEach(updateTab);renderStage(stageBody);
+    function renderStage(box){
+    editorVersion++;clearTimeout(previewTimer);box.textContent='';
     var stageSel=el('select',{'aria-label':'环节',style:'display:none'});CW_STAGES.forEach(function(x){stageSel.appendChild(el('option',{value:x.no,text:'第'+x.no+'环节：'+x.name+((d.pages[String(x.no)]||[]).length?'（'+(d.pages[String(x.no)]||[]).length+' 项）':'')}))});
-    stageSel.value=stageNo;stageSel.onchange=function(){stageNo=stageSel.value;paint(data)};
+    stageSel.value=stageNo;stageSel.onchange=function(){selectStage(stageSel.value)};
     var currentImages=writingImageGallery(stageNo,true);if(currentImages)box.appendChild(currentImages);
     var pages=d.pages[stageNo]||[],list=pages.length?pages.map(function(x,i){return {page:i,text:x}}):(stageNo===practiceNo?[]:[{page:null,text:'整个环节'}]);
     if(stageNo===practiceNo&&itemAt(null))list.unshift({page:null,text:'整个环节（原有课件）'});
@@ -1641,7 +1702,7 @@ function cwPlan(box,lessonId,refresh){
       approveBatch(+stageNo,todo.length,e&&e.target);
     }});
     var actionRow=el('div',{class:'row',style:'align-items:center;justify-content:space-between;margin:4px 0 8px'},
-      el('div',{class:'row',style:'align-items:center;gap:8px'},stageSel,approveAll),
+      el('details',{},el('summary',{text:'更多▾'}),stageSel,approveAll),
       (stageNo!==practiceNo&&d.subject!=='语文')?el('details',{},
         el('summary',{style:'cursor:pointer;list-style:none;padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font-size:13px;color:#475467',text:'AI 批量生成 ▾'}),
         el('div',{class:'row',style:'margin-top:6px;padding:8px 10px;border:1px solid #e4e7ec;border-radius:8px;background:#f8fafc;gap:8px'},
@@ -1651,13 +1712,27 @@ function cwPlan(box,lessonId,refresh){
     if(d.subject==='语文')box.appendChild(host);
     host.appendChild(actionRow);
     box.appendChild(msg);
+    var auditNotice=el('div',{class:'notice warn',style:'margin:10px 0;white-space:normal'});
+    function updateAudit(){
     if(stageNo==='3'&&d.qualityAudit){
       var audit=d.qualityAudit;
-      box.appendChild(el('div',{class:'notice warn',style:'margin:10px 0;white-space:normal',
-        text:'课件逐页体检：共 '+audit.totalPages+' 页，已配置 '+audit.configured+' 页，发现明确问题 '+audit.flagged+' 页。全部仍须与原题逐页人工核对；机器未报警不等于验收通过。'}));
+      auditNotice.textContent='课件逐页体检：共 '+audit.totalPages+' 页，已配置 '+audit.configured+' 页，发现明确问题 '+audit.flagged+' 页。全部仍须与原题逐页人工核对；机器未报警不等于验收通过。';
     }
+    }
+    if(stageNo==='3'&&d.qualityAudit){box.appendChild(auditNotice);updateAudit()}
     var rows=el('div'),editor=el('div');host.appendChild(rows);box.appendChild(editor);editorBox=editor;notes={};rowEls={};
-    list.forEach(function(x){
+    list.forEach(renderRow);
+    updateRow=function(page){
+      var old=rowEls[String(page)],target=list.filter(function(entry){return entry.page===page})[0];
+      if(!target||!old||(!itemAt(page)&&(target.orphan||page===null&&stageNo===practiceNo))){renderStage(stageBody);return}
+      if(editor.dataset.page===String(page)){editorVersion++;clearTimeout(previewTimer);editor.textContent=''}
+      renderRow(target);
+      var count=list.filter(function(entry){var item=itemAt(entry.page);return item&&item.status==='draft'}).length;
+      approveAll.disabled=!count;approveAll.className=count?'primary':'';
+      approveAll.textContent=count?'全部草稿审核通过（本环节 '+count+' 页）':'全部草稿审核通过';
+      updateAudit();
+    };
+    function renderRow(x){
       var it=itemAt(x.page),tag=!it?['','未生成']:x.orphan?['warn','历史残留 · 建议删除']:it.status==='approved'?['ok','已审核']:it.approved?['warn','已审核·有新草稿']:['warn','待审核草稿'];
       var line=el('div',{class:'item',style:'align-items:center;gap:8px'},el('span',{class:'t'},el('b',{text:(x.page==null?'':'第'+(x.page+1)+'页：')+x.text}),
         el('div',{class:'row'},el('span',{class:'tag '+tag[0],text:tag[1]}),it?el('span',{class:'muted',text:(d.kindLabels[it.kind]||'课件')+(it.writtenTask?' · 含学生作答题':'')}):null)));
@@ -1675,8 +1750,12 @@ function cwPlan(box,lessonId,refresh){
         if(busy){note.className='notice warn';note.textContent='正在处理另一页，请等它完成后再点。';return}
         var btn=e&&e.target;if(btn){btn.disabled=true;btn.textContent='审核中…'}
         note.className='notice';note.textContent='正在审核这一页，请稍候…';
-        run([x],function(y){return api('/teacher/weekend/lessons/'+lessonId+'/courseware/approve',{json:{stageNo:+stageNo,page:y.page}})},'审核',function(ok){
-          if(!ok&&btn){btn.disabled=false;btn.textContent='审核通过'}
+        busy=true;
+        api(base+'/approve',{json:{stageNo:+stageNo,page:x.page}}).then(function(result){
+          busy=false;applyChange(result);msg.textContent='本页已审核通过';
+        }).catch(function(err){
+          busy=false;note.className='notice error';note.textContent=err.message;
+          if(btn){btn.disabled=false;btn.textContent='审核通过'}
         });
       }}));
       var moreBtns=[];
@@ -1703,17 +1782,33 @@ function cwPlan(box,lessonId,refresh){
           .then(function(r){msg.textContent='已存为模板：'+r.name}).catch(function(e){msg.textContent=e.message});
       }}));
       moreBtns.push(el('button',{text:'套用模板',onclick:function(){pickTemplate(x)}}));
-      if(it)moreBtns.push(el('button',{text:'删除',onclick:function(){if(confirm('删除这一页的课件？'))api('/teacher/weekend/lessons/'+lessonId+'/courseware/remove',{json:{stageNo:+stageNo,page:x.page}}).then(function(d2){paint(d2);if(refresh)refresh()}).catch(function(e){msg.textContent=e.message})}}));
+      if(it)moreBtns.push(el('button',{text:'删除',onclick:function(){
+        if(busy||!confirm('删除这一页的课件？'))return;
+        busy=true;api('/teacher/weekend/lessons/'+lessonId+'/courseware/remove',{json:{stageNo:+stageNo,page:x.page}})
+          .then(function(result){busy=false;applyChange(result);msg.textContent='本页课件已删除'}).catch(function(e){busy=false;msg.textContent=e.message});
+      }}));
       var moreBox=el('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
       moreBtns.forEach(function(b){moreBox.appendChild(b)});
       var moreMenu=el('details',{style:'display:inline-block'},
         el('summary',{style:'cursor:pointer;list-style:none;padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font-size:13px;color:#475467',text:'更多 ▾'}),
         moreBox);
       line.appendChild(moreMenu);
-      rows.appendChild(line);line.appendChild(note);rowEls[String(x.page)]=line;
-    });
+      var old=rowEls[String(x.page)];
+      if(old)rows.replaceChild(line,old);else rows.appendChild(line);
+      line.appendChild(note);rowEls[String(x.page)]=line;
+    }
+    }
   }
   function openEditor(x,it){
+    var version=++editorVersion;
+    clearTimeout(previewTimer);
+    editorBox.dataset.page=String(x.page);
+    editorBox.textContent='正在读取课件…';
+    if(!it){showEditor(x,it);return}
+    readItem(it).then(function(full){if(version===editorVersion)showEditor(x,full)})
+      .catch(function(err){if(version===editorVersion)editorBox.textContent=err.message});
+  }
+  function showEditor(x,it){
     try{
       edit(editorBox,x,it);
       var target=rowEls[String(x.page)];
@@ -1734,6 +1829,7 @@ function cwPlan(box,lessonId,refresh){
     }
   }
   function pickTemplate(x){
+    editorVersion++;clearTimeout(previewTimer);
     editorBox.textContent='';
     var card=el('div',{class:'card'}),listBox=el('div');
     card.appendChild(el('h2',{text:'套用本校模板（'+(x.page==null?'整个环节':'第'+(x.page+1)+'页')+'）'}));
@@ -1855,7 +1951,11 @@ function cwPlan(box,lessonId,refresh){
     var form=el('div');card.appendChild(form);card.appendChild(preview);
     function input(v){var n=el('input',{type:'text'});n.value=v==null?'':String(v);return n}
     function area(v){var n=el('textarea');n.value=v||'';return n}
-    function fieldTo(host,key,label,node){fields[key]=node;host.appendChild(el('label',{class:'field'},el('span',{text:label}),node));node.addEventListener('input',show);node.addEventListener('change',show)}
+    function debouncePreview(){
+      clearTimeout(previewTimer);
+      previewTimer=setTimeout(show,250);
+    }
+    function fieldTo(host,key,label,node){fields[key]=node;host.appendChild(el('label',{class:'field'},el('span',{text:label}),node));node.addEventListener('input',debouncePreview);node.addEventListener('change',debouncePreview)}
     function field(key,label,node){fieldTo(form,key,label,node)}
     function sel(opts,v){var n=el('select');opts.forEach(function(o){n.appendChild(el('option',{value:o[0],text:o[1]}))});n.value=String(v);return n}
     function build(){
@@ -1941,7 +2041,7 @@ function cwPlan(box,lessonId,refresh){
             scard.appendChild(hdr);
             var hIn=input(sl.heading||''),subIn=input(sl.subtitle||''),bIn=area((sl.body||[]).join('\n')),hlIn=input(sl.highlight||''),alIn=input(sl.audioLabel||''),atIn=area(sl.audioText||''),auIn=input(sl.audioUrl||'');
             [['页标题',hIn,function(){sl.heading=hIn.value}],['副标题',subIn,function(){sl.subtitle=subIn.value}],['正文段落（每行一段，可用 ==重点== 高亮）',bIn,function(){sl.body=lines(bIn)}],['重点／答题模板（高亮框）',hlIn,function(){sl.highlight=hlIn.value}],['配音标题',alIn,function(){sl.audioLabel=alIn.value}],['逐字朗读原稿（核对音频用）',atIn,function(){sl.audioText=atIn.value}],['真人音频链接或 data:audio URL',auIn,function(){sl.audioUrl=auIn.value}]].forEach(function(row){
-              var fn=function(){row[2]();show()};row[1].addEventListener('input',fn);row[1].addEventListener('change',fn);
+              var fn=function(){row[2]();debouncePreview()};row[1].addEventListener('input',fn);row[1].addEventListener('change',fn);
               scard.appendChild(el('label',{class:'field'},el('span',{text:row[0]}),row[1]));
             });
             var mp3In=el('input',{type:'file',accept:'audio/mpeg,audio/mp3,audio/*',hidden:true});
@@ -2035,6 +2135,7 @@ function cwPlan(box,lessonId,refresh){
       return v;
     }
     function show(){
+      clearTimeout(previewTimer);
       var v=collect(),title=el('b',{text:'预览（教师视角，含答案）'}),view=el('div');preview.textContent='';preview.appendChild(el('div',{class:'row',style:'justify-content:space-between'},title,el('span',{class:'tag',text:cwPreviewFigureTag(kind,v)})));preview.appendChild(view);
       if(kind==='slide'){
         previewState.slideIndex=Math.max(0,Math.min((v.slides||[]).length-1,Number(previewState.slideIndex||0)));
@@ -2060,7 +2161,7 @@ function cwPlan(box,lessonId,refresh){
       if(busy)return;
       var params;try{params=collect()}catch(e){m2.textContent='无法保存：'+(e.message||'请检查课件内容');return}
       busy=true;save.disabled=true;save.textContent='正在保存…';m2.textContent='正在保存，请稍候，完成后仍需审核。';
-      api('/teacher/weekend/lessons/'+lessonId+'/courseware',{method:'PUT',json:{stageNo:+stageNo,page:x.page,kind:kind,params:params,writtenTask:task.checked}}).then(function(d){busy=false;paint(d);msg.textContent='第'+(x.page==null?'整个环节':(x.page+1)+'页')+'课件已保存为草稿，请核对后点击审核通过。'}).catch(function(e){busy=false;save.disabled=false;save.textContent='保存修改（需重新审核）';m2.textContent='保存未确认：'+e.message+'。请检查后重试。'})
+      api('/teacher/weekend/lessons/'+lessonId+'/courseware',{method:'PUT',json:{stageNo:+stageNo,page:x.page,kind:kind,params:params,writtenTask:task.checked}}).then(function(d){busy=false;applyChange(d);msg.textContent='第'+(x.page==null?'整个环节':(x.page+1)+'页')+'课件已保存为草稿，请核对后点击审核通过。'}).catch(function(e){busy=false;save.disabled=false;save.textContent='保存修改（需重新审核）';m2.textContent='保存未确认：'+e.message+'。请检查后重试。'})
     }});
     card.appendChild(el('div',{class:'row'},save));card.appendChild(m2);
     if(it&&it.writtenTaskPreview)card.appendChild(el('details',{},el('summary',{text:'学生书面作答题（勾选后审核时生成）'}),el('pre',{style:'white-space:pre-wrap;font:inherit',text:it.writtenTaskPreview.stem}),el('pre',{style:'white-space:pre-wrap;font:inherit;color:#667085',text:'参考答案（仅老师可见）：'+it.writtenTaskPreview.reference})));
