@@ -96,9 +96,9 @@ def _build_prompts(
 ) -> tuple[str, str]:
     """生成系统提示与用户提示."""
     sys_prompt = (
-        f"你是一名温暖、专业的小学{grade}年级{subject}辅导AI导师。请用亲切耐心的语气，"
-        f"围绕知识点【{target_name}】启发学生自主思考。解答要通俗生动、层层递进，严禁直接照抄答案，"
-        f"多用启发式提问引导，字数在150-250字之间。"
+        f"你是一名温暖、专业的小学{grade}年级{subject}自主练习引导教练。请用亲切耐心的语气，"
+        f"围绕知识点【{target_name}】启发使用者自主思考。严禁直接给出最终答案、完整算式或完整解题步骤，"
+        f"只允许提供思路提示、追问和下一步动作建议，字数在120-200字之间。"
     )
 
     kind_desc = {
@@ -155,9 +155,9 @@ def _get_target_fallback_hint(subject: str, target_name: str, grade: int, prompt
     if "工程" in t_name or "效率" in t_name or "合修" in t_name or "合作" in t_name:
         hints = {
             "life_example": f"【生活中的类比】好比两个人一起打扫卫生：一个人单干需要20分钟，两个人合干肯定比20分钟更快！绝不能把时间直接加成50分钟。把整个打扫任务当成‘1’，每个人每分钟干几分之几，合起来就是合作总效率。",
-            "why_step": f"【为什么要规范步骤】工程问题标准三步法：①把工作总量看作单位‘1’；②分别写出每人工作效率 1/工作时间；③两队合做时间 = 1 ÷ (效率之和)。步骤清晰，才能彻底避免把时间直接相加的直觉错误。",
-            "common_pitfall": f"【避坑法宝】最容易踩的坑是‘把合作时间算成了两队时间的和或平均数’！切记：合作干活，合修天数一定比任何一个人单独做都要少！",
-            "free": f"【学习锦囊】牢记工程问题三大核心：总量设为1、效率是倒数、合做用和除。合作时间 = 1 ÷ (1/甲天数 + 1/乙天数)。",
+            "why_step": f"【为什么要拆解步骤】先想一想可以把总任务看成什么，再分别找出每队每天完成总量的几分之几，最后把两部分合起来想。",
+            "common_pitfall": f"【避坑提示】最容易把合作天数误当成两队天数的和或平均数！先比较一下：两个人一起做，时间应该比单人更长还是更短？",
+            "free": f"【思路引导】遇到工程问题，先别急着套公式：第一步试着设总量为‘1’，分别写出各队的效率，再想合做效率怎么表示。",
         }
         return hints.get(prompt_kind, hints["free"])
 
@@ -197,6 +197,11 @@ def ask_self_study_tutor(
     kind = prompt_kind if prompt_kind in VALID_PROMPT_KINDS else "free"
     fallback_hint = _get_target_fallback_hint(subject, target_name, grade, kind)
 
+    # 0. 先对 fallback_hint 过 H2 护栏
+    from changying.services.tool_coach import sanitize_coach_text
+
+    safe_fallback, _ = sanitize_coach_text(fallback_hint)
+
     # 1. 检查家长 AI 授权
     try:
         school_id = int(getattr(user, "school_id", 0) or 0)
@@ -214,7 +219,8 @@ def ask_self_study_tutor(
         return {
             "available": False,
             "reason": "家长未开启 AI 学习辅导授权或当前未被许可",
-            "fallbackHint": fallback_hint,
+            "fallbackHint": safe_fallback,
+            "h2Guarded": True,
             "promptKind": kind,
         }
 
@@ -231,7 +237,8 @@ def ask_self_study_tutor(
         return {
             "available": False,
             "reason": "今日 AI 辅导次数已达上限或操作过于频繁，请稍后再试",
-            "fallbackHint": fallback_hint,
+            "fallbackHint": safe_fallback,
+            "h2Guarded": True,
             "promptKind": kind,
         }
 
@@ -242,7 +249,8 @@ def ask_self_study_tutor(
             return {
                 "available": False,
                 "reason": "系统暂未配置 AI 接口密钥",
-                "fallbackHint": fallback_hint,
+                "fallbackHint": safe_fallback,
+                "h2Guarded": True,
                 "promptKind": kind,
             }
         base_url, api_key, model = cfg
@@ -251,25 +259,29 @@ def ask_self_study_tutor(
         return {
             "available": False,
             "reason": "AI 配置读取异常",
-            "fallbackHint": fallback_hint,
+            "fallbackHint": safe_fallback,
+            "h2Guarded": True,
             "promptKind": kind,
         }
 
-    # 4. 发起 AI 调用
+    # 4. 发起 AI 调用（强制过 H2 确定性输出护栏）
     try:
         sys_prompt, user_prompt = _build_prompts(subject, target_name, grade, kind, query)
         answer = _request_ai(base_url, api_key, model, sys_prompt, user_prompt)
         if answer:
+            safe_answer, guarded = sanitize_coach_text(answer, fallback=safe_fallback)
             return {
                 "available": True,
-                "answer": answer,
+                "answer": safe_answer,
+                "h2Guarded": guarded,
                 "promptKind": kind,
             }
         else:
             return {
                 "available": False,
-                "reason": "模型服务未返回有效解答",
-                "fallbackHint": fallback_hint,
+                "reason": "模型服务未返回有效提示",
+                "fallbackHint": safe_fallback,
+                "h2Guarded": True,
                 "promptKind": kind,
             }
     except Exception as exc:
@@ -277,6 +289,7 @@ def ask_self_study_tutor(
         return {
             "available": False,
             "reason": "网络请求超时或模型响应异常",
-            "fallbackHint": fallback_hint,
+            "fallbackHint": safe_fallback,
+            "h2Guarded": True,
             "promptKind": kind,
         }

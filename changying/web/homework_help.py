@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -498,12 +499,20 @@ def install_homework_help(implementation: Any) -> APIRouter:
                 knowledge_point=recorded.get("knowledge", ""), question_text=row["question_text"],
                 verify_status=recorded.get("verify", "skipped"),
             )
-        return student_help_json(own_help(db, u, help_id))
+        payload = student_help_json(own_help(db, u, help_id))
+        if os.getenv("LEGACY_TEACHING_PUBLIC_ACCESS", "0") != "1":
+            from changying.services.tool_coach import sanitize_help_payload_for_h2
+            return sanitize_help_payload_for_h2(payload)
+        return payload
 
     @router.get("/student/homework/help/{help_id}")
     def get_help(help_id: int, u: Any = Depends(current_user), db: Any = Depends(get_db)):
         need(u, "student")
-        return student_help_json(own_help(db, u, help_id))
+        payload = student_help_json(own_help(db, u, help_id))
+        if os.getenv("LEGACY_TEACHING_PUBLIC_ACCESS", "0") != "1":
+            from changying.services.tool_coach import sanitize_help_payload_for_h2
+            return sanitize_help_payload_for_h2(payload)
+        return payload
 
     @router.post("/student/homework/help/{help_id}/progress")
     def progress(help_id: int, b: ProgressBody, u: Any = Depends(current_user), db: Any = Depends(get_db)):

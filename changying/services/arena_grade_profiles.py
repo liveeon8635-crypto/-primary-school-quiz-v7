@@ -14,9 +14,9 @@
 - G4 进阶过渡型（9~10 岁，g4_bridge）：
   - 可选题干伴读；数学配备紧凑快捷符号条；英语/语文采用拼块 + 首字母轻键盘混合过渡；
   - 语文微写作 60~80 字并配好词锦囊胶囊；单题限时 22s，听力限播 2 遍。
-- G5–G6 高阶冲刺型（10~12 岁，g56_mastery）：
+- G5–G6 高阶进阶型（10~12 岁，g56_mastery）：
   - 全键盘精准输入（严判单复数/时态/古诗字形/假分数与小数）；
-  - 语文微写作 80~120 字严判立意与修辞；标准应试限时 20s，听力限播 2 遍。
+  - 语文微写作 80~120 字严判立意与修辞；标准限时 20s，听力限播 2 遍。
 """
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ GRADE_THEMES: dict[int, dict[str, str]] = {
     },
     9: {
         "mathTitle": "初中数学人教版知识地图（九年级·二次函数圆与中考三轮总复习）",
-        "englishTitle": "初中英语人教版知识地图（九年级·中考一轮二轮三轮冲刺）",
+        "englishTitle": "初中英语人教版知识地图（九年级·综合一轮二轮三轮练习）",
         "chineseTitle": "初中语文统编版知识地图（九年级·中考一轮基础与读写专题）",
     },
 }
@@ -338,8 +338,8 @@ def get_age_interaction_profile(grade: int) -> dict[str, Any]:
             "grade": 5,
             "gradeLabel": "五年级",
             "tier": "g56_mastery",
-            "tierLabel": "五年级·高阶冲刺型（全键盘精准输入 + 综合推理 + 应试限时）",
-            "tierShortLabel": "高阶冲刺模式",
+            "tierLabel": "五年级·高阶进阶型（全键盘精准输入 + 综合推理 + 限时自查）",
+            "tierShortLabel": "高阶进阶模式",
             "stemReadAloud": False,
             "stemReadAloudDefault": False,
             "optionReadAloud": False,
@@ -366,8 +366,8 @@ def get_age_interaction_profile(grade: int) -> dict[str, Any]:
             "stage": "primary",
             "stageLabel": "小学",
             "tier": "g56_mastery",
-            "tierLabel": "六年级·小升初毕业冲刺型（全键盘严判 + 跨时态/文言/几何压轴限时）",
-            "tierShortLabel": "小升初冲刺模式",
+            "tierLabel": "六年级·小学毕业进阶型（全键盘严判 + 跨时态/文言/几何综合限时）",
+            "tierShortLabel": "毕业进阶模式",
             "stemReadAloud": False,
             "stemReadAloudDefault": False,
             "optionReadAloud": False,
@@ -421,8 +421,8 @@ def get_age_interaction_profile(grade: int) -> dict[str, Any]:
         "stage": "junior",
         "stageLabel": "初中",
         "tier": "g9_zhongkao",
-        "tierLabel": "九年级·中考三轮冲刺型（全键盘严判 + 一轮基础/二轮专题/三轮全真模拟）",
-        "tierShortLabel": "中考冲刺模式",
+        "tierLabel": "九年级·三轮综合进阶型（全键盘严判 + 一轮基础/二轮专题/三轮综合自查）",
+        "tierShortLabel": "三轮进阶模式",
         "stemReadAloud": False,
         "stemReadAloudDefault": False,
         "optionReadAloud": False,

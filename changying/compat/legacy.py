@@ -658,6 +658,7 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     from changying.web.store_pages import install_store_pages
     from changying.web.tool_accounts_views import install_tool_account_views
     from changying.web.tool_billing_views import install_tool_billing_views
+    from changying.web.tool_coach_views import install_tool_coach_views
     install_billed_ai_router(implementation)
     install_marketplace_views(implementation)
     install_store_pages(implementation)
@@ -666,6 +667,7 @@ def apply_legacy_compatibility(implementation: ModuleType, *, asset_version: str
     install_compliance_views(implementation)
     install_tool_account_views(implementation)
     install_tool_billing_views(implementation)
+    install_tool_coach_views(implementation)
     # Keep last so it wraps every V1/Classic HTML response installed above.
     install_v1_html_etag(implementation.app)
 

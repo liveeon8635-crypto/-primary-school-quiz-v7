@@ -308,7 +308,7 @@ def confirm_consent_token(
     expected_student_id: int | None = None,
 ) -> dict[str, Any]:
     """Atomically consume a one-time token for the logged-in linked parent."""
-    if getattr(parent_user, "role", "") != "parent":
+    if getattr(parent_user, "role", "") not in ("parent", "buyer"):
         raise HTTPException(403, "仅已登录的家长账号可确认监护人授权")
     tables = register_guardian_consent_tables(implementation)
     tokens_t, consents_t, audits_t = tables["tokens"], tables["consents"], tables["audits"]

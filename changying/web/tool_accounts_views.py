@@ -6,6 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from changying.services.guardian_consent import confirm_consent_token, create_consent_token
 
 from changying.services.tool_accounts import (
     TOOL_ROLES,
@@ -94,6 +97,36 @@ def install_tool_account_views(implementation: Any) -> Any:
             password=body.password,
         )
         return {"ok": True, "learner": item}
+
+    @router.post("/buyers/learners/{learner_id}/ai-consent")
+    def api_buyer_learner_ai_consent(
+        learner_id: int,
+        u: Any = Depends(current_user),
+        db: Any = Depends(get_db),
+    ):
+        need(u, "buyer")
+        own = db.execute(
+            select(tables["buyer_learners"]).where(
+                tables["buyer_learners"].c.buyer_user_id == int(u.id),
+                tables["buyer_learners"].c.learner_user_id == int(learner_id),
+                tables["buyer_learners"].c.active == True,
+            )
+        ).first()
+        if own is None:
+            raise HTTPException(403, "仅可为本购买方名下的自定使用者开启 AI 引导授权")
+        tok = create_consent_token(
+            db,
+            implementation,
+            teacher=u,
+            student_id=int(learner_id),
+        )
+        return confirm_consent_token(
+            db,
+            implementation,
+            raw_token=tok["token"],
+            parent_user=u,
+            expected_student_id=int(learner_id),
+        )
 
     @router.get("/buyers/entitlements")
     def api_list_buyer_entitlements(u: Any = Depends(current_user), db: Any = Depends(get_db)):

@@ -536,9 +536,40 @@ def install_pack_for_school(
     }
 
 
+def install_practice_pack_for_buyer(
+    pack_code: str,
+    *,
+    buyer_user_id: int,
+) -> dict[str, Any]:
+    """Load and validate a practice resource pack without writing TeachingProgram/TeachingLesson/school_id."""
+    manifest = load_pack_manifest(pack_code)
+    if manifest is None:
+        raise HTTPException(404, f"未找到练习资源包：{pack_code}")
+    items = []
+    for idx, lesson in enumerate(manifest.get("lessons") or [], start=1):
+        items.append(
+            {
+                "unitNo": int(lesson.get("lessonNo") or idx),
+                "title": str(lesson.get("title") or f"练习单元 {idx}"),
+                "subject": str(lesson.get("subject") or manifest.get("subject") or ""),
+                "practiceCount": len(lesson.get("practiceQuestions") or lesson.get("questions") or []),
+            }
+        )
+    return {
+        "ok": True,
+        "buyerUserId": int(buyer_user_id),
+        "packCode": pack_code,
+        "title": str(manifest.get("title") or pack_code),
+        "unitCount": len(items),
+        "units": items,
+        "wroteTeachingSchedule": False,
+    }
+
+
 __all__ = [
     "PACKS_ROOT",
     "install_pack_for_school",
+    "install_practice_pack_for_buyer",
     "list_disk_packs",
     "load_pack_manifest",
 ]
