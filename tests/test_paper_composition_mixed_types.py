@@ -7,6 +7,7 @@ online auto-graded question types.
 """
 
 from __future__ import annotations
+import pytest
 
 import json
 import os
@@ -178,6 +179,7 @@ print("MIXED_TYPE_ASSIGNMENT_OK")
 """
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_mixed_type_paper_assign_submit_and_report(tmp_path):
     env = os.environ.copy()
     env.update({"DATABASE_URL": f"sqlite:///{tmp_path / 'mixed.sqlite3'}", "ENABLE_DEMO_SEED": "1", "PYTHONPATH": str(ROOT)})

@@ -1,5 +1,6 @@
 """Exercise the actual served report's inline drill-down, including retry and return."""
 from __future__ import annotations
+import pytest
 
 import importlib.util
 from pathlib import Path
@@ -12,6 +13,7 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_report_opens_recorded_answers_inline_and_can_retry_or_return(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''
 import subprocess

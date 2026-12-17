@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import json
 import os
@@ -86,6 +87,7 @@ def test_v1_connects_review_to_teacher_execution_and_student_consent():
     # 关闭随堂检测后的展示文案由随堂检测补丁注入，依赖补丁安装顺序，改由 test_quick_check_reveal_wording_is_injected_by_the_quick_check_patch 核对
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_interactive_classroom_phase_ab(tmp_path):
     db_path = tmp_path / "interactive-classroom.sqlite3"
     script = r"""

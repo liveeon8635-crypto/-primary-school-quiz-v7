@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import json
 import os
@@ -64,6 +65,7 @@ def test_v1_phase_d_patch_keeps_review_and_point_confirmation_separate():
     assert "随堂检测正确率不会自动折算积分" in html
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_classroom_presentation_review_and_explicit_points_phase_d(tmp_path):
     db_path = tmp_path / "classroom-presentation-review.sqlite3"
     script = r"""

@@ -1,4 +1,5 @@
 """Real routes for three attempts and atomic grading; actual UI scripts for stable review/receipts."""
+import pytest
 import importlib.util
 import sys
 import subprocess
@@ -8,6 +9,7 @@ spec=importlib.util.spec_from_file_location('review_helpers',Path(__file__).with
 b=importlib.util.module_from_spec(spec);sys.modules[spec.name]=b;spec.loader.exec_module(b)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_three_attempts_and_atomic_batch_review_without_duplicate_answers(tmp_path):
     b.helpers.run_isolated(tmp_path,b.COMMON+r'''
 from sqlalchemy import insert

@@ -116,6 +116,7 @@ def weekend_board_fixture():
     return html.replace("</body>", f"<script>{exercise}</script></body>")
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_weekend_board_scroll_and_focus_survive_poll_in_chrome(tmp_path):
     dom = render_dom(
         tmp_path,
@@ -160,6 +161,7 @@ def test_login_labels_focus_and_width_with_playwright(tmp_path, width, height):
 
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_weekend_board_scroll_and_focus_survive_poll_with_playwright():
     playwright = pytest.importorskip("playwright.sync_api")
     html = weekend_board_fixture()

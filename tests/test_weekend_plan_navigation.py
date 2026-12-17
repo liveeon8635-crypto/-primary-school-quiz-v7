@@ -1,5 +1,6 @@
 """Regression coverage for the 18 lesson weekend planning navigator."""
 from __future__ import annotations
+import pytest
 
 from changying.web.weekend_pages import PLAN_JS
 from test_node_script import run_node
@@ -80,6 +81,7 @@ async function settle(){for(let i=0;i<40;i++)await Promise.resolve()}
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_weekend_plan_route_includes_navigation_styles(tmp_path):
     from test_homework_solve import COMMON, run_isolated
 

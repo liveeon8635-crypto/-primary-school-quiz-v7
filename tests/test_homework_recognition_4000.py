@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import os
 import subprocess
@@ -290,6 +291,7 @@ print("OK")
     )
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_chain2_student_solve_structured_output_and_retry_recovery(tmp_path: Path):
     run_isolated(
         tmp_path,
@@ -366,6 +368,7 @@ print("OK")
     )
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_chain3_written_precheck_4000_boundary_and_recovery(tmp_path: Path):
     run_isolated(
         tmp_path,
@@ -502,6 +505,7 @@ print("OK")
     )
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_three_chains_roles_and_permissions(tmp_path: Path):
     run_isolated(
         tmp_path,

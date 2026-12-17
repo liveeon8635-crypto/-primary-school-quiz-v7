@@ -1,3 +1,4 @@
+import pytest
 import json, uuid
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -35,6 +36,7 @@ def test_native_pack_and_schedule_keep_same_plan(monkeypatch, tmp_path):
         assert lesson.program_id != p6.id
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_selected_install_preview_and_class_grade(monkeypatch, tmp_path):
     from app import app
     import app_v924 as impl

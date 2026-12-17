@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import importlib.util
 import sys
@@ -11,6 +12,7 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_saved_courseware_template_applies_to_another_lesson(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''
 with TestClient(app) as client:

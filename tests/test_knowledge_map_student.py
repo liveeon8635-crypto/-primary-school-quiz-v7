@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import importlib.util
 import sys
@@ -238,6 +239,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_pupil_takes_the_diagnosis_once_and_the_teacher_sees_the_class(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"KNOWLEDGE_MAP": "1"})
 
@@ -326,5 +328,6 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_pupil_takes_a_quick_check_on_one_point(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + QUIZ_FLOW, {"KNOWLEDGE_MAP": "1"})

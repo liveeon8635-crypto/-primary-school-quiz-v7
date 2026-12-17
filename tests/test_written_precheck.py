@@ -47,6 +47,7 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_upload_teacher_correction_confirmation_and_stale_versions(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''
 import base64

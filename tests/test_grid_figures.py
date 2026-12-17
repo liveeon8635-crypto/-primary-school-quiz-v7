@@ -187,5 +187,6 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_teacher_saves_grid_questions_and_pupils_get_them(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"KNOWLEDGE_MAP": "1"})

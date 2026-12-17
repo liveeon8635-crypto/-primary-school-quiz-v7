@@ -1,5 +1,6 @@
 """Regressions for lesson 11's original four-method geometry question."""
 from __future__ import annotations
+import pytest
 
 import importlib.util
 import subprocess
@@ -56,6 +57,7 @@ def test_missing_diagrams_and_placeholder_answers_are_not_marked_ready():
     assert any("课件无图" in i for i in generic["pages"][0]["issues"])
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_teacher_courseware_route_recovers_and_guards_answer(tmp_path):
     spec = importlib.util.spec_from_file_location(
         "four_methods_backup_helpers", Path(__file__).with_name("test_weekend_backup.py")

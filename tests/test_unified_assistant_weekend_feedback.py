@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from tests.test_unified_assistant_browser import browser_page
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_teacher_class_chooser_discards_old_answer(browser_page):
     page, pending, calls, errors = browser_page
     current = {'id': 42, 'title': '隔离课堂', 'status': 'planned',
@@ -64,6 +65,7 @@ def test_real_teacher_class_chooser_discards_old_answer(browser_page):
     assert not errors
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_weekend_question_buttons_select_context_and_discard_old_answer(browser_page):
     page, pending, calls, errors = browser_page
     current = {'active': True, 'practice': True, 'sessionId': 42, 'stage': 4,

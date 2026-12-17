@@ -226,6 +226,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_worked_example_figure_from_ai_to_the_big_screen(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW)
 

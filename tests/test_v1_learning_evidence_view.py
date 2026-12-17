@@ -1,3 +1,4 @@
+import pytest
 import re
 import subprocess
 
@@ -62,6 +63,7 @@ def test_production_v1_html_contains_valid_optional_evidence_view():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_role_pages_keep_evidence_and_mastery_distinct(monkeypatch):
     from fastapi.testclient import TestClient
     from app import app

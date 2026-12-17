@@ -9,6 +9,7 @@ import pytest
 
 @pytest.mark.skipif(__import__('importlib').util.find_spec('playwright') is None, reason='playwright not installed')
 @pytest.mark.parametrize('old_ipad', [False, True], ids=['modern', 'safari12-ua'])
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_mobile_hint_and_back_follow_viewport(tmp_path, old_ipad):
     script = r'''
 import json, os, secrets

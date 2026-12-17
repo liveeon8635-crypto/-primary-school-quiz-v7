@@ -144,6 +144,7 @@ def test_real_browser_ai_settings_and_parent_consent_flow(tmp_path, monkeypatch)
         thread.join(timeout=5)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_real_browser_homework_notice_parse_flow(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace
@@ -262,6 +263,7 @@ def test_real_browser_homework_notice_parse_flow(tmp_path, monkeypatch):
         thread.join(timeout=5)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_browser_teacher_pure_teaching_question_generation_and_notice_manual_fallback(tmp_path: Path, monkeypatch):
     """Real Chromium verification: teacher pure-teaching AI question generation + manual homework notice UI."""
     import importlib

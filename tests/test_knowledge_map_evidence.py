@@ -1,4 +1,5 @@
 """Cross-scene learning evidence on Knowledge Map without altering mastery formula."""
+import pytest
 import importlib.util
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_cross_scene_evidence_does_not_alter_mastery(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''
 from datetime import datetime

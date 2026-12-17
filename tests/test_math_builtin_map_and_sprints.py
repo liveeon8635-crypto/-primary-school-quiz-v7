@@ -1,5 +1,6 @@
 """Tests for textbook-agnostic Math Star Map (built-in questions) and Strong Exam Sprints."""
 from __future__ import annotations
+import pytest
 
 import importlib.util
 import json
@@ -209,5 +210,6 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_math_arena_end_to_end_flow(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {})

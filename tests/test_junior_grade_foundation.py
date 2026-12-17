@@ -29,7 +29,7 @@ def test_junior_grades_profiles_and_stage_isolation():
     assert p7["stage"] == "junior" and p7["stageLabel"] == "初中" and p7["tier"] == "g78_junior"
     assert p7["stemReadAloud"] is False and p7["mathKeypad"] == "none"
     assert p8["tier"] == "g78_junior" and p8["gradeLabel"] == "八年级"
-    assert p9["stage"] == "junior" and p9["tier"] == "g9_zhongkao" and "中考" in p9["tierLabel"]
+    assert p9["stage"] == "junior" and p9["tier"] == "g9_zhongkao" and "三轮" in p9["tierLabel"]
 
     # 初中学生默认只看到 7、8、9 年级胶囊（学段隔离）
     avail_junior = agp.build_available_grades(active_grade=7, student_grade=8, subject="数学")

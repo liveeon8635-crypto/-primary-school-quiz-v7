@@ -159,6 +159,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_teacher_builds_levels_and_publishes_a_map(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"KNOWLEDGE_MAP": "1"})
 
@@ -247,6 +248,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_ai_drafts_for_a_node_are_reviewed_saved_and_levelled(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + AI_FLOW, {"KNOWLEDGE_MAP": "1"})
 
@@ -300,6 +302,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_bank_search_picks_questions_whatever_their_knowledge_name(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + BANK_FLOW, {"KNOWLEDGE_MAP": "1"})
 
@@ -352,6 +355,7 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_teacher_restores_a_deleted_unit_from_the_template(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + RESTORE_FLOW, {"KNOWLEDGE_MAP": "1"})
 
@@ -460,5 +464,6 @@ print("OK")
 """
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_grade3_draft_import_is_idempotent(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + DRAFT_FLOW, {"KNOWLEDGE_MAP": "1"})

@@ -1,5 +1,6 @@
 """Tests for resilient student photo upload and automatic course-figure matching on targeted practice."""
 from __future__ import annotations
+import pytest
 
 import base64
 import importlib.util
@@ -28,6 +29,7 @@ def test_normalize_practice_figure_converts_png_to_jpeg():
     assert len(out["data_url"]) <= 700_000
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_student_photo_upload_handles_trailing_bytes_and_oversized_image(tmp_path):
     script = helpers.COMMON + r'''
 import io

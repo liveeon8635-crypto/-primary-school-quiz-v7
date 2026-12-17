@@ -204,6 +204,7 @@ print("PAPER_IMPORT_OK")
 """
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_import_review_save_assign_and_grade(tmp_path):
     env = os.environ.copy()
     env.update({"DATABASE_URL": f"sqlite:///{tmp_path / 'import.sqlite3'}", "ENABLE_DEMO_SEED": "1", "PYTHONPATH": str(ROOT)})

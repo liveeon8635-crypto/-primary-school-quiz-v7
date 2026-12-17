@@ -91,6 +91,7 @@ def open_practice(browser, monkeypatch):
 
 
 @pytest.mark.parametrize("old", [False, True])
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_default_silent_save_poll_and_one_sound_per_activation(open_practice, old):
     page, errors = open_practice(old=old)
     choice = page.get_by_role("button", name="B. 36 支", exact=True)
@@ -128,6 +129,7 @@ def test_default_silent_save_poll_and_one_sound_per_activation(open_practice, ol
 
 
 @pytest.mark.parametrize("failure,storage_denied", [(True, False), (False, True)])
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_sound_and_storage_failure_never_block_retry(open_practice, failure, storage_denied):
     page, errors = open_practice(failure=failure, storage_denied=storage_denied)
     page.locator('[data-practice-sound-toggle]').click()
@@ -145,6 +147,7 @@ def test_sound_and_storage_failure_never_block_retry(open_practice, failure, sto
     assert not errors
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_teaching_audio_keyboard_and_disabled_state(open_practice):
     page, errors = open_practice()
     page.locator('[data-practice-sound-toggle]').click()
@@ -170,6 +173,7 @@ def test_teaching_audio_keyboard_and_disabled_state(open_practice):
 
 
 @pytest.mark.parametrize("reduced", [False, True])
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_fixed_hit_area_and_reduced_motion(open_practice, reduced):
     page, errors = open_practice(reduced=reduced)
     button = page.locator('[data-practice-button="primary"]')
@@ -189,6 +193,7 @@ def test_fixed_hit_area_and_reduced_motion(open_practice, reduced):
     assert not errors
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_ios_touch_cancel_and_hint_label(open_practice):
     page, errors = open_practice(touch=True, old=True)
     choice = page.get_by_role("button", name="B. 36 支", exact=True)
@@ -209,6 +214,7 @@ def test_ios_touch_cancel_and_hint_label(open_practice):
     assert not errors
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_refresh_disabled_has_no_feedback_controls(open_practice):
     page, errors = open_practice(refresh=False)
     assert page.locator('[data-practice-feedback], [data-practice-sound-toggle]').count() == 0

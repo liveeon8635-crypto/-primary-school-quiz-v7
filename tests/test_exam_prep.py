@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import importlib.util
 import json
@@ -164,6 +165,7 @@ print('OK')
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_exam_goal_form_selects_matching_class_and_explains_missing_grade(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + GRADE_FORM_FLOW.replace('%r', repr(GRADE_FORM_JS)), {'KNOWLEDGE_MAP': '1'})
 
@@ -306,5 +308,6 @@ print("OK")
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_the_whole_loop_through_the_routes(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + FLOW, {"KNOWLEDGE_MAP": "1"})

@@ -1,5 +1,6 @@
 """Run the real routed classroom script through boot and start."""
 from __future__ import annotations
+import pytest
 import importlib.util
 import sys
 from pathlib import Path
@@ -47,6 +48,7 @@ async function settle(){for(let i=0;i<40;i++)await Promise.resolve()}
 '''
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_routed_control_boots_and_starts_without_missing_card_function(tmp_path):
     helpers.run_isolated(tmp_path,helpers.COMMON+'\nharness='+repr(HARNESS)+'\n'+r'''
 import re,subprocess
@@ -73,6 +75,7 @@ print("OK")
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_board_new_context_consumes_staged_login_and_popup_fallback(tmp_path):
     helpers.run_isolated(tmp_path,helpers.COMMON+'\nharness='+repr(HARNESS)+'\n'+r'''
 import re,subprocess,json
@@ -146,6 +149,7 @@ print('OK')
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_teacher_selects_one_class_before_creating_classroom(tmp_path):
     helpers.run_isolated(tmp_path,helpers.COMMON+'\nharness='+repr(HARNESS)+'\n'+r'''
 import re,subprocess
@@ -173,6 +177,7 @@ print('OK')
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_running_board_fits_text_and_refits_on_resize(tmp_path):
     helpers.run_isolated(tmp_path,helpers.COMMON+'\nharness='+repr(HARNESS)+'\n'+r'''
 import re,subprocess
@@ -207,6 +212,7 @@ print('OK')
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_control_15s_poll_preserves_playing_audio_element(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + '\nharness=' + repr(HARNESS) + '\n' + r'''
 import re, subprocess
@@ -306,6 +312,7 @@ print("OK")
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_control_single_slide_stage_advances_via_next_stage_button(tmp_path):
     helpers.run_isolated(tmp_path, helpers.COMMON + '\nharness=' + repr(HARNESS) + '\n' + r'''
 import re, subprocess

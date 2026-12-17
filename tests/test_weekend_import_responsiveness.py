@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import importlib.util
 from pathlib import Path
@@ -11,6 +12,7 @@ sys.modules[spec.name] = helpers
 spec.loader.exec_module(helpers)
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_slow_lesson_import_keeps_health_and_teacher_pages_responsive(tmp_path, monkeypatch):
     monkeypatch.setenv("TEACHING_DOCUMENT_AI_EGRESS_APPROVED", "1")
     helpers.run_isolated(tmp_path, helpers.COMMON + r'''

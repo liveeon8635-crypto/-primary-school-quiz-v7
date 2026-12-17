@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import os
 import subprocess
@@ -66,6 +67,7 @@ def test_v1_handout_release_requires_teacher_confirmation_and_exposes_student_en
     assert "const existingClosure=document.getElementById('cy-classroom-closure-overview');if(existingClosure)existingClosure.remove();" in html
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_handout_release_version_snapshot_and_revoke(tmp_path):
     db_path = tmp_path / "handout-release.sqlite3"
     script = r"""

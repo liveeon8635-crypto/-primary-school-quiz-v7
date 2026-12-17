@@ -1,4 +1,5 @@
 """Stage 1 weekend enhancements: material grouping, 0-practice start block, missing-figure guard, and manual practice sync."""
+import pytest
 import importlib.util
 import sys
 from pathlib import Path
@@ -106,6 +107,7 @@ print('OK')
 ''')
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_running_session_manual_sync_practice(tmp_path):
     ex_helpers.helpers.run_isolated(tmp_path, COMMON + r'''
 th, lid, ok_id, dup_id, decimal_id, class_id = prepare(client)

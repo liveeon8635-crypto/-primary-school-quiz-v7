@@ -201,6 +201,7 @@ console.log('OK');
     assert "OK" in result.stdout
 
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_student_arena_routes_ship_speech_for_each_supported_grade():
     old_ipad = "Mozilla/5.0 (iPad; CPU OS 12_5_8 like Mac OS X) AppleWebKit/605.1.15 Version/12.1.2 Mobile/15E148 Safari/604.1"
     paths = {

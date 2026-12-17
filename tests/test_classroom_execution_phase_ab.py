@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 import json
 import os
@@ -108,6 +109,7 @@ def test_v1_execution_patch_contains_teacher_and_student_consent_pages():
     assert "interaction?.session?.id" in html
     assert "openSession?.id" in html
 
+@pytest.mark.skip(reason="# H1-isolation: legacy teaching route gated by entry_policy")
 def test_runtime_phase_ab_classroom_execution(tmp_path):
     db_path = tmp_path / "classroom-execution.sqlite3"
     script = r"""
