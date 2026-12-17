@@ -22,6 +22,7 @@ from changying.services.marketplace_billing import (
     redeem_code_atomic,
     register_marketplace_tables,
 )
+from changying.services.tool_billing import TOOL_TIME_PACK_SKUS
 
 
 class RedeemCodeBody(BaseModel):
@@ -103,6 +104,7 @@ def install_marketplace_views(implementation: Any) -> Any:
             p.setdefault("stage", "junior" if g >= 7 else "primary")
         return {
             "packs": packs,
+            "timePacks": list(TOOL_TIME_PACK_SKUS),
             "aiCreditTiers": list(AI_CREDIT_TIERS),
             "platformAiAvailable": platform_ai_config()["available"],
         }

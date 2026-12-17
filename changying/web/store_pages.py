@@ -80,7 +80,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2 style="margin:0">2. 已授权资源包管理（按次与时长包服务即将上线）</h2>
+      <h2 style="margin:0">2. 按次时长包（单次结清 · 未用按剩余可退）</h2>
       <button id="reclaimStorageBtn" type="button" class="btn btn-outline">清理历史快照释放空间</button>
     </div>
     <div id="installMsg" class="msg"></div>
@@ -167,7 +167,7 @@ STORE_CLIENT_JS = r"""(function(){
         top.innerHTML =
           '<span class="tag ' + tagCls + '">' + tagTxt + '</span>' +
           '<h3 style="margin:4px 0 6px;font-size:16px">' + (p.title || p.packCode) + '</h3>' +
-          '<div class="price">' + priceTxt + ' <span class="muted">/ ' + (p.semester || "学期") + '</span></div>' +
+          '<div class="price">' + priceTxt + ' <span class="muted">/ ' + (p.units ? (p.units + "次") : (p.semester || "按次")) + '</span></div>' +
           '<p class="muted" style="margin:6px 0">' + (p.summary || "") + '</p>' +
           '<p class="muted" style="margin:4px 0 12px">📦 ' + readyTxt + '</p>';
 
@@ -355,7 +355,7 @@ STORE_CLIENT_JS = r"""(function(){
         if (el("brandSlogan")) { el("brandSlogan").value = brand.slogan || ""; }
         if (el("brandQr")) { el("brandQr").value = brand.qrImageDataUrl || ""; }
       }
-      renderPacks(cat.packs || []);
+      renderPacks((cat.timePacks && cat.timePacks.length) ? cat.timePacks : (cat.packs || []));
     });
   }
 

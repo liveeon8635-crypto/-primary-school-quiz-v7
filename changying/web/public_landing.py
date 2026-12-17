@@ -218,8 +218,8 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
       </div>
       <div class="pricing-col">
         <span class="pricing-name">按次时长包</span>
-        <div class="pricing-val">按次结清<small>即将上线</small></div>
-        <p class="pricing-desc">按使用时长/次卡计费，单次结清、无长期大额预收，支持未用余额退费</p>
+        <div class="pricing-val">¥15 / ¥69 / ¥129</div>
+        <p class="pricing-desc">1次 / 5次 / 10次按次结清，单次30分钟；支持余额结转与未用按比例退费</p>
       </div>
       <div class="pricing-col">
         <span class="pricing-name">国产合规 AI 算力卡</span>
