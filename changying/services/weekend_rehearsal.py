@@ -157,8 +157,10 @@ def _clean_lesson_content(raw: Any) -> list[str]:
         lines = []
         for key in (
             "title", "heading", "stem", "question", "problem", "text", "body",
-            "passage", "material", "slides", "steps", "content", "prompt", "subtitle",
-            "caption", "description", "summary", "audioText", "cards", "qa", "rows", "options",
+            "passage", "material", "slides", "steps", "plot", "content", "prompt", "subtitle",
+            "caption", "description", "desc", "label", "tag", "highlight", "summary",
+            "audioText", "cards", "qa", "q", "stage", "scene", "event", "feeling",
+            "rows", "options",
             "labels", "boxes", "branches", "marks", "terms", "words", "phrase",
             "translation", "example", "alt", "figure", "stepFigures", "sourceFigure",
             "type", "shape", "center", "points", "width", "height", "base", "totalArea",
@@ -926,6 +928,19 @@ def _stage_prompt(
         f"；当前课件页：{_courseware_label(selected_page, selected_slide_index)}"
         if selected_page else ""
     )
+    subject_text = str(session.get("subject") or "")
+    course_type_text = str(session.get("course_type") or "")
+    is_language_course = (
+        subject_text in {"语文", "英语"}
+        or course_type_text in {"reading", "writing", "english"}
+    )
+    language_guard = (
+        "语文/英语课中，水彩插画或情境图仅起氛围辅助作用，提问必须紧扣当前教学环节目标和页面核心文字（课文内容、考点方法、梳理步骤、课后复盘或练笔任务）；"
+        "禁止盯着装饰插画的角落细节（如茶杯、树叶、桌椅、窗边人物动作）发问，也禁止把语文总结或课后任务生搬硬套成“改条件/换比喻”的数学变式题。"
+        "在总结或课后反馈页，应围绕本课公式迁移、易错采分点、背诵默写或微练笔写法提出真实学习问题。\n"
+        if is_language_course
+        else ""
+    )
     prompt = (
         "你正在长缨网站的教师备课模拟课堂中扮演一名模拟学生。你不是老师、教学顾问或课堂助手。"
         f"年级：{session.get('grade') or '未设置'}；"
@@ -936,8 +951,9 @@ def _stage_prompt(
         f"{material_for_prompt}\n"
         "有课件页时，只能依据当前选中的这一页及本页图片回应，不得引用同环节其他页或跨页题目；"
         "没有课件页时，只能依据当前环节材料。\n"
+        f"{language_guard}"
         f"此前模拟学生在本环节说过的话：{json.dumps(student_history, ensure_ascii=False)}\n"
-        "请以学生第一人称自然开口，针对当前显示的课件页提出一个明确、具体的问题；问题必须点到本页可见的词句、图形、步骤或题目，不能只说观察、复述题目或给出答案。"
+        "请以学生第一人称自然开口，针对当前显示的课件页提出一个明确、具体的问题；问题必须点到本页可见的核心文字、考点、步骤、题目或教学图示，不能只说观察、复述题目或给出答案。"
         "问题要符合所选学生角色，并以问号结束，给老师一个真实的讲解机会。"
         "只模拟合理的学生表达，不给教师建议、不讲授答案、不编造真实学生或课堂事实。"
         "不要复读题干或课件原句，不要固定说“我不懂”，不要连续重复同一意思。"

@@ -2130,6 +2130,8 @@ with TestClient(app) as client:
     stage5_session = changed.json()
     assert stage5_session["current_stage"] == 5
     assert stage5_session["current_courseware"]["kind"] == "slide"
+    assert "禁止盯着装饰插画的角落细节" in prompts[-1]
+    assert "第5环节核心页面" in prompts[-1]
 print("OK")
 ''',
     )
