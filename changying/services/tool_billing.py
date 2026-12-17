@@ -247,8 +247,13 @@ def consume_usage_session(
         if own is None:
             raise HTTPException(403, "仅可为本购买方名下的自定使用者核销")
         target_learner_id = int(learner_user_id)
-    elif role == "student":
-        target_learner_id = int(actor.id)
+    elif role in ("student", "safety_officer"):
+        if role == "safety_officer":
+            if learner_user_id is None:
+                raise HTTPException(400, "现场核销必须指定使用者")
+            target_learner_id = int(learner_user_id)
+        else:
+            target_learner_id = int(actor.id)
         buyer_user_id = _resolve_buyer_for_learner(db, tables, target_learner_id)
     else:
         raise HTTPException(403, "无权发起时长核销")

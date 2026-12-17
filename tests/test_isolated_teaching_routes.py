@@ -123,3 +123,65 @@ def test_isolated_teaching_routes_unreachable_for_public_buyer_and_student(monke
         # 4. K3 一键开关验证：LEGACY_TEACHING_PUBLIC_ACCESS=1 可恢复旧入口
         monkeypatch.setenv("LEGACY_TEACHING_PUBLIC_ACCESS", "1")
         assert client.get("/v1/weekend-plan").status_code == 200
+
+
+def test_legacy_teaching_routes_remain_accessible_for_teacher_and_admin(tmp_path):
+    """正向测试：在默认隔离模式下，线下在用 teacher 与 admin 仍可正常访问保留的 legacy 教学路由。"""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    db_path = tmp_path / "legacy_positive.sqlite3"
+    script = r'''
+from fastapi.testclient import TestClient
+from app import app
+
+with TestClient(app) as client:
+    for uname, new_pw in (("teacher1", "TeacherPass123"), ("admin", "AdminPass123")):
+        t0 = client.post("/login", json={"username": uname, "password": "123456"}).json()["token"]
+        assert client.post(
+            "/change-password",
+            headers={"Authorization": f"Bearer {t0}"},
+            json={"current_password": "123456", "new_password": new_pw, "remember": False},
+        ).status_code == 200
+        tok = client.post("/login", json={"username": uname, "password": new_pw}).json()["token"]
+        hdr = {"Authorization": f"Bearer {tok}"}
+
+        urls = (
+            (
+                "/teacher/weekend/lessons",
+                "/teacher/weekend/schedule?subject=数学",
+                "/v1/weekend-plan",
+                "/v1/classroom-review",
+                "/teacher/classroom-reviews/assignments",
+            )
+            if uname == "teacher1"
+            else ("/v1/weekend-plan", "/v1/classroom-review")
+        )
+        for url in urls:
+            r = client.get(url, headers=hdr)
+            assert r.status_code == 200, (uname, url, r.status_code, r.text)
+        if uname == "admin":
+            # admin 可穿透网关直达路由层，由业务 need(u, "teacher") 决定 403 而非网关 404
+            assert client.get("/teacher/weekend/lessons", headers=hdr).status_code == 403
+'''
+    env = os.environ.copy()
+    env.update(
+        {
+            "DATABASE_URL": f"sqlite:///{db_path}",
+            "ENABLE_DEMO_SEED": "1",
+            "JWT_SECRET": "legacy-pos-jwt-secret-0123456789abcdef0123456789abcdef",
+            "PYTHONPATH": str(root),
+        }
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=root,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
