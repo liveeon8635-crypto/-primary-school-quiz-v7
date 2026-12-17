@@ -217,9 +217,9 @@ html.cy-safari12 .compliance-bar>*:not(:last-child){margin-right:12px}
         <p class="pricing-desc">限 1 师 / 2 班 / 80 生；含基础作业巩固、错题本与家长报告</p>
       </div>
       <div class="pricing-col">
-        <span class="pricing-name">校内同步巩固资源包</span>
-        <div class="pricing-val">¥299–¥499<small>/学期</small></div>
-        <p class="pricing-desc">语数英同步大屏教具与巩固模板；机构年费 ¥1,980 起</p>
+        <span class="pricing-name">按次时长包</span>
+        <div class="pricing-val">按次结清<small>即将上线</small></div>
+        <p class="pricing-desc">按使用时长/次卡计费，单次结清、无长期大额预收，支持未用余额退费</p>
       </div>
       <div class="pricing-col">
         <span class="pricing-name">国产合规 AI 算力卡</span>

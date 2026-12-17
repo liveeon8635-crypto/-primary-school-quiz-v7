@@ -80,7 +80,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2 style="margin:0">2. 学期互动课件整包（选择教学计划并预检装课）</h2>
+      <h2 style="margin:0">2. 已授权资源包管理（按次与时长包服务即将上线）</h2>
       <button id="reclaimStorageBtn" type="button" class="btn btn-outline">清理历史快照释放空间</button>
     </div>
     <div id="installMsg" class="msg"></div>
@@ -94,7 +94,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
       <input id="brandSlogan" class="input" maxlength="200" placeholder="宣传副标题（如：晚托错题督学 + 3D 神话知识对战）">
     </div>
     <div class="row">
-      <input id="brandQr" class="input" placeholder="门店企微/招生二维码图片 HTTPS 链接或 Data URL（选填）">
+      <input id="brandQr" class="input" placeholder="服务点联系二维码图片 HTTPS 链接或 Data URL（选填）">
       <button id="saveBrandBtn" type="button" class="btn btn-ok">保存门店品牌</button>
     </div>
     <div id="brandMsg" class="msg"></div>

@@ -53,7 +53,14 @@ def test_batch_zero_plaintext_atomic_redeem_and_wallet_refund(monkeypatch, tmp_p
     r_cat = client.get("/public/storefront/catalog")
     assert r_cat.status_code == 200
     data = r_cat.json()
-    assert len(data["packs"]) >= 4
+    returned_codes = {p["packCode"] for p in data["packs"]}
+    for banned in (
+        "single-subject-semester",
+        "single-grade-all-subjects",
+        "studio-all-grades-semester",
+        "school-all-grades-annual",
+    ):
+        assert banned not in returned_codes
     assert len(data["aiCreditTiers"]) == 5
     assert all("bundle_storage_ref" not in p for p in data["packs"])
 

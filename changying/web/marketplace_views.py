@@ -15,6 +15,7 @@ from changying.services.courseware_pack_installer import install_pack_for_school
 from changying.services.marketplace_billing import (
     AI_CREDIT_TIERS,
     DEFAULT_CATALOG_PACKS,
+    LEGACY_SEMESTER_PACK_CODES,
     ensure_marketplace_tables,
     generate_redeem_batch,
     get_or_create_wallet,
@@ -84,9 +85,10 @@ def install_marketplace_views(implementation: Any) -> Any:
                 "summary": r.summary,
             }
             for r in rows
+            if r.pack_code not in LEGACY_SEMESTER_PACK_CODES
         ]
         if not packs:
-            packs = [dict(p) for p in DEFAULT_CATALOG_PACKS]
+            packs = [dict(p) for p in DEFAULT_CATALOG_PACKS if p.get("packCode") not in LEGACY_SEMESTER_PACK_CODES]
         disk_packs = list_disk_packs()
         known_codes = {p["packCode"] for p in packs}
         for p in packs:
@@ -94,7 +96,7 @@ def install_marketplace_views(implementation: Any) -> Any:
             p["readyLessonsOnDisk"] = int(dp["readyLessonsOnDisk"]) if dp else 0
             p["freeDemo"] = bool(dp["freeDemo"]) if dp else False
         for code, dp in disk_packs.items():
-            if code not in known_codes:
+            if code not in known_codes and code not in LEGACY_SEMESTER_PACK_CODES:
                 packs.insert(0, dp)
         for p in packs:
             g = int(p.get("grade") or 0)

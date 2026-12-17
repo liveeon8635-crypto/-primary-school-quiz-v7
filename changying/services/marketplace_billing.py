@@ -48,48 +48,17 @@ HEAVY_TEXT_FEATURES = {
     "weekend_written_score",
 }
 
-DEFAULT_CATALOG_PACKS: tuple[dict[str, Any], ...] = (
+LEGACY_SEMESTER_PACK_CODES: frozenset[str] = frozenset(
     {
-        "packCode": "single-subject-semester",
-        "title": "单科一学期 6/7 阶互动课件整包（语/数/英任选）",
-        "subject": "语数英任选",
-        "grade": 0,
-        "semester": "2026-2027",
-        "priceCents": 29900,
-        "lessonCount": 16,
-        "summary": "16 节完整互动大屏课件 + 场景插画 + 双语音朗读 + 随堂自测，一键装课直接开讲。",
-    },
-    {
-        "packCode": "single-grade-all-subjects",
-        "title": "单年级语数英全科一学期互动课件包",
-        "subject": "语数英全科",
-        "grade": 0,
-        "semester": "2026-2027",
-        "priceCents": 79900,
-        "lessonCount": 48,
-        "summary": "单年级语文阅读/写作 + 数学思维 + 英语同步完整学期互动课件整包，赠 500 点体验算力。",
-    },
-    {
-        "packCode": "studio-all-grades-semester",
-        "title": "个体工作室 1-6 年级全科一学期畅享包",
-        "subject": "全年级全科",
-        "grade": 0,
-        "semester": "2026-2027",
-        "priceCents": 148000,
-        "lessonCount": 240,
-        "summary": "覆盖小学 1-6 年级核心学期互动大屏课件，适配晚托+周末班个体老师，赠 1,500 点官方算力。",
-    },
-    {
-        "packCode": "school-all-grades-annual",
-        "title": "社区托管机构 1-6 年级全科年度赋能包",
-        "subject": "全年级全科",
-        "grade": 0,
-        "semester": "年度全套",
-        "priceCents": 298000,
-        "lessonCount": 480,
-        "summary": "含春秋两季全套互动课件、多师协作与专属品牌战报海报位，赠 3,500 点官方算力。",
-    },
+        "single-subject-semester",
+        "single-grade-all-subjects",
+        "studio-all-grades-semester",
+        "school-all-grades-annual",
+    }
 )
+
+# 违规学期/年度大额预收包已下架（H3）；后续 M2 上线时长包/次卡 SKU。
+DEFAULT_CATALOG_PACKS: tuple[dict[str, Any], ...] = ()
 
 AI_CREDIT_TIERS: tuple[dict[str, Any], ...] = (
     {"tierCode": "ac-500", "title": "轻享体验卡", "points": 500, "priceCents": 3900},
