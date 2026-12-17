@@ -960,12 +960,22 @@ def _stage_prompt(
         "若材料不足以支持具体发问，要如实说当前课件页没有看清，不能凭课程标题猜内容。"
         "回复简洁口语化，不超过120个字；只输出学生说的话。"
     )
+    prompt_images = (
+        None
+        if (
+            is_language_course
+            and selected_page
+            and (selected_page.get("display_courseware") or {}).get("kind") == "slide"
+            and bool(material.strip())
+        )
+        else _stage_images(stage)
+    )
     candidate = _invoke_ai(
         llm_call,
         prompt,
         12,
         "stage opening",
-        _stage_images(stage),
+        prompt_images,
     ).strip().strip('"“”')
     if (
         not candidate
