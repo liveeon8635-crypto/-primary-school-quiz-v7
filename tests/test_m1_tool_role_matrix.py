@@ -102,10 +102,11 @@ def test_m1_buyer_never_triggers_teacher_or_class_creation(monkeypatch, tmp_path
         finally:
             db.close()
 
-        # 反证2：buyer 访问任何 /teacher/* 接口一律 403
-        for path in ("/v2/teacher/evidence-coverage", "/teacher/weekend/lessons", "/teacher/billing/overview"):
+        # 反证2：buyer 访问任何 /teacher/* 接口一律 403（已隔离路由直返 404）
+        for path in ("/v2/teacher/evidence-coverage", "/teacher/billing/overview"):
             r_forbidden = client.get(path, headers=headers)
             assert r_forbidden.status_code == 403, (path, r_forbidden.status_code, r_forbidden.text)
+        assert client.get("/teacher/weekend/lessons", headers=headers).status_code == 404
 
 
 def test_m1_tool_role_matrix_and_row_isolation(monkeypatch, tmp_path):
