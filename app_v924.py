@@ -1016,7 +1016,8 @@ def current_user(request:Request,u:User=Depends(authenticated_user),db:Session=D
         exempt=(
             request.url.path.startswith("/account/deletion-request") or
             request.url.path.startswith("/admin/deletion-requests/") or
-            (request.url.path == "/teacher/parents/lookup" and request.method.upper() == "POST")
+            (request.url.path == "/teacher/parents/lookup" and request.method.upper() == "POST") or
+            (request.url.path.startswith("/api/tool/") and getattr(u,"role",None) in ("buyer","student","introducer","safety_officer"))
         )
         if not exempt:
             blocked,payload=commercial_write_blocked(db,u.school_id)
