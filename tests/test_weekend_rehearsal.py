@@ -2006,3 +2006,131 @@ def test_browser_voice_input_sends_teacher_turn_and_plays_student_tts():
         }""")
         assert len(reply_requests) == 2
         browser.close()
+
+
+def test_chinese_reading_whole_stage_slide_practice_starts_rehearsal(tmp_path):
+    helpers.run_isolated(
+        tmp_path,
+        helpers.COMMON
+        + REHEARSAL_COURSEWARE_HELPERS
+        + r'''
+from sqlalchemy import insert, select
+from changying.web.weekend_courseware import register_courseware_table
+from changying.web.weekend_written import register_written_tables
+
+prompts.clear()
+os.environ["TEACHING_DOCUMENT_AI_EGRESS_APPROVED"] = "1"
+with TestClient(app) as client:
+    th, sh, sid, school_id = setup(client, weekend=True)
+    teacher_id = client.get("/session", headers=th).json()["userID"]
+    with legacy.SessionLocal() as db:
+        program = db.scalar(select(legacy.TeachingProgram).where(
+            legacy.TeachingProgram.school_id == school_id,
+        ))
+        reading_text = "司马温公幼时，患记问不若人。独下帷绝编，迨能倍诵为止。"
+        lesson = legacy.TeachingLesson(
+            school_id=school_id,
+            program_id=program.id,
+            subject="语文",
+            lesson_no=316,
+            title="第16课：阅读——读书明智",
+            core_target="掌握梳理信息、发表看法、联系生活谈启示三大阅读考点。",
+            teacher_plan="六环节精读《司马光好学》与《我的第一支钢笔》。",
+            reading_plan=reading_text,
+            ppt_json=json.dumps([reading_text], ensure_ascii=False),
+        )
+        db.add(lesson)
+        db.commit()
+        written_table = register_written_tables(legacy)["questions"]
+        db.execute(insert(written_table), [
+            {
+                "school_id": school_id,
+                "lesson_id": lesson.id,
+                "session_id": 0,
+                "teacher_id": teacher_id,
+                "stem": "练习题1：结合全文梳理作者四阶段心情变化。",
+                "reference": "参考答案：生气—自责—后悔—震惊心疼",
+                "hints_json": json.dumps({"approved": True, "knowledge": "梳理信息"}, ensure_ascii=False),
+            },
+            {
+                "school_id": school_id,
+                "lesson_id": lesson.id,
+                "session_id": 0,
+                "teacher_id": teacher_id,
+                "stem": "练习题2：说说司马光好学给你的读书启示。",
+                "reference": "参考答案：读书要熟读成诵、勤于思考",
+                "hints_json": json.dumps({"approved": True, "knowledge": "谈启示"}, ensure_ascii=False),
+            },
+        ])
+        cw_table = register_courseware_table(legacy)
+        cw_items = []
+        for stage_no in range(1, 7):
+            page = 0 if stage_no == 2 else None
+            page_text = reading_text if stage_no == 2 else f"第16课第{stage_no}环节整环节课件"
+            params = {
+                "title": f"第{stage_no}环节 · 读书明智",
+                "slides": [
+                    {
+                        "heading": f"第{stage_no}环节核心页面",
+                        "body": [f"第{stage_no}环节正文要点与方法精讲。"],
+                    }
+                ],
+                "teacherNotes": f"第{stage_no}环节教师提示",
+            }
+            cw_items.append({
+                "stage": stage_no,
+                "page": page,
+                "kind": "slide",
+                "status": "approved",
+                "pageText": page_text,
+                "approvedPageText": page_text,
+                "params": params,
+                "approved": params,
+            })
+        from datetime import datetime
+        now = datetime.utcnow()
+        db.execute(insert(cw_table), {
+            "school_id": school_id,
+            "lesson_id": lesson.id,
+            "teacher_id": teacher_id,
+            "stage_no": 1,
+            "kind": "multi",
+            "status": "approved",
+            "params_json": json.dumps({"version": 2, "items": cw_items}, ensure_ascii=False),
+            "approved_json": json.dumps([[i["stage"], i["page"]] for i in cw_items], ensure_ascii=False),
+            "live_json": "{}",
+            "created_at": now,
+            "updated_at": now,
+        })
+        db.commit()
+        lesson_id = lesson.id
+
+    def rehearsal_ai(db, user, feature, prompt, timeout=90, **kwargs):
+        prompts.append(prompt)
+        if "studentText" in prompt:
+            return json.dumps({
+                "studentText": "我看到这页讲的是读书明智的方法。",
+            }, ensure_ascii=False)
+        return "老师，这页的核心方法我应该先圈画哪里？"
+
+    legacy._ai_call = rehearsal_ai
+    started = client.post(
+        "/api/weekend/rehearsal/start",
+        headers=th,
+        json={"lessonId": lesson_id},
+    )
+    assert started.status_code == 200, started.text
+    session = started.json()
+    stage5 = next(s for s in session["stages"] if int(s["no"]) == 5)
+    assert stage5["has_approved_courseware"] is True
+
+    path = "/api/weekend/rehearsal/" + session["session_id"]
+    changed = client.post(path + "/stage", headers=th, json={"stage": 5})
+    assert changed.status_code == 200, changed.text
+    stage5_session = changed.json()
+    assert stage5_session["current_stage"] == 5
+    assert stage5_session["current_courseware"]["kind"] == "slide"
+print("OK")
+''',
+    )
+

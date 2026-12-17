@@ -329,6 +329,7 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 except (TypeError, ValueError):
                     continue
                 status = item.get("status")
+                kind = item.get("kind") or row.kind
                 current_text = current_source_text(stage_no, item.get("page"))
                 approved_text = str(
                     item.get("approvedPageText")
@@ -342,10 +343,26 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                 draft_current_text = current_source_text(
                     stage_no, item.get("page"), draft=True,
                 )
+                is_language_whole_stage_slide = (
+                    item.get("page") is None
+                    and kind == "slide"
+                    and (
+                        getattr(lesson, "subject", "") in {"语文", "英语"}
+                        or course_type in {"reading", "writing"}
+                    )
+                )
                 source_linked = bool(approved_pages or draft_pages)
-                if item.get("page") is None and not approved_pages and approved_text:
+                if (
+                    item.get("page") is None
+                    and (not approved_pages or is_language_whole_stage_slide)
+                    and approved_text
+                ):
                     approved_current_text = approved_text
-                if item.get("page") is None and not draft_pages and draft_text:
+                if (
+                    item.get("page") is None
+                    and (not draft_pages or is_language_whole_stage_slide)
+                    and draft_text
+                ):
                     draft_current_text = draft_text
                 approved_is_current = bool(
                     approved_current_text is not None
@@ -381,7 +398,6 @@ def install_weekend_rehearsal_views(implementation: Any) -> APIRouter:
                     else None
                 )
                 display_courseware = None
-                kind = item.get("kind") or row.kind
                 if kind in courseware_service.KIND_LABEL and isinstance(display_content, dict):
                     try:
                         public_params = courseware_service.public_params(kind, display_content)
